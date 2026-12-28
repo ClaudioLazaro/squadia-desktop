@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "slug": "ga4",
+  "name": "Google Analytics 4 (GA4)",
+  "description": "Consulte sessões, usuários ativos e conversões dos últimos 30 dias diretamente da sua propriedade GA4.",
+  "categories": ["analytics"],
+  "featured": false,
+  "availability": { "available": true },
+  "urlPatterns": ["https://analyticsdata.googleapis.com/*"],
+  "docsUrl": "https://developers.google.com/analytics/devguides/reporting/data/v1",
+  "methods": [
+    {
+      "key": "rest-api-key",
+      "label": "Conectar GA4",
+      "transport": "rest_api",
+      "auth": "api_key",
+      "ownershipModes": ["customer"],
+      "defaults": { "serverUrl": "https://analyticsdata.googleapis.com/v1beta" },
+      "riskTier": "S2",
+      "credentialFields": [
+        { "key": "GA4_PROPERTY_ID", "label": "Property ID do GA4", "type": "text", "required": true, "secret": false },
+        { "key": "GA4_MEASUREMENT_ID", "label": "Measurement ID (G-XXXX, opcional)", "type": "text", "required": false, "secret": false },
+        { "key": "GA4_ACCESS_TOKEN", "label": "OAuth Access Token", "type": "password", "required": true, "secret": true }
+      ],
+      "keyPlacement": { "location": "header", "name": "Authorization", "prefix": "Bearer " }
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+# SquadIA Desktop
+
+Aplicativo desktop nativo **único** do **SquadIA** construído **diretamente dentro do [Paperclip](https://github.com/paperclipai/paperclip)** e empacotado com **Tauri v2**.
+
+O usuário abre o app, cai diretamente na jornada guiada **`/squadia`** (Wizard em 3 passos para leigos + Central de Campanhas Meta/Instagram/Google, WhatsApp Cloud API/Evolution, Leads/CRM, Relatórios, Agendamento de posts e Conexões com OAuth) e continua com **100% do Paperclip maduro** (Chat, Tasks, Agents, Skills, Routines, Inbox e **+100 Plugins** em `/apps`) na mesma janela.
+
+## Arquitetura
+
+```text
+squadia-desktop/
+├── paperclip/                              # Fork local do Paperclip (git próprio, branch `squadia`)
+│   ├── server/src/routes/squadia.ts        # Entrada da API nativa /api/squadia (re-export)
+│   └── server/src/routes/squadia/          # Módulos: types, storage, errors, providers, oauth,
+│   │                                       #   routes-core, routes-marketing, scheduler, schemas, index
+│   ├── ui/src/api/squadia.ts               # Cliente HTTP + token de sessão + tipos
+│   └── ui/src/pages/SquadiaAgency.tsx      # Re-export da página
+│       └── ui/src/pages/squadia/           # Shell, Wizard, abas (Today/Campaigns/WhatsApp/Connections),
+│                                           #   DiagnosticsCard, useSquadia, constants
+├── squadia-bundle/                         # Produto: COMPANY.md, .paperclip.yaml, 4 agentes, 11 skills, conectores
+├── src-tauri/                              # Shell Tauri v2 (Rust): porta livre, seed versionado, single-instance,
+│                                           #   chave mestra, token de sessão, resolução de sidecar
+├── scripts/
+│   ├── prepare-sidecar.mjs                 # Estagia runtime Paperclip + Node para o instalador
+│   └── build-release.mjs                   # Build de instaladores com recursos embarcados/updater
+├── frontend/index.html                     # Tela leve de carregamento enquanto o servidor local sobe
+├── docs/                                   # SECURITY.md, RELEASE.md, UPSTREAM.md
+└── .github/workflows/ci.yml                # CI (scripts + testes Rust)
+```
+
+## Funcionalidades da camada SquadIA (`/api/squadia`)
+
+- **Contexto do negócio**: `squadia-context.json` é a fonte da verdade; `business.md`, `audience.md` e `offers.md` são derivados para os agentes. Instalações antigas só com markdown continuam sendo lidas.
+- **Integrações**: Meta Ads/Instagram, WhatsApp Cloud API + Evolution API, Google Ads, GA4 e CRM (Webhook/HubSpot/RD Station), com teste de conexão por provedor.
+- **OAuth**: Google (PKCE, refresh automático de access token) e Meta (token de longa duração + renovação).
+- **Meta Ads**: listar/criar campanhas (sempre `PAUSED`), ativar/pausar, orçamento diário, insights por período.
+- **Instagram**: publicar post, agendar posts (publicados pelo scheduler em background) e cancelar agendamentos.
+- **WhatsApp**: enviar texto/template, listar templates aprovados, presets de follow-up.
+- **Leads/CRM**: cadastro manual, atualização de status e webhook público de captação (`POST /api/squadia/webhooks/lead?key=...`).
+- **Relatórios**: geração de snapshot com Meta Ads + GA4 e histórico.
+- **Diagnóstico e auditoria**: `/diagnostics` (versão, caminhos, cifragem, contadores, erros) e `/audit` (trilha JSONL de mutações).
+
+## Segurança em resumo
+
+- Token de sessão por execução (`x-squadia-token`) protege todas as rotas `/api/squadia/*` (exceto callbacks OAuth e webhook de leads, com validação própria).
+- Segredos são cifrados em repouso (AES-256-GCM) usando `master.key` (0600) gerado no primeiro boot.
+- CSP restritiva no webview, validação Zod de payloads, URLs `http(s)` validadas, retry limitado e erros de provedor mapeados (401/429/502/504).
+- Detalhes e limitações em [docs/SECURITY.md](docs/SECURITY.md).
+
+## Instalação, Build e Execução
+
+```bash
+cd squadia-desktop
+
+# 1. Instalar a CLI do Tauri v2
+npm install
+
+# 2. Instalar dependências e compilar o Paperclip (UI + Server com módulo SquadIA)
+npm run prepare:paperclip
+
+# 3. Rodar em modo desenvolvimento
+npm run dev            # equivale a `tauri dev`
+
+# 4. Gerar o instalador final (.AppImage/.deb, .dmg, .msi/.exe)
+npm run build          # estagia o sidecar (Paperclip + Node) e roda `tauri build`
+```
+
+Requisitos de desenvolvimento: Node.js ≥ 24.11, pnpm ≥ 9, Rust estável e as dependências de sistema do Tauri v2.
+
+Veja [docs/RELEASE.md](docs/RELEASE.md) para empacotamento, poda do sidecar, updater e assinatura.
+
+## Testes
+
+```bash
+npm test                                   # scripts de empacotamento (node --test)
+npm run test:rust                          # shell Rust (cargo test --lib)
+pnpm --dir paperclip --filter @paperclipai/server exec vitest run src/__tests__/squadia.test.ts
+pnpm --dir paperclip --filter @paperclipai/ui exec vitest run src/api/squadia.test.ts
+```
+
+## Onde ficam os dados (`app_data_dir`)
+
+- **Linux:** `~/.local/share/com.squadia.desktop/`
+- **macOS:** `~/Library/Application Support/com.squadia.desktop/`
+- **Windows:** `%APPDATA%\com.squadia.desktop\`
+
+Dentro dessa pasta ficam:
+
+- `master.key` — chave mestra (32 bytes, 0600) para cifrar segredos;
+- `squadia-integrations.json` — credenciais locais da stack (segredos cifrados com `enc:v1:`), sincronizadas com o `.env` da instância Paperclip (`SQUADIA_SYNC_ENV=0` desativa o espelho);
+- `squadia-context.json` — contexto do negócio em JSON;
+- `squadia-bundle/context/` — arquivos `business.md`, `audience.md` e `offers.md` derivados;
+- `squadia-leads.json`, `squadia-instagram-schedules.json`, `squadia-reports.json` — dados da agência;
+- `squadia-audit.log` — trilha de auditoria (JSONL, rotação em 1 MB);
+- `.squadia-bundle-manifest.json` — hashes dos arquivos do bundle para atualização segura sem sobrescrever edições do usuário;
+- `paperclip/` — banco de dados embutido, agentes, skills, plugins e logs;
+- `.squadia-seeded-v1` — marcador de primeiro boot.
+
+## Limitações conhecidas
+
+- Os conectores em `squadia-bundle/connectors/` ainda não são importados automaticamente pelo Paperclip (ver [docs/UPSTREAM.md](docs/UPSTREAM.md)).
+- A chave mestra fica em arquivo local `0600`; integrar com o keyring do SO está no roadmap ([docs/SECURITY.md](docs/SECURITY.md)).
+- A poda de runtimes no sidecar remove os agentes OpenCode/Codex/Copilot (não usados pelo bundle, que usa `claude_local`).

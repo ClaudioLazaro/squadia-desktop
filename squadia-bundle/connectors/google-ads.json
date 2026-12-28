@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "slug": "google-ads",
+  "name": "Google Ads",
+  "description": "Acompanhe campanhas, investimento, cliques e impressões da Rede de Pesquisa e Performance Max no Google Ads.",
+  "categories": ["marketing", "analytics"],
+  "featured": false,
+  "availability": { "available": true },
+  "urlPatterns": ["https://googleads.googleapis.com/*"],
+  "docsUrl": "https://developers.google.com/google-ads/api/docs/start",
+  "methods": [
+    {
+      "key": "rest-api-key",
+      "label": "Conectar Google Ads",
+      "transport": "rest_api",
+      "auth": "api_key",
+      "ownershipModes": ["customer"],
+      "defaults": { "serverUrl": "https://googleads.googleapis.com/v18" },
+      "riskTier": "S3",
+      "credentialFields": [
+        { "key": "GOOGLE_ADS_CUSTOMER_ID", "label": "Customer ID (apenas números)", "type": "text", "required": true, "secret": false },
+        { "key": "GOOGLE_ADS_DEVELOPER_TOKEN", "label": "Developer Token", "type": "password", "required": true, "secret": true },
+        { "key": "GOOGLE_ADS_ACCESS_TOKEN", "label": "OAuth Access Token", "type": "password", "required": true, "secret": true },
+        { "key": "GOOGLE_ADS_LOGIN_CUSTOMER_ID", "label": "Login Customer ID / MCC (opcional)", "type": "text", "required": false, "secret": false }
+      ],
+      "keyPlacement": { "location": "header", "name": "Authorization", "prefix": "Bearer " }
+    }
+  ]
+}

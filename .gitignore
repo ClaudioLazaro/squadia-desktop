@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+paperclip/
+
+# Tauri build outputs and staged release resources
+src-tauri/target/
+src-tauri/gen/
+src-tauri/resources/
+src-tauri/tauri.release.generated.conf.json
+
+# Local env / secrets
+.env
+.env.*
+*.local
+
+# Logs / OS / editors
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Temp
+tmp/
+coverage/

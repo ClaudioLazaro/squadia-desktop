@@ -1,0 +1,20 @@
+{
+  "name": "squadia-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aplicativo desktop nativo SquadIA (Tauri v2 + Paperclip)",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "node scripts/build-release.mjs",
+    "build:all": "npm run prepare:paperclip && npm run build",
+    "prepare:paperclip": "pnpm --dir paperclip install && pnpm --dir paperclip --filter @paperclipai/server run prepare:ui-dist && pnpm --dir paperclip run build",
+    "prepare:sidecar": "node scripts/prepare-sidecar.mjs",
+    "test": "node --test scripts/*.test.mjs",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --lib",
+    "check": "npm test && npm run test:rust"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

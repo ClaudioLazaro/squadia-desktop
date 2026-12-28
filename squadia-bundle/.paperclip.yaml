@@ -1,0 +1,37 @@
+schema: paperclip/v1
+schemaVersion: 7
+company:
+  requireBoardApprovalForNewAgents: false
+sidebar:
+  agents:
+    - ceo-estrategista
+    - head-aquisicao
+    - sdr-comercial
+    - especialista-operacao-cs
+agents:
+  ceo-estrategista:
+    role: ceo
+    adapter:
+      type: claude_local
+      config: {}
+    permissions:
+      canCreateAgents: true
+    capabilities: "Estratégia do negócio, setup inicial de contexto, diagnóstico de oferta e supervisão executiva de campanhas Meta Ads."
+  head-aquisicao:
+    role: cmo
+    adapter:
+      type: claude_local
+      config: {}
+    capabilities: "Diagnóstico de oferta, criação de anúncios (Meta/Google Ads), roteiros de conteúdo e operação nativa de campanhas Meta/Instagram."
+  sdr-comercial:
+    role: general
+    adapter:
+      type: claude_local
+      config: {}
+    capabilities: "Propostas comerciais, contorno de objeções, follow-up e automação de envios no WhatsApp (Cloud API e Evolution API)."
+  especialista-operacao-cs:
+    role: pm
+    adapter:
+      type: claude_local
+      config: {}
+    capabilities: "Onboarding de novos clientes, cronograma de 30 dias, relatórios executivos e réguas de acompanhamento via WhatsApp."

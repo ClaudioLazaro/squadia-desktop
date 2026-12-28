@@ -1,0 +1,222 @@
+#!/usr/bin/env node
+/**
+ * Stages the self-contained Paperclip runtime + Node.js binary that the release
+ * build embeds as Tauri resources (see `scripts/build-release.mjs`).
+ *
+ * Output layout:
+ *   src-tauri/resources/paperclip/          mirror of the Paperclip workspace
+ *     node_modules/                         pnpm layout (symlinks + .pnpm store)
+ *     server/                               dist, ui-dist, node_modules
+ *     packages/                             workspace packages (sources for tsx)
+ *   src-tauri/resources/node[.exe]          Node.js binary copied from the build host
+ *
+ * A workspace mirror (instead of `pnpm deploy`) is used because Paperclip
+ * workspace packages export `./src/*.ts` and the compiled server resolves some
+ * vendored modules through `../../../../packages/...` relative paths.
+ *
+ * Usage:
+ *   node scripts/prepare-sidecar.mjs [--skip-build] [--keep-heavy-agents]
+ */
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "..");
+const PAPERCLIP_DIR = path.join(ROOT, "paperclip");
+const RESOURCES_DIR = path.join(ROOT, "src-tauri", "resources");
+const TARGET_DIR = path.join(RESOURCES_DIR, "paperclip");
+
+const LARGE_BINARY_BYTES = 20 * 1024 * 1024;
+
+function run(command, args, options = {}) {
+  console.log(`\n$ ${command} ${args.join(" ")}`);
+  const result = spawnSync(command, args, { stdio: "inherit", ...options });
+  if (result.status !== 0) {
+    throw new Error(`${command} ${args.join(" ")} exited with code ${result.status}`);
+  }
+}
+
+/**
+ * Frees ~2 GB by removing agent runtimes SquadIA never launches (the bundle
+ * uses the `claude_local` adapter only). JavaScript wrappers stay in place so
+ * static imports from the vendored runner keep resolving.
+ */
+export function shouldPrunePackageName(name, platform, arch) {
+  // Platform-specific binary packages for other agents.
+  if (/^opencode-(linux|darwin|win32)-/.test(name)) return true;
+  if (/^@github\+copilot-(linux|darwin|win32)-/.test(name)) return true;
+
+  const claudeBinary = /^@anthropic-ai\+claude-agent-sdk-(linux|darwin|win32)-([a-z0-9_]+?)(-musl)?@/.exec(name);
+  if (claudeBinary) {
+    const [, pkgPlatform, pkgArch, musl] = claudeBinary;
+    if (pkgPlatform !== platform) return true;
+    if (platform === "linux" && musl) return true;
+    if (pkgArch !== arch) return true;
+    return false;
+  }
+  return false;
+}
+
+/** True when a large file inside a kept package is a bundled agent executable. */
+export function shouldPruneLargeFile(relativePath) {
+  const normalized = relativePath.split(path.sep).join("/");
+  return /(^|\/)(vendor|bin)\//.test(normalized);
+}
+
+function directorySize(dir) {
+  let total = 0;
+  const stack = [dir];
+  while (stack.length) {
+    const current = stack.pop();
+    let stat;
+    try {
+      stat = fs.lstatSync(current);
+    } catch {
+      continue;
+    }
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(current)) stack.push(path.join(current, entry));
+    } else if (stat.isFile()) {
+      total += stat.size;
+    }
+  }
+  return total;
+}
+
+function removeLargeFiles(dir, minBytes, matchRelative) {
+  let freed = 0;
+  const stack = [dir];
+  while (stack.length) {
+    const current = stack.pop();
+    let stat;
+    try {
+      stat = fs.lstatSync(current);
+    } catch {
+      continue;
+    }
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(current)) stack.push(path.join(current, entry));
+    } else if (stat.isFile() && stat.size >= minBytes) {
+      const rel = path.relative(dir, current);
+      if (matchRelative(rel)) {
+        freed += stat.size;
+        fs.rmSync(current, { force: true });
+      }
+    }
+  }
+  return freed;
+}
+
+export function pruneMirror(stageDir, { platform = process.platform, arch = process.arch } = {}) {
+  const pnpmDir = path.join(stageDir, "node_modules", ".pnpm");
+  if (!fs.existsSync(pnpmDir)) return { removed: [], bytesFreed: 0 };
+  const removed = [];
+  let bytesFreed = 0;
+  for (const entry of fs.readdirSync(pnpmDir)) {
+    const full = path.join(pnpmDir, entry);
+    if (shouldPrunePackageName(entry, platform, arch)) {
+      bytesFreed += directorySize(full);
+      fs.rmSync(full, { recursive: true, force: true });
+      removed.push(entry);
+      continue;
+    }
+    // Bundled executables (codex / opencode / acpx) inside JS wrapper packages.
+    bytesFreed += removeLargeFiles(full, LARGE_BINARY_BYTES, shouldPruneLargeFile);
+  }
+  return { removed, bytesFreed };
+}
+
+function formatMb(bytes) {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function copyNodeBinary() {
+  const source = process.env.SQUADIA_NODE_BIN || process.execPath;
+  const destName = process.platform === "win32" ? "node.exe" : "node";
+  const dest = path.join(RESOURCES_DIR, destName);
+  fs.mkdirSync(RESOURCES_DIR, { recursive: true });
+  fs.copyFileSync(source, dest);
+  if (process.platform !== "win32") fs.chmodSync(dest, 0o755);
+  console.log(`Node.js runtime: ${source} → ${dest}`);
+}
+
+function hardlinkOrCopyTree(source, dest) {
+  fs.mkdirSync(dest, { recursive: true });
+  if (process.platform !== "win32") {
+    // `cp -al` creates fast hardlinks (same filesystem) and preserves symlinks.
+    const result = spawnSync("cp", ["-al", `${source}/.`, dest], { stdio: "inherit" });
+    if (result.status === 0) return;
+    console.warn("cp -al indisponível; copiando normalmente.");
+  }
+  fs.cpSync(source, dest, { recursive: true, verbatimSymlinks: true });
+}
+
+function stageWorkspaceMirror() {
+  fs.mkdirSync(TARGET_DIR, { recursive: true });
+
+  hardlinkOrCopyTree(path.join(PAPERCLIP_DIR, "node_modules"), path.join(TARGET_DIR, "node_modules"));
+  for (const file of ["package.json", "pnpm-workspace.yaml"]) {
+    fs.copyFileSync(path.join(PAPERCLIP_DIR, file), path.join(TARGET_DIR, file));
+  }
+
+  hardlinkOrCopyTree(path.join(PAPERCLIP_DIR, "server"), path.join(TARGET_DIR, "server"));
+  // Copilot CLI assets (327 MB) are only used by the copilot adapter.
+  fs.rmSync(path.join(TARGET_DIR, "server", "provider-assets"), { recursive: true, force: true });
+
+  const packagesDir = path.join(PAPERCLIP_DIR, "packages");
+  fs.cpSync(packagesDir, path.join(TARGET_DIR, "packages"), {
+    recursive: true,
+    verbatimSymlinks: true,
+    filter: (src) => {
+      if (!src.startsWith(packagesDir)) return true;
+      const rel = path.relative(packagesDir, src).split(path.sep).join("/");
+      if (rel.startsWith("paperclip-runner/runner")) return false;
+      if (rel.startsWith("paperclip-runner/provider-assets")) return false;
+      return true;
+    },
+  });
+}
+
+function main() {
+  const args = new Set(process.argv.slice(2));
+  const skipBuild = args.has("--skip-build");
+  const keepHeavyAgents = args.has("--keep-heavy-agents");
+
+  if (!skipBuild) {
+    run("pnpm", ["--dir", PAPERCLIP_DIR, "--filter", "@paperclipai/server", "run", "prepare:ui-dist"]);
+    run("pnpm", ["--dir", PAPERCLIP_DIR, "--filter", "@paperclipai/server", "run", "build"], {
+      cwd: PAPERCLIP_DIR,
+    });
+  } else if (!fs.existsSync(path.join(PAPERCLIP_DIR, "server", "dist", "index.js"))) {
+    throw new Error("paperclip/server/dist/index.js not found; run without --skip-build first.");
+  }
+
+  fs.mkdirSync(RESOURCES_DIR, { recursive: true });
+  fs.rmSync(TARGET_DIR, { recursive: true, force: true });
+  stageWorkspaceMirror();
+
+  if (!keepHeavyAgents) {
+    const { removed, bytesFreed } = pruneMirror(TARGET_DIR);
+    console.log(
+      `Pruned ${removed.length} binary package(s) and large bundled agent executables, freeing ${formatMb(bytesFreed)}.`,
+    );
+  }
+
+  copyNodeBinary();
+
+  const finalSize = directorySize(TARGET_DIR);
+  console.log(`\nSidecar staged at ${TARGET_DIR} (${formatMb(finalSize)}).`);
+  console.log(`Node.js runtime copied to ${RESOURCES_DIR}.`);
+}
+
+const isEntrypoint = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isEntrypoint) {
+  try {
+    main();
+  } catch (err) {
+    console.error(`\n[prepare-sidecar] ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+}

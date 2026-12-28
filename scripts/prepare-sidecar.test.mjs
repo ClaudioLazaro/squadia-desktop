@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { shouldPruneLargeFile, shouldPrunePackageName } from "./prepare-sidecar.mjs";
+
+test("prunes platform binary packages for agents SquadIA does not use", () => {
+  for (const name of [
+    "opencode-linux-x64@1.18.34",
+    "opencode-linux-x64-baseline-musl@1.18.34",
+    "opencode-darwin-arm64@1.18.34",
+    "@github+copilot-linux-x64@1.0.88",
+    "@github+copilot-win32-x64@1.0.88",
+  ]) {
+    assert.equal(shouldPrunePackageName(name, "linux", "x64"), true, name);
+  }
+});
+
+test("keeps JavaScript wrapper packages (static imports from the runner)", () => {
+  for (const name of [
+    "opencode-ai@1.18.34",
+    "@openai+codex@0.177.4-linux-x64",
+    "acpx@0.22.0_patch_hash=abc",
+    "@agentclientprotocol+codex-acp@1.6.2_patch_hash=abc",
+    "express@5.1.0",
+  ]) {
+    assert.equal(shouldPrunePackageName(name, "linux", "x64"), false, name);
+  }
+});
+
+test("keeps only the claude agent SDK binary matching build platform/arch", () => {
+  assert.equal(shouldPrunePackageName("@anthropic-ai+claude-agent-sdk-linux-x64@0.3.354", "linux", "x64"), false);
+  assert.equal(shouldPrunePackageName("@anthropic-ai+claude-agent-sdk-linux-x64-musl@0.3.354", "linux", "x64"), true);
+  assert.equal(shouldPrunePackageName("@anthropic-ai+claude-agent-sdk-darwin-arm64@0.3.354", "linux", "x64"), true);
+  assert.equal(shouldPrunePackageName("@anthropic-ai+claude-agent-sdk-linux-arm64@0.3.354", "linux", "x64"), true);
+  assert.equal(shouldPrunePackageName("@anthropic-ai+claude-agent-sdk-darwin-arm64@0.3.354", "darwin", "arm64"), false);
+});
+
+test("prunes large bundled executables inside vendor/bin directories only", () => {
+  assert.equal(shouldPruneLargeFile("node_modules/@openai/codex/vendor/x86_64-unknown-linux-musl/bin/codex"), true);
+  assert.equal(shouldPruneLargeFile("node_modules/opencode-ai/bin/opencode.exe"), true);
+  assert.equal(shouldPruneLargeFile("node_modules/opencode-ai/dist/index.js"), false);
+  assert.equal(shouldPruneLargeFile("node_modules/@anthropic-ai/claude-agent-sdk/cli.js"), false);
+});

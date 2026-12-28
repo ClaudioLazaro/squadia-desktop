@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "slug": "meta-ads",
+  "name": "Meta Ads & Instagram",
+  "description": "Crie, pause, ative e analise campanhas de Meta Ads e publique conteúdos diretamente no Instagram pela Graph API v21.0.",
+  "categories": ["marketing", "analytics", "social"],
+  "featured": true,
+  "availability": { "available": true },
+  "urlPatterns": ["https://graph.facebook.com/*"],
+  "docsUrl": "https://developers.facebook.com/docs/marketing-apis/",
+  "agentInstructions": {
+    "id": "meta-ads-default-v1",
+    "version": 1,
+    "text": "Crie sempre novas campanhas Meta Ads em status PAUSED. Consulte insights de 7 e 30 dias antes de recomendar ajustes de orçamento e peça confirmação explícita antes de ativar qualquer gasto."
+  },
+  "methods": [
+    {
+      "key": "rest-api-key",
+      "label": "Conectar Meta Ads & Instagram",
+      "transport": "rest_api",
+      "auth": "api_key",
+      "ownershipModes": ["customer"],
+      "whenToUse": "Conecte sua conta de anúncios da Meta usando um Token de Acesso de Sistema.",
+      "defaults": { "serverUrl": "https://graph.facebook.com/v21.0" },
+      "riskTier": "S3",
+      "credentialFields": [
+        { "key": "META_ACCESS_TOKEN", "label": "Token de Acesso da Meta", "type": "password", "required": true, "secret": true },
+        { "key": "META_AD_ACCOUNT_ID", "label": "ID da Conta de Anúncios (ex: act_123456)", "type": "text", "required": true, "secret": false },
+        { "key": "META_PAGE_ID", "label": "ID da Página (opcional)", "type": "text", "required": false, "secret": false },
+        { "key": "META_PIXEL_ID", "label": "ID do Pixel (opcional)", "type": "text", "required": false, "secret": false },
+        { "key": "META_INSTAGRAM_ACCOUNT_ID", "label": "ID da Conta Instagram Business (opcional)", "type": "text", "required": false, "secret": false }
+      ],
+      "keyPlacement": { "location": "header", "name": "Authorization", "prefix": "Bearer " }
+    }
+  ]
+}

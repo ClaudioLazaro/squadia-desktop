@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "slug": "crm-webhook",
+  "name": "CRM & Automações",
+  "description": "Sincronize leads e eventos comerciais com HubSpot, RD Station ou qualquer webhook (n8n, Make, Zapier).",
+  "categories": ["sales", "automation"],
+  "featured": false,
+  "availability": { "available": true },
+  "urlPatterns": ["https://api.hubapi.com/*", "https://api.rd.services/*"],
+  "docsUrl": "https://developers.hubspot.com/docs/api/overview",
+  "methods": [
+    {
+      "key": "webhook-or-crm",
+      "label": "Conectar CRM ou Webhook",
+      "transport": "rest_api",
+      "auth": "api_key",
+      "ownershipModes": ["customer"],
+      "riskTier": "S3",
+      "credentialFields": [
+        { "key": "CRM_PROVIDER", "label": "Provedor (webhook | hubspot | rdstation)", "type": "text", "required": true, "secret": false },
+        { "key": "CRM_API_KEY", "label": "API Key / Token (HubSpot ou RD Station)", "type": "password", "required": false, "secret": true },
+        { "key": "CRM_WEBHOOK_URL", "label": "URL do Webhook (n8n, Make ou Zapier)", "type": "text", "required": false, "secret": false }
+      ],
+      "keyPlacement": { "location": "header", "name": "Authorization", "prefix": "Bearer " }
+    }
+  ]
+}
