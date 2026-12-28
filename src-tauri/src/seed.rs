@@ -508,6 +508,67 @@ const VALID_AGENT_ROLES: [&str; 12] = [
     "researcher", "general",
 ];
 
+/// `adapterConfig` keys that define an agent's AI provider/model and are safe to
+/// inherit from an existing agent. Paths, skill sync and other per-agent state
+/// stay out so the new agent gets its own instructions bundle.
+const AGENT_AI_ADAPTER_KEYS: &[&str] = &[
+    "model",
+    "provider",
+    "acpxAgent",
+    "acpxPermissionMode",
+    "codexPermissionMode",
+    "modelReasoningEffort",
+    "effort",
+    "thinking",
+    "maxTokens",
+];
+
+/// Picks the company's reference AI configuration for agents created by the
+/// bundle sync. Without it, a new agent would fall back to `claude_local` with
+/// no model and no AI connection binding, which fails against companies that
+/// run on a non-Anthropic provider (for example DeepSeek).
+fn agent_ai_template(existing_agents: &[Value]) -> Option<(String, Value, Value)> {
+    let template = existing_agents
+        .iter()
+        .find(|agent| agent.get("role").and_then(|v| v.as_str()) == Some("ceo"))
+        .or_else(|| {
+            existing_agents.iter().find(|agent| {
+                agent
+                    .get("adapterConfig")
+                    .and_then(|v| v.as_object())
+                    .map(|config| !config.is_empty())
+                    .unwrap_or(false)
+            })
+        })?;
+    let adapter_type = template
+        .get("adapterType")
+        .and_then(|v| v.as_str())
+        .filter(|value| !value.is_empty())
+        .unwrap_or("claude_local")
+        .to_string();
+    let mut adapter_config = serde_json::Map::new();
+    if let Some(config) = template.get("adapterConfig").and_then(|v| v.as_object()) {
+        for key in AGENT_AI_ADAPTER_KEYS {
+            if let Some(value) = config.get(*key).filter(|value| !value.is_null()) {
+                adapter_config.insert((*key).to_string(), value.clone());
+            }
+        }
+    }
+    let mut runtime_config = serde_json::Map::new();
+    if let Some(ai_connection) = template
+        .get("runtimeConfig")
+        .and_then(|v| v.get("aiConnection"))
+        .filter(|value| !value.is_null())
+    {
+        runtime_config.insert("aiConnection".to_string(), ai_connection.clone());
+    }
+    Some((
+        adapter_type,
+        Value::Object(adapter_config),
+        Value::Object(runtime_config),
+    ))
+}
+
 /// Syncs the bundle into an existing company: updates instructions/skills whose
 /// content changed, creates agents and skills that do not exist yet, and skips
 /// everything that is already up to date. Returns how many items were changed.
@@ -570,6 +631,7 @@ fn apply_bundle_updates_to_company(
     // --- Agents: update existing, then create missing -----------------------
     let (_, agents_value) = ureq_json("GET", &format!("{base}/companies/{company_id}/agents"), None)?;
     let existing_agents = extract_list(&agents_value, &["agents", "data"]);
+    let ai_template = agent_ai_template(&existing_agents);
     let mut agents_by_role: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut agents_by_name: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     for agent in &existing_agents {
@@ -647,11 +709,20 @@ fn apply_bundle_updates_to_company(
                 .filter(|role| VALID_AGENT_ROLES.contains(&role.as_str()))
                 .cloned()
                 .unwrap_or_else(|| "general".to_string());
+            let (adapter_type, adapter_config, runtime_config) = match &ai_template {
+                Some((adapter_type, adapter_config, runtime_config)) => (
+                    adapter_type.clone(),
+                    adapter_config.clone(),
+                    runtime_config.clone(),
+                ),
+                None => ("claude_local".to_string(), json!({}), json!({})),
+            };
             let mut payload = json!({
                 "name": name,
                 "role": role,
-                "adapterType": "claude_local",
-                "adapterConfig": {},
+                "adapterType": adapter_type,
+                "adapterConfig": adapter_config,
+                "runtimeConfig": runtime_config,
                 "instructionsBundle": {
                     "entryFile": "AGENTS.md",
                     "files": { "AGENTS.md": body }
@@ -933,5 +1004,68 @@ mod tests {
             vec!["identidade-visual".to_string(), "criativos-anuncios".to_string()]
         );
         assert!(parse_frontmatter_list("# sem frontmatter", "skills").is_empty());
+    }
+
+    #[test]
+    fn agent_ai_template_inherits_ceo_provider_and_connection() {
+        let agents = vec![
+            json!({
+                "role": "designer",
+                "adapterType": "claude_local",
+                "adapterConfig": { "model": "old-model" }
+            }),
+            json!({
+                "role": "ceo",
+                "adapterType": "claude_local",
+                "adapterConfig": {
+                    "model": "deepseek-flash",
+                    "provider": "acpx",
+                    "acpxAgent": "claude",
+                    "paperclipSkillSync": { "desiredSkills": [] },
+                    "instructionsFilePath": "/tmp/AGENTS.md"
+                },
+                "runtimeConfig": {
+                    "heartbeat": { "enabled": false },
+                    "aiConnection": {
+                        "mode": "shared",
+                        "method": "api_key",
+                        "grantId": "grant-1",
+                        "provider": "openai",
+                        "connectionId": "conn-1"
+                    }
+                }
+            }),
+        ];
+        let (adapter_type, adapter_config, runtime_config) =
+            agent_ai_template(&agents).expect("ceo template");
+        assert_eq!(adapter_type, "claude_local");
+        assert_eq!(adapter_config.get("model").and_then(|v| v.as_str()), Some("deepseek-flash"));
+        assert_eq!(adapter_config.get("provider").and_then(|v| v.as_str()), Some("acpx"));
+        assert_eq!(adapter_config.get("acpxAgent").and_then(|v| v.as_str()), Some("claude"));
+        assert!(adapter_config.get("paperclipSkillSync").is_none());
+        assert!(adapter_config.get("instructionsFilePath").is_none());
+        assert_eq!(
+            runtime_config.pointer("/aiConnection/connectionId").and_then(|v| v.as_str()),
+            Some("conn-1")
+        );
+        assert!(runtime_config.get("heartbeat").is_none());
+    }
+
+    #[test]
+    fn agent_ai_template_falls_back_to_first_configured_agent() {
+        let agents = vec![
+            json!({ "role": "engineer", "adapterType": "claude_local", "adapterConfig": {} }),
+            json!({
+                "role": "general",
+                "adapterType": "paperclip_runner",
+                "adapterConfig": { "model": "deepseek-flash", "provider": "acpx", "acpxAgent": "claude" }
+            }),
+        ];
+        let (adapter_type, adapter_config, runtime_config) =
+            agent_ai_template(&agents).expect("configured agent");
+        assert_eq!(adapter_type, "paperclip_runner");
+        assert_eq!(adapter_config.get("model").and_then(|v| v.as_str()), Some("deepseek-flash"));
+        assert_eq!(runtime_config, json!({}));
+        assert!(agent_ai_template(&[]).is_none());
     }
 }
