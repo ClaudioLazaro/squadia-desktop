@@ -7,7 +7,22 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 const SEED_MARKER: &str = ".squadia-seeded-v1";
+const SYNC_MARKER_FILE: &str = ".squadia-bundle-sync.json";
 const MANIFEST_FILE: &str = ".squadia-bundle-manifest.json";
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SeedOutcome {
+    Unchanged,
+    Seeded,
+    Updated,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct SyncMarker {
+    hash: String,
+    #[serde(rename = "companyId")]
+    company_id: String,
+}
 
 /// Tracks, for each bundle file we seeded, the hash of the content we wrote.
 /// On the next boot:
@@ -213,35 +228,50 @@ fn collect_matching_markdown(
     Ok(())
 }
 
-pub fn seed_company_via_api(port: u16, bundle_dest: &Path, data_dir: &Path) -> Result<bool, String> {
-    let marker = data_dir.join(SEED_MARKER);
-    if marker.exists() {
-        return Ok(false);
+/// Stable hash over the importable bundle files, used to detect when agents,
+/// skills or company metadata changed and need to be re-imported.
+pub fn bundle_files_hash(files: &Map<String, Value>) -> String {
+    let mut keys: Vec<&String> = files.keys().collect();
+    keys.sort();
+    let mut buffer = String::new();
+    for key in keys {
+        buffer.push_str(key);
+        buffer.push('\0');
+        if let Some(Value::String(content)) = files.get(key) {
+            buffer.push_str(content);
+        }
+        buffer.push('\0');
     }
+    content_hash(buffer.as_bytes())
+}
 
-    let files = collect_portable_files(bundle_dest)?;
-    let expected_file_count = files.len();
+fn parse_company_id(body: &str) -> Option<String> {
+    serde_json::from_str::<Value>(body)
+        .ok()?
+        .get("company")?
+        .get("id")?
+        .as_str()
+        .map(|id| id.to_string())
+        .filter(|id| !id.is_empty())
+}
 
-    let payload = json!({
-        "source": {
-            "type": "inline",
-            "files": files,
-            "expectedFileCount": expected_file_count
-        },
-        "include": {
-            "company": true,
-            "agents": true,
-            "projects": false,
-            "issues": false,
-            "skills": true
-        },
-        "target": {
-            "mode": "new_company",
-            "newCompanyName": "SquadIA"
-        },
-        "collisionStrategy": "skip"
-    });
+fn read_sync_marker(path: &Path) -> Option<SyncMarker> {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<SyncMarker>(&raw).ok())
+}
 
+fn write_sync_marker(path: &Path, company_id: &str, hash: &str) -> Result<(), String> {
+    let marker = SyncMarker {
+        hash: hash.to_string(),
+        company_id: company_id.to_string(),
+    };
+    let body = serde_json::to_string_pretty(&marker)
+        .map_err(|e| format!("Falha ao serializar marcador de sincronização: {e}"))?;
+    fs::write(path, body).map_err(|e| format!("Falha ao gravar {}: {e}", path.display()))
+}
+
+fn post_company_import(port: u16, payload: &Value) -> Result<String, String> {
     let url = format!("http://127.0.0.1:{port}/api/companies/import");
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(30))
@@ -249,7 +279,7 @@ pub fn seed_company_via_api(port: u16, bundle_dest: &Path, data_dir: &Path) -> R
 
     let response = agent
         .post(&url)
-        .send_json(payload)
+        .send_json(payload.clone())
         .map_err(|e| format!("Falha ao importar empresa SquadIA via {url}: {e}"))?;
 
     let status = response.status();
@@ -262,11 +292,256 @@ pub fn seed_company_via_api(port: u16, bundle_dest: &Path, data_dir: &Path) -> R
             "Importação inicial via {url} retornou HTTP {status}: {body}"
         ));
     }
+    Ok(body)
+}
 
-    fs::write(&marker, body)
-        .map_err(|e| format!("Falha ao gravar marcador {}: {e}", marker.display()))?;
+/// Runs on every boot:
+/// - first boot: imports the company, agents and skills (`new_company`), writing
+///   `.squadia-seeded-v1` and `.squadia-bundle-sync.json`;
+/// - later boots: when the bundle content hash changes, re-imports into the
+///   existing company with `collisionStrategy: "replace"` so existing installs
+///   receive updated agent instructions and skills;
+/// - unchanged bundle: no-op.
+pub fn seed_company_via_api(
+    port: u16,
+    bundle_dest: &Path,
+    data_dir: &Path,
+) -> Result<SeedOutcome, String> {
+    let marker = data_dir.join(SEED_MARKER);
+    let sync_marker_path = data_dir.join(SYNC_MARKER_FILE);
+    let files = collect_portable_files(bundle_dest)?;
+    let expected_file_count = files.len();
+    let hash = bundle_files_hash(&files);
 
-    Ok(true)
+    if !marker.exists() {
+        let payload = json!({
+            "source": {
+                "type": "inline",
+                "files": files,
+                "expectedFileCount": expected_file_count
+            },
+            "include": {
+                "company": true,
+                "agents": true,
+                "projects": false,
+                "issues": false,
+                "skills": true
+            },
+            "target": {
+                "mode": "new_company",
+                "newCompanyName": "SquadIA"
+            },
+            "collisionStrategy": "skip"
+        });
+        let body = post_company_import(port, &payload)?;
+        fs::write(&marker, &body)
+            .map_err(|e| format!("Falha ao gravar marcador {}: {e}", marker.display()))?;
+        let company_id = parse_company_id(&body).unwrap_or_default();
+        if !company_id.is_empty() {
+            write_sync_marker(&sync_marker_path, &company_id, &hash)?;
+        }
+        return Ok(SeedOutcome::Seeded);
+    }
+
+    let existing_marker = read_sync_marker(&sync_marker_path);
+    if existing_marker
+        .as_ref()
+        .map(|entry| entry.hash == hash)
+        .unwrap_or(false)
+    {
+        return Ok(SeedOutcome::Unchanged);
+    }
+
+    let seeded_body = fs::read_to_string(&marker).unwrap_or_default();
+    let company_id = existing_marker
+        .as_ref()
+        .map(|entry| entry.company_id.clone())
+        .filter(|id| !id.is_empty())
+        .or_else(|| parse_company_id(&seeded_body))
+        .unwrap_or_default();
+
+    if company_id.is_empty() {
+        // Legacy install without a recorded company id: do not risk a wrong
+        // import; mark as synced so we do not retry every boot.
+        write_sync_marker(&sync_marker_path, "", &hash)?;
+        return Ok(SeedOutcome::Unchanged);
+    }
+
+    let updated = apply_bundle_updates_to_company(port, &company_id, &files)?;
+    write_sync_marker(&sync_marker_path, &company_id, &hash)?;
+    if updated > 0 {
+        Ok(SeedOutcome::Updated)
+    } else {
+        Ok(SeedOutcome::Unchanged)
+    }
+}
+
+fn ureq_json(method: &str, url: &str, body: Option<&Value>) -> Result<(u16, Value), String> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(30))
+        .build();
+    let request = agent.request(method, url);
+    let response = match body {
+        Some(payload) => request.send_json(payload.clone()),
+        None => request.call(),
+    };
+    match response {
+        Ok(resp) => {
+            let status = resp.status();
+            let value = resp.into_json::<Value>().unwrap_or(Value::Null);
+            Ok((status, value))
+        }
+        Err(ureq::Error::Status(code, resp)) => {
+            let text = resp.into_string().unwrap_or_default();
+            let snippet: String = text.chars().take(300).collect();
+            Err(format!("{method} {url} retornou HTTP {code}: {snippet}"))
+        }
+        Err(err) => Err(format!("{method} {url} falhou: {err}")),
+    }
+}
+
+fn extract_list(value: &Value, keys: &[&str]) -> Vec<Value> {
+    if let Some(array) = value.as_array() {
+        return array.clone();
+    }
+    for key in keys {
+        if let Some(array) = value.get(*key).and_then(|v| v.as_array()) {
+            return array.clone();
+        }
+    }
+    Vec::new()
+}
+
+/// Splits YAML frontmatter from the markdown body: returns (fields, body).
+fn split_frontmatter(raw: &str) -> (std::collections::HashMap<String, String>, String) {
+    let mut fields = std::collections::HashMap::new();
+    let normalized = raw.replace("\r\n", "\n");
+    if !normalized.starts_with("---\n") {
+        return (fields, normalized);
+    }
+    let rest = &normalized[4..];
+    let Some(end_idx) = rest.find("\n---") else {
+        return (fields, normalized);
+    };
+    let header = &rest[..end_idx];
+    for line in header.lines() {
+        if let Some((key, value)) = line.split_once(':') {
+            let clean = value.trim().trim_matches('"').trim_matches('\'').to_string();
+            fields.insert(key.trim().to_string(), clean);
+        }
+    }
+    let body_start = end_idx + 4;
+    let body = rest[body_start..].trim_start_matches('\n').to_string();
+    (fields, body)
+}
+
+/// Updates existing agents' instructions and skills from the bundle contents,
+/// matching agents by role (then name) and skills by slug. Returns how many
+/// agents/skills were actually changed.
+fn apply_bundle_updates_to_company(
+    port: u16,
+    company_id: &str,
+    files: &Map<String, Value>,
+) -> Result<usize, String> {
+    let base = format!("http://127.0.0.1:{port}/api");
+    let mut updated = 0usize;
+
+    // --- Agents -----------------------------------------------------------
+    let (_, agents_value) = ureq_json("GET", &format!("{base}/companies/{company_id}/agents"), None)?;
+    let existing_agents = extract_list(&agents_value, &["agents", "data"]);
+    let mut agents_by_role: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut agents_by_name: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for agent in &existing_agents {
+        let id = agent.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        if id.is_empty() {
+            continue;
+        }
+        if let Some(role) = agent.get("role").and_then(|v| v.as_str()) {
+            agents_by_role.entry(role.to_string()).or_insert_with(|| id.clone());
+        }
+        if let Some(name) = agent.get("name").and_then(|v| v.as_str()) {
+            agents_by_name.entry(name.to_string()).or_insert_with(|| id.clone());
+        }
+    }
+
+    for (key, value) in files {
+        let Some(rest) = key.strip_prefix("agents/") else { continue };
+        let Some(_slug) = rest.strip_suffix("/AGENTS.md") else { continue };
+        let Some(Value::String(raw)) = Some(value) else { continue };
+        let (frontmatter, body) = split_frontmatter(raw);
+        let agent_id = frontmatter
+            .get("role")
+            .and_then(|role| agents_by_role.get(role))
+            .or_else(|| frontmatter.get("name").and_then(|name| agents_by_name.get(name)))
+            .cloned();
+        let Some(agent_id) = agent_id else {
+            eprintln!("[SquadIA] Agente do bundle não encontrado na empresa: {key}");
+            continue;
+        };
+
+        let file_url = format!("{base}/agents/{agent_id}/instructions-bundle/file?path=AGENTS.md");
+        let (_, current) = ureq_json("GET", &file_url, None)?;
+        let current_content = current.get("content").and_then(|v| v.as_str()).unwrap_or("");
+        if current_content.trim_end() == body.trim_end() {
+            continue;
+        }
+        let base_hash = current
+            .get("contentHash")
+            .and_then(|v| v.as_str())
+            .or_else(|| current.get("revision").and_then(|r| r.get("contentHash")).and_then(|v| v.as_str()))
+            .map(|v| v.to_string());
+        let base_revision = current
+            .get("revision")
+            .and_then(|r| r.get("id"))
+            .and_then(|v| v.as_str())
+            .map(|v| v.to_string());
+
+        let mut payload = json!({ "path": "AGENTS.md", "content": body });
+        if let Some(hash) = base_hash {
+            payload["baseHash"] = Value::String(hash);
+        } else if let Some(revision) = base_revision {
+            payload["baseRevisionId"] = Value::String(revision);
+        } else {
+            payload["baseRevisionId"] = Value::Null;
+        }
+        ureq_json("PUT", &file_url, Some(&payload))?;
+        updated += 1;
+    }
+
+    // --- Skills -----------------------------------------------------------
+    let (_, skills_value) = ureq_json("GET", &format!("{base}/companies/{company_id}/skills"), None)?;
+    let existing_skills = extract_list(&skills_value, &["skills", "data"]);
+    let mut skills_by_slug: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for skill in &existing_skills {
+        let id = skill.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        if id.is_empty() {
+            continue;
+        }
+        if let Some(slug) = skill.get("slug").and_then(|v| v.as_str()) {
+            skills_by_slug.entry(slug.to_string()).or_insert_with(|| id.clone());
+        }
+    }
+
+    for (key, value) in files {
+        let Some(rest) = key.strip_prefix("skills/") else { continue };
+        let Some(slug) = rest.strip_suffix("/SKILL.md") else { continue };
+        let Some(Value::String(raw)) = Some(value) else { continue };
+        let Some(skill_id) = skills_by_slug.get(slug) else {
+            eprintln!("[SquadIA] Skill do bundle não encontrada na empresa: {key}");
+            continue;
+        };
+        let files_url = format!("{base}/companies/{company_id}/skills/{skill_id}/files");
+        let (_, current) = ureq_json("GET", &files_url, None)?;
+        let current_content = current.get("content").and_then(|v| v.as_str()).unwrap_or("");
+        if current_content.trim_end() == raw.trim_end() {
+            continue;
+        }
+        let payload = json!({ "path": "SKILL.md", "content": raw });
+        ureq_json("PATCH", &files_url, Some(&payload))?;
+        updated += 1;
+    }
+
+    Ok(updated)
 }
 
 #[cfg(test)]
@@ -365,5 +640,44 @@ mod tests {
         assert_eq!(mtime_first, mtime_second, "unchanged file must not be rewritten");
 
         fs::remove_dir_all(&base).ok();
+    }
+    #[test]
+    fn bundle_hash_changes_when_any_file_changes() {
+        let mut a: Map<String, Value> = Map::new();
+        a.insert("COMPANY.md".into(), Value::String("v1".into()));
+        a.insert("agents/ceo/AGENTS.md".into(), Value::String("ceo v1".into()));
+        let mut b = a.clone();
+        b.insert("agents/ceo/AGENTS.md".into(), Value::String("ceo v2".into()));
+        assert_eq!(bundle_files_hash(&a), bundle_files_hash(&a.clone()));
+        assert_ne!(bundle_files_hash(&a), bundle_files_hash(&b));
+    }
+
+    #[test]
+    fn parse_company_id_reads_import_response() {
+        let body = r#"{"company":{"id":"abc-123","name":"SquadIA","action":"created"}}"#;
+        assert_eq!(parse_company_id(body).as_deref(), Some("abc-123"));
+        assert_eq!(parse_company_id("{}"), None);
+        assert_eq!(parse_company_id("not json"), None);
+    }
+
+    #[test]
+    fn split_frontmatter_returns_fields_and_body() {
+        let raw = "---\nname: \"CEO / Estrategista\"\nslug: ceo-estrategista\nrole: ceo\n---\n\n# CEO\n\nConteúdo";
+        let (fields, body) = split_frontmatter(raw);
+        assert_eq!(fields.get("slug").map(|s| s.as_str()), Some("ceo-estrategista"));
+        assert_eq!(fields.get("role").map(|s| s.as_str()), Some("ceo"));
+        assert_eq!(body, "# CEO\n\nConteúdo");
+
+        let (empty, same) = split_frontmatter("# Sem frontmatter");
+        assert!(empty.is_empty());
+        assert_eq!(same, "# Sem frontmatter");
+    }
+
+    #[test]
+    fn extract_list_handles_arrays_and_wrapped_objects() {
+        let direct = serde_json::json!([{"id": "1"}]);
+        assert_eq!(extract_list(&direct, &["agents"]).len(), 1);
+        let wrapped = serde_json::json!({"agents": [{"id": "1"}, {"id": "2"}]});
+        assert_eq!(extract_list(&wrapped, &["agents", "data"]).len(), 2);
     }
 }

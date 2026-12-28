@@ -44,7 +44,8 @@ Organize a resposta exatamente nesta estrutura:
 
 ## Regras
 
-- Respeite o tom de voz definido em `context/business.md`.
+- Respeite o tom de voz definido em `context/business.md` e adapte a linguagem ao perfil do usuário (leigo = sem jargão; técnico = mais detalhe quando ajudar).
+- Não faça perguntas de esclarecimento: entregue o diagnóstico com o contexto disponível. Se faltar algo essencial, marque o ponto como `[SUPOSIÇÃO]` e, no máximo, faça 1 pergunta objetiva ao final.
 - Seja direto e construtivo — evite elogios vagos e jargões complicados.
 - Nunca invente provas, cases ou métricas que não estejam no contexto.
 - Sugira no final usar **`copy-anuncios`** ou **`proposta-comercial`** com a oferta ajustada.

@@ -94,6 +94,7 @@ Dentro dessa pasta ficam:
 - `squadia-leads.json`, `squadia-instagram-schedules.json`, `squadia-reports.json` — dados da agência;
 - `squadia-audit.log` — trilha de auditoria (JSONL, rotação em 1 MB);
 - `.squadia-bundle-manifest.json` — hashes dos arquivos do bundle para atualização segura sem sobrescrever edições do usuário;
+- `.squadia-bundle-sync.json` — hash do último conteúdo sincronizado com o banco do Paperclip (agentes/skills); quando o bundle muda, as instruções dos agentes e skills são atualizadas via API no próximo boot;
 - `runtime/paperclip/` — runtime do Paperclip extraído de `paperclip-runtime.tar.gz` no primeiro boot (e após atualizações);
 - `paperclip/` — banco de dados embutido, agentes, skills, plugins e logs;
 - `.squadia-seeded-v1` — marcador de primeiro boot.

@@ -56,3 +56,13 @@ Como o clone é raso, para trazer histórico mais antigo use
   (`.squadia-bundle-manifest.json`): arquivos inalterados são atualizados por
   versão do app, arquivos editados pelo usuário e `context/*` nunca são
   sobrescritos.
+- As instruções dos agentes e o conteúdo das skills vivem no banco do Paperclip
+  após o primeiro import. Para que mudanças do bundle cheguem a instalações
+  existentes, `seed.rs` compara o hash dos arquivos importáveis
+  (`.squadia-bundle-sync.json`): quando muda, atualiza via API cada agente
+  (match por `role`, depois `name`) com `PUT /api/agents/:id/instructions-bundle/file`
+  e cada skill (match por `slug`) com `PATCH /api/companies/:id/skills/:skillId/files`,
+  usando o conteúdo de `AGENTS.md`/`SKILL.md` do bundle. Os `PUT`/`PATCH` são
+  idempotentes (conteúdo igual é ignorado). Observação: edições feitas pela UI
+  do Paperclip nessas instruções/skills são sobrescritas quando o bundle muda de
+  hash; para customizações permanentes, edite o bundle no repositório.

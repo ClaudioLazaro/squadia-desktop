@@ -278,11 +278,20 @@ fn bootstrap_runtime(app: AppHandle) {
         return;
     }
 
-    if first_boot {
-        emit_status(&app, "Configurando time SquadIA e 11 skills...");
-        if let Err(e) = seed::seed_company_via_api(port, &bundle_dest, &data_dir) {
-            emit_error(&app, &e);
-            return;
+    match seed::seed_company_via_api(port, &bundle_dest, &data_dir) {
+        Ok(seed::SeedOutcome::Seeded) => {
+            emit_status(&app, "Time SquadIA e 11 skills configurados.");
+        }
+        Ok(seed::SeedOutcome::Updated) => {
+            emit_status(&app, "Agentes e skills do SquadIA atualizados.");
+        }
+        Ok(seed::SeedOutcome::Unchanged) => {}
+        Err(e) => {
+            if first_boot {
+                emit_error(&app, &e);
+                return;
+            }
+            eprintln!("[SquadIA] Falha ao atualizar bundle (seguindo com a versão anterior): {e}");
         }
     }
 

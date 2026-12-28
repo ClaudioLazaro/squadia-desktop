@@ -25,7 +25,7 @@ Confirme se as variáveis abaixo estão configuradas pelo painel **Conexões**:
 - `META_AD_ACCOUNT_ID` — ID da conta de anúncios (formato `act_...`)
 - Opcionais: `META_PAGE_ID`, `META_PIXEL_ID`, `META_INSTAGRAM_ACCOUNT_ID`
 
-Se alguma estiver ausente, oriente o usuário a abrir a aba **Conexões** no SquadIA Desktop e conectar a conta Meta.
+Se alguma estiver ausente, oriente o usuário a abrir a aba **Conexões** no SquadIA Desktop e conectar a conta Meta. Para usuários não técnicos, fale apenas em "conectar a conta Meta na aba Conexões" — não liste variáveis nem termos técnicos. Para usuários técnicos, pode citar os nomes das variáveis.
 
 ## Passo 3 — Protocolo de segurança obrigatório
 
@@ -37,10 +37,11 @@ Se alguma estiver ausente, oriente o usuário a abrir a aba **Conexões** no Squ
    - Vendas diretas → `OUTCOME_SALES`
    - Engajamento / Reconhecimento → `OUTCOME_ENGAGEMENT` / `OUTCOME_AWARENESS`
 4. Explique sempre em português claro **o porquê** de cada ajuste de verba, criativo ou segmentação.
+5. Não faça perguntas técnicas para perfis não técnicos. Quando o contexto permitir, assuma padrões sensatos (ex.: público amplo derivado do cliente ideal em `context/audience.md`, orçamento inicial conservador) e informe a premissa com `[SUPOSIÇÃO]`.
 
 ## Passo 4 — Formato de entrega
 
 1. **Resumo Executivo:** status atual das campanhas em linguagem simples.
 2. **Diagnóstico de Performance:** o que está gerando resultado, o que está desperdiçando verba e qual o CPL real.
 3. **Plano de Ação Prático:** lista numerada do que criar, pausar, escalar ou testar agora (com sugestões de copy alinhadas à skill `copy-anuncios`).
-4. **Confirmação:** peça aprovação clara antes de ativar qualquer campanha ou aumentar orçamento.
+4. **Confirmação:** antes de ativar qualquer campanha ou aumentar orçamento, faça **1 única confirmação objetiva (sim/não)** com a ação e o custo estimado — nunca um questionário. Sem confirmação explícita, mantenha tudo em `PAUSED`.
