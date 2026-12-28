@@ -295,6 +295,24 @@ fn bootstrap_runtime(app: AppHandle) {
         }
     }
 
+    match paperclip::resolve_paperclip_root(&app, &data_dir) {
+        Ok(paperclip_root) => {
+            match seed::ensure_stack_plugin(port, &paperclip_root) {
+                Ok(true) => emit_status(&app, "Conectores SquadIA registrados no Paperclip."),
+                Ok(false) => {}
+                Err(e) => eprintln!(
+                    "[SquadIA] Plugin de conectores indisponível (seguindo sem ele): {e}"
+                ),
+            }
+            if let Err(e) = seed::sync_plugin_connections(port, &session_token) {
+                eprintln!("[SquadIA] Sincronização das conexões do plugin falhou: {e}");
+            }
+        }
+        Err(e) => eprintln!(
+            "[SquadIA] Não foi possível localizar o Paperclip para instalar o plugin: {e}"
+        ),
+    }
+
     let target_url = format!("http://127.0.0.1:{port}/squadia?__squadia_token={session_token}");
     let parsed_url = match Url::parse(&target_url) {
         Ok(u) => u,

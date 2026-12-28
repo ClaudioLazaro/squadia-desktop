@@ -11,9 +11,12 @@ O branch `squadia` contém dois commits temáticos, separados de propósito:
 
 1. `feat(ai): add DeepSeek provider and AI connection improvements` — mudanças
    em provedores de IA, billing e fast responses (independentes do SquadIA).
-2. `feat(squadia): add SquadIA agency API, UI and tests` — camada SquadIA:
+2. `feat(squadia): add SquadIA agency API, UI, plugin and tests` — camada SquadIA:
    - `server/src/routes/squadia.ts` + `server/src/routes/squadia/` (API `/api/squadia`)
    - `ui/src/api/squadia.ts` (+ teste) e `ui/src/pages/SquadiaAgency.tsx` + `ui/src/pages/squadia/`
+   - `packages/plugins/plugin-squadia-stack/` — plugin de conectores do Paperclip
+     (`squadia.meta-stack`) com os apps `meta-ads`, `instagram` e `whatsapp`
+     (métodos `cloud_api` e `evolution`)
    - fiação mínima: `server/src/app.ts` (monta `/api/squadia`), `ui/src/App.tsx`
      (rota `squadia`), `ui/src/components/Sidebar.tsx`,
      `ui/src/components/CoordinatorSidebar.tsx`, `ui/src/lib/company-routes.ts`
@@ -52,6 +55,15 @@ Como o clone é raso, para trazer histórico mais antigo use
 - Os antigos `connectors/*.json` e `company-template.json` foram removidos por
   não serem consumidos pelo import; as integrações são definidas em
   `server/src/routes/squadia/` e expostas aos agentes por variáveis de ambiente.
+- O plugin de conectores `squadia.meta-stack` é instalado automaticamente no
+  boot pelo shell Rust (`ensure_stack_plugin`, a partir de
+  `<paperclip_root>/packages/plugins/plugin-squadia-stack`) e fica `ready`.
+  As credenciais salvas pelo Wizard/Conexões são sincronizadas pelo servidor
+  (`plugin-sync.ts`) como conexões nativas do Paperclip
+  (`POST /api/companies/:id/tools/apps/connect` + `finish` com `access:
+  "all_agents"`): ferramentas de leitura habilitadas e de escrita com
+  "perguntar antes". Atualizações reutilizam a conexão existente via
+  `reconnectConnectionId` (sem duplicar).
 - O seed é idempotente e preserva edições do usuário via manifesto de hashes
   (`.squadia-bundle-manifest.json`): arquivos inalterados são atualizados por
   versão do app, arquivos editados pelo usuário e `context/*` nunca são

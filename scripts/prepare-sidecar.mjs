@@ -246,6 +246,10 @@ function main() {
     throw new Error("paperclip/server/dist/index.js not found; run without --skip-build first.");
   }
 
+  // The connector plugin ships compiled (dist/ is gitignored), so always build it
+  // before mirroring packages/ into the runtime archive.
+  run("pnpm", ["--dir", PAPERCLIP_DIR, "--filter", "@paperclipai/plugin-squadia-stack", "build"]);
+
   fs.mkdirSync(RESOURCES_DIR, { recursive: true });
   fs.rmSync(TARGET_DIR, { recursive: true, force: true });
   stageWorkspaceMirror();

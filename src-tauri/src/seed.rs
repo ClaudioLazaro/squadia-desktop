@@ -701,6 +701,94 @@ fn apply_bundle_updates_to_company(
     Ok(updated)
 }
 
+const STACK_PLUGIN_KEY: &str = "squadia.meta-stack";
+const STACK_PLUGIN_RELATIVE_DIR: &str = "packages/plugins/plugin-squadia-stack";
+
+fn find_stack_plugin(port: u16) -> Result<Option<Value>, String> {
+    let (_, value) = ureq_json("GET", &format!("http://127.0.0.1:{port}/api/plugins"), None)?;
+    let plugins = extract_list(&value, &["plugins"]);
+    Ok(plugins
+        .into_iter()
+        .find(|plugin| plugin.get("pluginKey").and_then(|v| v.as_str()) == Some(STACK_PLUGIN_KEY)))
+}
+
+/// Ensures the `squadia.meta-stack` connector plugin is installed (from the
+/// bundled local path) and its worker is ready. Returns true when it was
+/// installed or enabled by this call.
+pub fn ensure_stack_plugin(port: u16, paperclip_root: &Path) -> Result<bool, String> {
+    let plugin_dir = paperclip_root.join(STACK_PLUGIN_RELATIVE_DIR);
+    if !plugin_dir.join("dist").join("manifest.js").is_file() {
+        eprintln!(
+            "[SquadIA] Plugin de conectores não encontrado em {} (ignorando).",
+            plugin_dir.display()
+        );
+        return Ok(false);
+    }
+
+    let mut changed = false;
+    if let Some(existing) = find_stack_plugin(port)? {
+        let status = existing.get("status").and_then(|v| v.as_str()).unwrap_or("");
+        if status != "ready" {
+            if let Some(id) = existing.get("id").and_then(|v| v.as_str()) {
+                let _ = ureq_json(
+                    "POST",
+                    &format!("http://127.0.0.1:{port}/api/plugins/{id}/enable"),
+                    Some(&json!({})),
+                );
+                changed = true;
+            }
+        }
+    } else {
+        let payload = json!({
+            "packageName": plugin_dir.to_string_lossy().to_string(),
+            "isLocalPath": true
+        });
+        ureq_json("POST", &format!("http://127.0.0.1:{port}/api/plugins/install"), Some(&payload))?;
+        changed = true;
+    }
+
+    for _ in 0..40 {
+        if let Some(found) = find_stack_plugin(port)? {
+            match found.get("status").and_then(|v| v.as_str()).unwrap_or("") {
+                "ready" => return Ok(changed),
+                "error" => {
+                    let message = found
+                        .get("lastError")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("erro desconhecido");
+                    return Err(format!("Plugin de conectores falhou ao iniciar: {message}"));
+                }
+                _ => {}
+            }
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+
+    Err("Tempo esgotado aguardando o plugin de conectores ficar pronto.".to_string())
+}
+
+/// Asks the SquadIA server to push the persisted Wizard/Connections settings
+/// into Paperclip tool connections (Meta Ads, Instagram, WhatsApp).
+pub fn sync_plugin_connections(port: u16, session_token: &str) -> Result<(), String> {
+    let url = format!("http://127.0.0.1:{port}/api/squadia/plugin/sync");
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(30))
+        .build();
+    match agent
+        .post(&url)
+        .set("x-squadia-token", session_token)
+        .send_json(json!({ "force": false }))
+    {
+        Ok(resp) if (200..300).contains(&resp.status()) => Ok(()),
+        Ok(resp) => Err(format!("sync retornou HTTP {}", resp.status())),
+        Err(ureq::Error::Status(code, resp)) => Err(format!(
+            "sync retornou HTTP {code}: {}",
+            resp.into_string().unwrap_or_default()
+        )),
+        Err(err) => Err(format!("sync falhou: {err}")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

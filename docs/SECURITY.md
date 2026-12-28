@@ -50,6 +50,22 @@ livre e exibe a UI dessa origem dentro do webview Tauri. Os ativos sensíveis s�
 - O espelho legado `.env` da instância Paperclip **não é mais gravado por padrão**.
   Ele só é escrito se `SQUADIA_SYNC_ENV=1` for definido explicitamente.
 
+### 2.2. Plugin de conectores e cofre do Paperclip
+
+- Ao salvar Meta/Instagram/WhatsApp no Wizard/Conexões, o servidor sincroniza
+  os dados para conexões nativas do Paperclip via API local — o segredo
+  (access token / API key) é gravado no cofre de segredos do Paperclip
+  (`credentialValues`), não em `settings`, e as settings carregam apenas IDs
+  (conta de anúncios, Instagram ID, Phone Number ID, WABA ID, URL/instância).
+- A conexão é instalada com grant `organization` para todos os agentes
+  (`access: "all_agents"`): ferramentas de leitura ficam habilitadas e
+  ferramentas de escrita (criar/ativar campanha, orçamento, publicar, enviar
+  mensagem) ficam como "perguntar antes" (aprovação). Re-sincronizações
+  reutilizam a conexão existente (`reconnectConnectionId`) e renovam o segredo.
+- O plugin roda como worker de plugin do Paperclip (código confiável local) e
+  apenas chama as APIs oficiais (Graph API v21.0 / Evolution API) com a
+  credencial resolvida pelo host para cada conexão.
+
 ### 3. OAuth com renovação automática
 
 - Google Ads e GA4: OAuth 2.0 Authorization Code + PKCE, `access_type=offline`,

@@ -9,6 +9,8 @@ O usuário abre o app, cai diretamente na jornada guiada **`/squadia`** (Wizard 
 ```text
 squadia-desktop/
 ├── paperclip/                              # Fork local do Paperclip (git próprio, branch `squadia`)
+│   └── packages/plugins/plugin-squadia-stack/  # Plugin de conectores: Meta Ads, Instagram, WhatsApp
+│                                               #   (apps nativos do Paperclip; tools via gateway)
 │   ├── server/src/routes/squadia.ts        # Entrada da API nativa /api/squadia (re-export)
 │   └── server/src/routes/squadia/          # Módulos: types, storage, errors, providers, oauth,
 │   │                                       #   routes-core, routes-marketing, scheduler, schemas, index
@@ -31,6 +33,7 @@ squadia-desktop/
 
 - **Contexto do negócio**: `squadia-context.json` é a fonte da verdade; `business.md`, `audience.md` e `offers.md` são derivados para os agentes. Instalações antigas só com markdown continuam sendo lidas.
 - **Integrações**: Meta Ads/Instagram, WhatsApp Cloud API + Evolution API, Google Ads, GA4 e CRM (Webhook/HubSpot/RD Station), com teste de conexão por provedor.
+- **Plugin de conectores (`squadia.meta-stack`)**: Meta Ads, Instagram e WhatsApp também são expostos como conectores nativos do Paperclip (apps `meta-ads`, `instagram`, `whatsapp`), com ferramentas para os agentes via gateway de ferramentas (leitura liberada; escrita com aprovação "perguntar antes"). O Wizard e a aba Conexões continuam sendo a fonte da configuração: ao salvar, o servidor cria/atualiza as conexões do Paperclip automaticamente (segredo no cofre, settings de conta/IDs, acesso para todos os agentes).
 - **OAuth**: Google (PKCE, refresh automático de access token) e Meta (token de longa duração + renovação).
 - **Meta Ads**: listar/criar campanhas (sempre `PAUSED`), ativar/pausar, orçamento diário, insights por período.
 - **Instagram**: publicar post, agendar posts (publicados pelo scheduler em background) e cancelar agendamentos.
