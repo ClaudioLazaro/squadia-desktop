@@ -16,7 +16,7 @@ squadia-desktop/
 │   └── ui/src/pages/SquadiaAgency.tsx      # Re-export da página
 │       └── ui/src/pages/squadia/           # Shell, Wizard, abas (Today/Campaigns/WhatsApp/Connections),
 │                                           #   DiagnosticsCard, useSquadia, constants
-├── squadia-bundle/                         # Produto: COMPANY.md, .paperclip.yaml, 4 agentes, 11 skills, conectores
+├── squadia-bundle/                         # Produto: COMPANY.md, .paperclip.yaml, 4 agentes, 11 skills, context/
 ├── src-tauri/                              # Shell Tauri v2 (Rust): porta livre, seed versionado, single-instance,
 │                                           #   chave mestra, token de sessão, resolução de sidecar
 ├── scripts/
@@ -42,7 +42,8 @@ squadia-desktop/
 ## Segurança em resumo
 
 - Token de sessão por execução (`x-squadia-token`) protege todas as rotas `/api/squadia/*` (exceto callbacks OAuth e webhook de leads, com validação própria).
-- Segredos são cifrados em repouso (AES-256-GCM) usando `master.key` (0600) gerado no primeiro boot.
+- Segredos são cifrados em repouso (AES-256-GCM) com chave mestra guardada no keyring do SO (fallback: `master.key` 0600).
+- Integrações são disponibilizadas aos agentes apenas em memória (`process.env`); `.env` em texto plano não é mais gravado por padrão (`SQUADIA_SYNC_ENV=1` reativa o espelho legado).
 - CSP restritiva no webview, validação Zod de payloads, URLs `http(s)` validadas, retry limitado e erros de provedor mapeados (401/429/502/504).
 - Detalhes e limitações em [docs/SECURITY.md](docs/SECURITY.md).
 
@@ -75,6 +76,7 @@ npm test                                   # scripts de empacotamento (node --te
 npm run test:rust                          # shell Rust (cargo test --lib)
 pnpm --dir paperclip --filter @paperclipai/server exec vitest run src/__tests__/squadia.test.ts
 pnpm --dir paperclip --filter @paperclipai/ui exec vitest run src/api/squadia.test.ts
+npm run test:e2e                           # boot headless (Xvfb): token, cifragem, single-instance, shutdown
 ```
 
 ## Onde ficam os dados (`app_data_dir`)
@@ -85,18 +87,18 @@ pnpm --dir paperclip --filter @paperclipai/ui exec vitest run src/api/squadia.te
 
 Dentro dessa pasta ficam:
 
-- `master.key` — chave mestra (32 bytes, 0600) para cifrar segredos;
-- `squadia-integrations.json` — credenciais locais da stack (segredos cifrados com `enc:v1:`), sincronizadas com o `.env` da instância Paperclip (`SQUADIA_SYNC_ENV=0` desativa o espelho);
+- keyring do SO — chave mestra (32 bytes) usada para cifrar segredos (em ambientes sem keyring, `master.key` 0600 no diretório de dados);
+- `squadia-integrations.json` — credenciais locais da stack (segredos cifrados com `enc:v1:`); em memória são expostas aos agentes via `process.env`;
 - `squadia-context.json` — contexto do negócio em JSON;
 - `squadia-bundle/context/` — arquivos `business.md`, `audience.md` e `offers.md` derivados;
 - `squadia-leads.json`, `squadia-instagram-schedules.json`, `squadia-reports.json` — dados da agência;
 - `squadia-audit.log` — trilha de auditoria (JSONL, rotação em 1 MB);
 - `.squadia-bundle-manifest.json` — hashes dos arquivos do bundle para atualização segura sem sobrescrever edições do usuário;
+- `runtime/paperclip/` — runtime do Paperclip extraído de `paperclip-runtime.tar.gz` no primeiro boot (e após atualizações);
 - `paperclip/` — banco de dados embutido, agentes, skills, plugins e logs;
 - `.squadia-seeded-v1` — marcador de primeiro boot.
 
 ## Limitações conhecidas
 
-- Os conectores em `squadia-bundle/connectors/` ainda não são importados automaticamente pelo Paperclip (ver [docs/UPSTREAM.md](docs/UPSTREAM.md)).
-- A chave mestra fica em arquivo local `0600`; integrar com o keyring do SO está no roadmap ([docs/SECURITY.md](docs/SECURITY.md)).
+- O bundle não traz conectores próprios (arquivos legados removidos): as integrações vivem na API `/api/squadia` e nas variáveis de ambiente herdadas pelos agentes; o catálogo nativo de conexões do Paperclip continua disponível em `/apps`.
 - A poda de runtimes no sidecar remove os agentes OpenCode/Codex/Copilot (não usados pelo bundle, que usa `claude_local`).

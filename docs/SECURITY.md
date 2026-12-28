@@ -27,9 +27,14 @@ livre e exibe a UI dessa origem dentro do webview Tauri. Os ativos sensíveis s�
 
 ### 2. Cifragem de segredos em repouso
 
-- O shell Rust cria `master.key` (32 bytes, 64 hex) com permissão `0600` no
-  diretório de dados do app e o injeta via `SQUADIA_MASTER_KEY`
-  (sobrescrevível por variável de ambiente para testes/CI).
+- O shell Rust obtém a chave mestra (32 bytes, 64 hex) nesta ordem:
+  `SQUADIA_MASTER_KEY` (env) → `master.key` existente → keyring do SO
+  (`com.squadia.desktop` / `squadia-master-key-v1`: Keychain no macOS,
+  Credential Manager no Windows, Secret Service no Linux) → chave nova gravada
+  no keyring do SO. Se o keyring não estiver disponível (ex.: Linux headless ou
+  keyring bloqueado), cria `master.key` com permissão `0600` no diretório de
+  dados do app. `SQUADIA_DISABLE_KEYRING=1` força o modo arquivo.
+- A chave resolvida é injetada no servidor via `SQUADIA_MASTER_KEY`.
 - O servidor cifra todos os campos secretos de `squadia-integrations.json`
   com AES-256-GCM (`enc:v1:<iv>:<tag>:<ciphertext>`), escrevendo o arquivo com
   modo `0600` de forma atômica (tmp + rename).
@@ -37,10 +42,13 @@ livre e exibe a UI dessa origem dentro do webview Tauri. Os ativos sensíveis s�
   expostos); o diagnóstico (`/api/squadia/diagnostics`) mostra se a cifragem está ativa.
 - A API nunca devolve segredos: apenas flags `*HasToken`, `*HasKey`, etc.
 
-> Limitação conhecida: o espelho `.env` da instância Paperclip (`SQUADIA_SYNC_ENV`,
-> ativo por padrão por compatibilidade com os agentes) contém os valores em texto
-> plano com permissão `0600`. Defina `SQUADIA_SYNC_ENV=0` para desativá-lo quando
-> os agentes não precisarem das variáveis.
+### 2.1. Variáveis de ambiente para os agentes (sem `.env` em texto plano)
+
+- Na criação do router, `syncProcessEnvFromIntegrations()` carrega as integrações
+  persistidas e popula `process.env` apenas em memória; os processos de agentes
+  filhos do Paperclip herdam essas variáveis.
+- O espelho legado `.env` da instância Paperclip **não é mais gravado por padrão**.
+  Ele só é escrito se `SQUADIA_SYNC_ENV=1` for definido explicitamente.
 
 ### 3. OAuth com renovação automática
 
@@ -77,6 +85,8 @@ livre e exibe a UI dessa origem dentro do webview Tauri. Os ativos sensíveis s�
 - CSP restritiva definida em `src-tauri/tauri.conf.json` (scripts apenas da
   própria origem e inline; conexões restritas a loopback + HTTPS).
 - `tauri-plugin-single-instance` impede duas instâncias sobre o mesmo banco.
+- O runtime do Paperclip é distribuído como `paperclip-runtime.tar.gz` e extraído para `<app_data_dir>/runtime/paperclip` no primeiro boot.
+- Fechar a janela ou receber `SIGINT`/`SIGTERM`/`SIGHUP` encerra o processo Node filho (e o PostgreSQL embutido) de forma limpa.
 - O endpoint `POST /api/squadia/system/open-url` (protegido pelo token de sessão)
   só abre URLs `http(s)` no navegador do sistema.
 - `tauri-plugin-updater` registrado; artefatos de atualização só são gerados
@@ -84,8 +94,6 @@ livre e exibe a UI dessa origem dentro do webview Tauri. Os ativos sensíveis s�
 
 ## Recomendações futuras
 
-- Migrar `master.key` para o keyring nativo do SO (Keychain/DPAPI/Secret Service)
-  via `keyring` crate ou `tauri-plugin-stronghold`.
-- Integrar os conectores do bundle ao sistema de segredos nativo do Paperclip em
-  vez do espelho `.env`.
 - Avaliar assinatura/verificação dos recursos empacotados no updater.
+- Opcionalmente usar o cofre de segredos do Paperclip (`company_secrets`) como
+  provedor adicional para agentes, substituindo as variáveis de ambiente herdadas.

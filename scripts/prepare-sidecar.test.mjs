@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { shouldPruneLargeFile, shouldPrunePackageName } from "./prepare-sidecar.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { removeDanglingSymlinks, shouldPruneLargeFile, shouldPrunePackageName } from "./prepare-sidecar.mjs";
 
 test("prunes platform binary packages for agents SquadIA does not use", () => {
   for (const name of [
@@ -39,4 +42,20 @@ test("prunes large bundled executables inside vendor/bin directories only", () =
   assert.equal(shouldPruneLargeFile("node_modules/opencode-ai/bin/opencode.exe"), true);
   assert.equal(shouldPruneLargeFile("node_modules/opencode-ai/dist/index.js"), false);
   assert.equal(shouldPruneLargeFile("node_modules/@anthropic-ai/claude-agent-sdk/cli.js"), false);
+});
+
+test("removes dangling symlinks left behind by pruned packages", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "squadia-sidecar-test-"));
+  fs.mkdirSync(path.join(dir, "real"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "real", "file.js"), "ok");
+  fs.symlinkSync("real", path.join(dir, "good-link"));
+  fs.symlinkSync("missing-package", path.join(dir, "broken-link"));
+  fs.mkdirSync(path.join(dir, "nested"), { recursive: true });
+  fs.symlinkSync("../missing-too", path.join(dir, "nested", "broken-link"));
+
+  const removed = removeDanglingSymlinks(dir);
+  assert.equal(removed, 2);
+  assert.equal(fs.existsSync(path.join(dir, "good-link")), true);
+  assert.equal(fs.existsSync(path.join(dir, "broken-link")), false);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

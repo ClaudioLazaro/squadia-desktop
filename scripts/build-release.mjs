@@ -32,7 +32,11 @@ function run(command, args, options = {}) {
 function buildReleaseConfig() {
   const config = {
     bundle: {
-      resources: ["../squadia-bundle", "resources/paperclip", "resources/node"],
+      resources: [
+        "../squadia-bundle",
+        "resources/paperclip-runtime.tar.gz",
+        "resources/node",
+      ],
     },
   };
   const pubkey = process.env.SQUADIA_UPDATER_PUBKEY?.trim();

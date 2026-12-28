@@ -39,7 +39,7 @@ pnpm --dir paperclip --filter @paperclipai/server run prepare:ui-dist
 - No fork, mantenha commits temáticos: mudanças de IA/provedores separadas das mudanças SquadIA.
 - Nunca commite segredos, `master.key`, `.env`, `src-tauri/resources/` ou `src-tauri/target/`.
 - Novas rotas `/api/squadia/*` devem validar entrada com Zod, registrar auditoria quando mutarem estado e mapear erros via `SquadiaError`/`sendError`.
-- Novos campos secretos em `IntegrationsConfig` devem ser adicionados a `SECRET_SLOTS` em `storage.ts` para cifragem automática.
+- Novos campos secretos em `IntegrationsConfig` devem ser adicionados a `SECRET_SLOTS` em `storage.ts` para cifragem automática e, se precisarem chegar aos agentes, a `collectEnvPairs` (populado em memória no boot do router).
 
 ## Documentação
 

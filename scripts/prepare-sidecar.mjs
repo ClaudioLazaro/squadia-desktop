@@ -4,18 +4,23 @@
  * build embeds as Tauri resources (see `scripts/build-release.mjs`).
  *
  * Output layout:
- *   src-tauri/resources/paperclip/          mirror of the Paperclip workspace
- *     node_modules/                         pnpm layout (symlinks + .pnpm store)
- *     server/                               dist, ui-dist, node_modules
- *     packages/                             workspace packages (sources for tsx)
- *   src-tauri/resources/node[.exe]          Node.js binary copied from the build host
+ *   src-tauri/resources/paperclip-runtime.tar.gz   mirror of the Paperclip workspace
+ *     node_modules/                                pnpm layout (symlinks + .pnpm store)
+ *     server/                                      dist, ui-dist, node_modules
+ *     packages/                                    workspace packages (sources for tsx)
+ *   src-tauri/resources/node[.exe]                 Node.js binary copied from the build host
  *
  * A workspace mirror (instead of `pnpm deploy`) is used because Paperclip
  * workspace packages export `./src/*.ts` and the compiled server resolves some
  * vendored modules through `../../../../packages/...` relative paths.
  *
+ * The mirror is archived as a single .tar.gz because Tauri resource copying
+ * skips symlinks (which the pnpm layout depends on) and AppImage's linuxdeploy
+ * tries to scan/deploy every ELF file inside resources. The Rust shell extracts
+ * the archive on first boot into `<app_data_dir>/runtime/paperclip`.
+ *
  * Usage:
- *   node scripts/prepare-sidecar.mjs [--skip-build] [--keep-heavy-agents]
+ *   node scripts/prepare-sidecar.mjs [--skip-build] [--keep-heavy-agents] [--keep-unpacked]
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -27,6 +32,7 @@ const ROOT = path.resolve(__dirname, "..");
 const PAPERCLIP_DIR = path.join(ROOT, "paperclip");
 const RESOURCES_DIR = path.join(ROOT, "src-tauri", "resources");
 const TARGET_DIR = path.join(RESOURCES_DIR, "paperclip");
+const ARCHIVE_NAME = "paperclip-runtime.tar.gz";
 
 const LARGE_BINARY_BYTES = 20 * 1024 * 1024;
 
@@ -109,9 +115,35 @@ function removeLargeFiles(dir, minBytes, matchRelative) {
   return freed;
 }
 
+/** Removes symlinks whose target was pruned, so bundlers never see dangling paths. */
+export function removeDanglingSymlinks(dir) {
+  let removed = 0;
+  const stack = [dir];
+  while (stack.length) {
+    const current = stack.pop();
+    let stat;
+    try {
+      stat = fs.lstatSync(current);
+    } catch {
+      continue;
+    }
+    if (stat.isSymbolicLink()) {
+      if (!fs.existsSync(current)) {
+        fs.unlinkSync(current);
+        removed += 1;
+      }
+      continue;
+    }
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(current)) stack.push(path.join(current, entry));
+    }
+  }
+  return removed;
+}
+
 export function pruneMirror(stageDir, { platform = process.platform, arch = process.arch } = {}) {
   const pnpmDir = path.join(stageDir, "node_modules", ".pnpm");
-  if (!fs.existsSync(pnpmDir)) return { removed: [], bytesFreed: 0 };
+  if (!fs.existsSync(pnpmDir)) return { removed: [], bytesFreed: 0, danglingLinks: 0 };
   const removed = [];
   let bytesFreed = 0;
   for (const entry of fs.readdirSync(pnpmDir)) {
@@ -125,7 +157,8 @@ export function pruneMirror(stageDir, { platform = process.platform, arch = proc
     // Bundled executables (codex / opencode / acpx) inside JS wrapper packages.
     bytesFreed += removeLargeFiles(full, LARGE_BINARY_BYTES, shouldPruneLargeFile);
   }
-  return { removed, bytesFreed };
+  const danglingLinks = removeDanglingSymlinks(stageDir);
+  return { removed, bytesFreed, danglingLinks };
 }
 
 function formatMb(bytes) {
@@ -165,6 +198,15 @@ function stageWorkspaceMirror() {
   // Copilot CLI assets (327 MB) are only used by the copilot adapter.
   fs.rmSync(path.join(TARGET_DIR, "server", "provider-assets"), { recursive: true, force: true });
 
+  // Repo-root assets resolved at runtime (bundled skills catalog used by the
+  // company import and access routes).
+  for (const dir of ["skills", "skills-releases"]) {
+    const source = path.join(PAPERCLIP_DIR, dir);
+    if (fs.existsSync(source)) {
+      fs.cpSync(source, path.join(TARGET_DIR, dir), { recursive: true, verbatimSymlinks: true });
+    }
+  }
+
   const packagesDir = path.join(PAPERCLIP_DIR, "packages");
   fs.cpSync(packagesDir, path.join(TARGET_DIR, "packages"), {
     recursive: true,
@@ -179,10 +221,21 @@ function stageWorkspaceMirror() {
   });
 }
 
+export function packRuntime(stageDir, archivePath) {
+  fs.rmSync(archivePath, { force: true });
+  const result = spawnSync("tar", ["-czf", archivePath, "-C", stageDir, "."], { stdio: "inherit" });
+  if (result.status !== 0) {
+    throw new Error(
+      "Falha ao criar o arquivo do runtime com `tar -czf` (o comando tar precisa estar disponível).",
+    );
+  }
+}
+
 function main() {
   const args = new Set(process.argv.slice(2));
   const skipBuild = args.has("--skip-build");
   const keepHeavyAgents = args.has("--keep-heavy-agents");
+  const keepUnpacked = args.has("--keep-unpacked");
 
   if (!skipBuild) {
     run("pnpm", ["--dir", PAPERCLIP_DIR, "--filter", "@paperclipai/server", "run", "prepare:ui-dist"]);
@@ -198,16 +251,23 @@ function main() {
   stageWorkspaceMirror();
 
   if (!keepHeavyAgents) {
-    const { removed, bytesFreed } = pruneMirror(TARGET_DIR);
+    const { removed, bytesFreed, danglingLinks } = pruneMirror(TARGET_DIR);
     console.log(
-      `Pruned ${removed.length} binary package(s) and large bundled agent executables, freeing ${formatMb(bytesFreed)}.`,
+      `Pruned ${removed.length} binary package(s), large bundled agent executables and ${danglingLinks} dangling symlink(s), freeing ${formatMb(bytesFreed)}.`,
     );
   }
 
   copyNodeBinary();
 
-  const finalSize = directorySize(TARGET_DIR);
-  console.log(`\nSidecar staged at ${TARGET_DIR} (${formatMb(finalSize)}).`);
+  const archivePath = path.join(RESOURCES_DIR, ARCHIVE_NAME);
+  console.log("\nCompactando runtime (tar.gz)...");
+  packRuntime(TARGET_DIR, archivePath);
+
+  if (!keepUnpacked) {
+    fs.rmSync(TARGET_DIR, { recursive: true, force: true });
+  }
+
+  console.log(`Runtime archive: ${archivePath} (${formatMb(fs.statSync(archivePath).size)}).`);
   console.log(`Node.js runtime copied to ${RESOURCES_DIR}.`);
 }
 

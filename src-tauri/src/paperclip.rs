@@ -1,11 +1,112 @@
 use std::fs;
+use std::fs::File;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use flate2::read::GzDecoder;
+use tar::Archive;
 use tauri::{AppHandle, Manager};
+
+pub const RUNTIME_ARCHIVE_NAME: &str = "paperclip-runtime.tar.gz";
+const RUNTIME_VERSION_MARKER: &str = ".squadia-runtime-version";
+
+fn runtime_version() -> String {
+    // Bump the suffix when the extracted layout or archive format changes.
+    format!("{}-v1", env!("CARGO_PKG_VERSION"))
+}
+
+#[cfg(unix)]
+fn ensure_executable(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    if let Ok(meta) = fs::metadata(path) {
+        let mode = meta.permissions().mode();
+        if mode & 0o111 == 0 {
+            let mut perms = meta.permissions();
+            perms.set_mode(mode | 0o755);
+            let _ = fs::set_permissions(path, perms);
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn ensure_executable(_path: &Path) {}
+
+fn find_runtime_archive(app: &AppHandle) -> Option<PathBuf> {
+    let res_dir = app.path().resource_dir().ok()?;
+    resource_candidates(&res_dir, RUNTIME_ARCHIVE_NAME)
+        .into_iter()
+        .find(|candidate| candidate.is_file())
+}
+
+/// Extracts `paperclip-runtime.tar.gz` into `dest` (preserving symlinks and
+/// permissions) and writes the runtime version marker. Removes `dest` on error.
+pub fn extract_runtime_archive(
+    archive_path: &Path,
+    dest: &Path,
+    version: &str,
+) -> Result<(), String> {
+    if dest.exists() {
+        fs::remove_dir_all(dest)
+            .map_err(|e| format!("Falha ao limpar {}: {e}", dest.display()))?;
+    }
+    fs::create_dir_all(dest).map_err(|e| format!("Falha ao criar {}: {e}", dest.display()))?;
+
+    let result = (|| -> Result<(), String> {
+        let file = File::open(archive_path)
+            .map_err(|e| format!("Falha ao abrir {}: {e}", archive_path.display()))?;
+        let mut archive = Archive::new(GzDecoder::new(file));
+        archive.unpack(dest).map_err(|e| {
+            format!(
+                "Falha ao extrair o runtime de {}: {e}",
+                archive_path.display()
+            )
+        })?;
+        if !dest.join("server").join("dist").join("index.js").is_file() {
+            return Err("Runtime extraído não contém server/dist/index.js.".to_string());
+        }
+        fs::write(dest.join(RUNTIME_VERSION_MARKER), version)
+            .map_err(|e| format!("Falha ao gravar marcador do runtime: {e}"))?;
+        Ok(())
+    })();
+
+    if result.is_err() {
+        let _ = fs::remove_dir_all(dest);
+    }
+    result
+}
+
+/// Returns the extracted runtime directory, extracting the bundled archive on
+/// first boot or after an app update (version marker mismatch).
+fn ensure_extracted_runtime(app: &AppHandle, data_dir: &Path) -> Result<Option<PathBuf>, String> {
+    let runtime_root = data_dir.join("runtime");
+    let target = runtime_root.join("paperclip");
+    let version = runtime_version();
+
+    let marker_ok = fs::read_to_string(target.join(RUNTIME_VERSION_MARKER))
+        .map(|value| value.trim() == version)
+        .unwrap_or(false);
+    if marker_ok && target.join("server").join("dist").join("index.js").is_file() {
+        return Ok(Some(target));
+    }
+
+    let Some(archive) = find_runtime_archive(app) else {
+        return Ok(None);
+    };
+
+    fs::create_dir_all(&runtime_root)
+        .map_err(|e| format!("Falha ao criar {}: {e}", runtime_root.display()))?;
+    let staging = runtime_root.join(format!("paperclip.extract-{}", std::process::id()));
+    extract_runtime_archive(&archive, &staging, &version)?;
+    let _ = fs::remove_dir_all(&target);
+    fs::rename(&staging, &target).map_err(|e| {
+        let _ = fs::remove_dir_all(&staging);
+        format!("Falha ao ativar o runtime extraído em {}: {e}", target.display())
+    })?;
+    Ok(Some(target))
+}
 
 pub struct PaperclipServer {
     child: Child,
@@ -80,12 +181,16 @@ fn resource_candidates(res_dir: &Path, name: &str) -> Vec<PathBuf> {
     ]
 }
 
-pub fn resolve_paperclip_root(app: &AppHandle) -> Result<PathBuf, String> {
+pub fn resolve_paperclip_root(app: &AppHandle, data_dir: &Path) -> Result<PathBuf, String> {
     if let Ok(custom) = std::env::var("SQUADIA_PAPERCLIP_DIR") {
         let p = PathBuf::from(custom);
         if p.is_dir() {
             return Ok(p);
         }
+    }
+
+    if let Some(extracted) = ensure_extracted_runtime(app, data_dir)? {
+        return Ok(extracted);
     }
 
     if let Ok(res_dir) = app.path().resource_dir() {
@@ -104,9 +209,10 @@ pub fn resolve_paperclip_root(app: &AppHandle) -> Result<PathBuf, String> {
     }
 
     Err(format!(
-        "Diretório do Paperclip não encontrado nos recursos do aplicativo. \
+        "Runtime do Paperclip não encontrado ({} ausente nos recursos do aplicativo). \
          Reinstale o SquadIA Desktop ou, em desenvolvimento, rode `npm run prepare:paperclip` \
          (esperado em {})",
+        RUNTIME_ARCHIVE_NAME,
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../paperclip")
             .display()
@@ -146,6 +252,7 @@ pub fn resolve_node_binary(app: &AppHandle) -> PathBuf {
     if let Ok(custom) = std::env::var("SQUADIA_NODE_BIN") {
         let p = PathBuf::from(custom);
         if p.is_file() {
+            ensure_executable(&p);
             return p;
         }
     }
@@ -154,6 +261,7 @@ pub fn resolve_node_binary(app: &AppHandle) -> PathBuf {
     if let Ok(res_dir) = app.path().resource_dir() {
         for candidate in resource_candidates(&res_dir, exe_name) {
             if candidate.is_file() {
+                ensure_executable(&candidate);
                 return candidate;
             }
         }
@@ -214,7 +322,7 @@ pub fn start_server(
     session_token: &str,
     master_key: &str,
 ) -> Result<PaperclipServer, String> {
-    let paperclip_root = resolve_paperclip_root(app)?;
+    let paperclip_root = resolve_paperclip_root(app, data_dir)?;
     let paperclip_home = data_dir.join("paperclip");
     fs::create_dir_all(&paperclip_home)
         .map_err(|e| format!("Falha ao criar diretório de dados do Paperclip: {e}"))?;
@@ -342,6 +450,78 @@ mod tests {
             args,
             vec!["--import", "./node_modules/tsx/dist/loader.mjs", "dist/index.js"]
         );
+
+        fs::remove_dir_all(&base).ok();
+    }
+    fn build_runtime_archive(path: &Path) {
+        let file = File::create(path).unwrap();
+        let encoder = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+        let mut builder = tar::Builder::new(encoder);
+
+        let content = b"// runtime entry\n";
+        let mut header = tar::Header::new_gnu();
+        header.set_size(content.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, "server/dist/index.js", &content[..])
+            .unwrap();
+
+        #[cfg(unix)]
+        {
+            let mut link_header = tar::Header::new_gnu();
+            link_header.set_entry_type(tar::EntryType::Symlink);
+            link_header.set_size(0);
+            link_header.set_mode(0o777);
+            builder
+                .append_link(&mut link_header, "node_modules/link", "../server")
+                .unwrap();
+        }
+
+        builder.into_inner().unwrap().finish().unwrap();
+    }
+
+    #[test]
+    fn extracts_runtime_archive_preserving_symlinks_and_writes_marker() {
+        let base = std::env::temp_dir().join(format!("squadia-archive-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let archive_path = base.join("runtime.tar.gz");
+        build_runtime_archive(&archive_path);
+        let dest = base.join("extracted");
+
+        extract_runtime_archive(&archive_path, &dest, "1.0.0-v1").unwrap();
+
+        assert_eq!(
+            fs::read_to_string(dest.join("server/dist/index.js")).unwrap(),
+            "// runtime entry\n"
+        );
+        assert_eq!(
+            fs::read_to_string(dest.join(".squadia-runtime-version")).unwrap(),
+            "1.0.0-v1"
+        );
+        #[cfg(unix)]
+        {
+            let link = dest.join("node_modules/link");
+            assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+            assert!(dest.join("node_modules/link/dist/index.js").is_file());
+        }
+
+        fs::remove_dir_all(&base).ok();
+    }
+
+    #[test]
+    fn rejects_invalid_archive_and_cleans_up_destination() {
+        let base = std::env::temp_dir().join(format!("squadia-bad-archive-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let archive_path = base.join("broken.tar.gz");
+        fs::write(&archive_path, b"not a gzip archive").unwrap();
+        let dest = base.join("extracted");
+
+        let err = extract_runtime_archive(&archive_path, &dest, "1.0.0-v1").unwrap_err();
+        assert!(err.contains("Falha ao extrair"));
+        assert!(!dest.exists());
 
         fs::remove_dir_all(&base).ok();
     }

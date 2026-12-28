@@ -42,15 +42,16 @@ pnpm --filter @paperclipai/server run prepare:ui-dist
 Como o clone é raso, para trazer histórico mais antigo use
 `git fetch --unshallow` (se necessário) ou continue com `--depth 1`.
 
-## Pendências conhecidas do bundle
+## Bundle
 
-- `squadia-bundle/connectors/*.json` e `company-template.json` são um catálogo
-  declarativo das integrações, mas o endpoint `/api/companies/import` do
-  Paperclip não importa conectores nem `context/` — o seed (`src-tauri/src/seed.rs`)
-  só envia `COMPANY.md`, `.paperclip.yaml`, `agents/*/AGENTS.md` e
-  `skills/*/SKILL.md`. Os arquivos de contexto são copiados para o disco e lidos
-  pelos agentes via `SQUADIA_CONTEXT_DIR`. Próximo passo: criar as conexões via
-  API de integrações/segredos do Paperclip ou remover os conectores não usados.
+- O endpoint `/api/companies/import` do Paperclip importa `COMPANY.md`,
+  `.paperclip.yaml`, `agents/*/AGENTS.md` e `skills/*/SKILL.md` (o seed em
+  `src-tauri/src/seed.rs` envia exatamente esses arquivos). Os arquivos de
+  contexto (`context/*.md`) são copiados para o disco e lidos pelos agentes via
+  `SQUADIA_CONTEXT_DIR`.
+- Os antigos `connectors/*.json` e `company-template.json` foram removidos por
+  não serem consumidos pelo import; as integrações são definidas em
+  `server/src/routes/squadia/` e expostas aos agentes por variáveis de ambiente.
 - O seed é idempotente e preserva edições do usuário via manifesto de hashes
   (`.squadia-bundle-manifest.json`): arquivos inalterados são atualizados por
   versão do app, arquivos editados pelo usuário e `context/*` nunca são

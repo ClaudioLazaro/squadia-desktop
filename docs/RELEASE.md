@@ -6,12 +6,13 @@ O instalador precisa levar três coisas além do binário Tauri:
 
 1. `squadia-bundle/` (produto: empresa, agentes, skills, conectores) — declarado em `tauri.conf.json`;
 2. o runtime do Paperclip (server `dist` + `ui-dist` + `node_modules` + `packages`) — estagiado por `scripts/prepare-sidecar.mjs`;
-3. o binário do Node.js (`>= 24.11`) — copiado do host de build para `src-tauri/resources/node[.exe]`.
+3. o runtime do Paperclip compactado em `src-tauri/resources/paperclip-runtime.tar.gz` (~574 MB);
+4. o binário do Node.js (`>= 24.11`) — copiado do host de build para `src-tauri/resources/node[.exe]`.
 
 O comando `npm run build` (`scripts/build-release.mjs`) executa o preparo do
 sidecar, gera uma configuração de release temporária que inclui os recursos
-`../squadia-bundle`, `resources/paperclip` e `resources/node`, e chama
-`tauri build --config`.
+`../squadia-bundle`, `resources/paperclip-runtime.tar.gz` e `resources/node`, e
+chama `tauri build --config`.
 
 ## Comandos
 
@@ -32,16 +33,26 @@ cd src-tauri/resources/paperclip/server
 
 ## Como o sidecar é estagiado
 
-`prepare-sidecar.mjs` cria um espelho do workspace do Paperclip em
-`src-tauri/resources/paperclip`:
+`prepare-sidecar.mjs` monta um espelho temporário do workspace do Paperclip e o
+compacta em `src-tauri/resources/paperclip-runtime.tar.gz`:
 
 - `node_modules/` — layout pnpm (symlinks + `.pnpm`), copiado com hardlinks quando possível;
 - `server/` — `dist`, `ui-dist`, `server/node_modules`; `server/provider-assets` (327 MB) é removido;
-- `packages/` — fontes dos pacotes do workspace (necessárias ao loader `tsx`); `paperclip-runner/runner` e `provider-assets` são excluídos.
+- `packages/` — fontes dos pacotes do workspace (necessárias ao loader `tsx`); `paperclip-runner/runner` e `provider-assets` são excluídos;
+- `skills/` e `skills-releases/` — catálogos de skills embutidas usados pelo import de empresas e pelas rotas de acesso.
 
 Por que não `pnpm deploy`: os pacotes do workspace exportam `./src/*.ts` e o
 server compilado resolve módulos vendorizados via `../../../../packages/...`;
 o deploy só copia `dist` e quebra esses caminhos.
+
+Por que um `.tar.gz` único: a cópia de recursos do Tauri **ignora symlinks**
+(o layout pnpm depende deles) e o empacotamento AppImage roda `linuxdeploy` em
+todo ELF dentro dos recursos. O arquivo único preserva symlinks/permissões e
+reduz o instalador. No primeiro boot (ou após atualização, quando o marcador
+`.squadia-runtime-version` diverge) o shell Rust extrai o arquivo para
+`<app_data_dir>/runtime/paperclip` (leva ~30s na primeira execução) e sobe o
+servidor a partir dali. Use `--keep-unpacked` em `prepare-sidecar.mjs` para
+inspecionar o espelho antes de compactar.
 
 ### Poda de runtimes pesados
 
@@ -58,15 +69,17 @@ Sem poda o sidecar passa de 4 GB. `pruneMirror` remove (por padrão):
 Use `--keep-heavy-agents` para desativar a poda. O bundle SquadIA usa apenas o
 adapter `claude_local`, por isso o runtime Claude do host é preservado.
 
-Tamanho de referência (Linux x64): ~2,2 GB estagiados; o instalador comprime
-isso (esperado ~0,8–1,0 GB). Rodar `npm run build` em cada sistema operacional
-gera instaladores nativos para aquele alvo.
+Tamanho de referência (Linux x64): `paperclip-runtime.tar.gz` com ~574 MB +
+Node de ~141 MB; o AppImage final fica em torno de ~700 MB. Rodar
+`npm run build` em cada sistema operacional gera instaladores nativos para
+aquele alvo. Observação: no Windows a extração de symlinks do tar pode exigir
+Modo Desenvolvedor/privilegios de symlink (ou empacotar com `node-linker=hoisted`).
 
 ## Resolução em runtime (Rust)
 
 `src-tauri/src/paperclip.rs` procura, nesta ordem:
 
-- **Paperclip:** `SQUADIA_PAPERCLIP_DIR` → `resource_dir/{paperclip,resources/paperclip,_up_/...}` → caminho de desenvolvimento (somente build debug).
+- **Paperclip:** `SQUADIA_PAPERCLIP_DIR` → runtime já extraído em `<app_data_dir>/runtime/paperclip` → extração de `paperclip-runtime.tar.gz` dos recursos → `resource_dir/{paperclip,resources/paperclip,_up_/...}` → caminho de desenvolvimento (somente build debug).
 - **Node:** `SQUADIA_NODE_BIN` → `resource_dir/{node,node.exe,resources/node,...}` → `node` no `PATH` (fallback de desenvolvimento).
 - **Bundle:** `SQUADIA_BUNDLE_DIR` → recursos → `../squadia-bundle` (dev).
 
@@ -97,12 +110,21 @@ e sem configuração de endpoint.
 
 Esses segredos ficam no CI (nunca no repositório).
 
+## Verificação automatizada
+
+`./scripts/e2e-headless.sh` (ou `npm run test:e2e`) sobe o binário de debug sob
+Xvfb com diretório de dados isolado e valida healthcheck, token de sessão,
+leads/integrações, cifragem em disco, ausência de `.env`, carregamento do
+`/squadia` pelo webview, single-instance e shutdown gracioso por `SIGTERM`.
+Requer `xvfb-run` e o build de debug (`cargo build --manifest-path src-tauri/Cargo.toml`).
+
 ## Checklist de verificação pós-build
 
+0. Primeiro boot extrai o runtime para `<app_data_dir>/runtime/paperclip` com `.squadia-runtime-version`; boots seguintes reaproveitam a extração.
 1. App abre na tela de carregamento e navega para `http://127.0.0.1:<porta>/squadia?__squadia_token=...`.
 2. A URL perde o parâmetro `__squadia_token` após carregar (a UI limpa).
 3. `GET /api/squadia/state` sem header responde 401.
 4. `~(app_data_dir)/master.key` existe com permissão `0600`; `squadia-integrations.json` contém `enc:v1:` para os segredos.
 5. `GET /api/squadia/diagnostics` mostra `encryptionEnabled: true` e caminhos corretos.
-6. Abrir uma segunda instância apenas foca a janela existente.
-7. Fechar a janela encerra o processo Node filho (sem processos órfãos).
+6. Abrir uma segunda instância apenas foca a janela existente (a segunda sai com código 0).
+7. Fechar a janela (ou enviar `SIGTERM`) encerra o processo Node filho e o PostgreSQL embutido (sem processos órfãos).
