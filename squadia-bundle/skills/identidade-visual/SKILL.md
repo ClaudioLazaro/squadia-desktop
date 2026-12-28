@@ -17,6 +17,15 @@ Leia os 3 arquivos (em `context/` ou `SQUADIA_CONTEXT_DIR`):
 
 Use o contexto como base. Se faltar algum dado de marca, assuma uma direção coerente com o contexto e marque como `[SUPOSIÇÃO]` — não faça questionário.
 
+## Identidade oficial da SquadIA (para materiais da própria SquadIA)
+
+Quando o material for da própria **SquadIA** (site, redes, propostas, apresentações, peças internas), use o kit oficial em `brand/SquadIA-Brand-Kit/` (na raiz do bundle do SquadIA, ao lado de `context/`). Ele contém `logos/`, `app/`, `agents/`, `tokens/theme.css`, `tokens/design-tokens.json` e `README.md`.
+
+- **Cores:** Night `#0B101C`, Surface `#141D2D`, Panel `#1B293A`, Cyan `#59E4EA`, Blue `#5C94F2`, Violet `#A36AF1`, texto `#F4F7FC`, secundário `#A9B6CA`, borda `#30445A`.
+- **Gradiente:** 135°, `#59E4EA → #5C94F2 → #A36AF1`.
+- **Tipografia:** Inter 400/700; assinatura **AGÊNCIA DE INTELIGÊNCIA OPERACIONAL**.
+- Use os SVGs/PNGs do kit (não recrie o símbolo nem altere o gradiente). Para marcas de clientes, crie a identidade própria do cliente com base no contexto dele.
+
 ## Passo 2 — Definir a plataforma de marca
 
 1. **Essência e posicionamento** (o que a marca é e o que nunca é).

@@ -29,6 +29,15 @@ squadia-desktop/
 └── .github/workflows/ci.yml                # CI (scripts + testes Rust)
 ```
 
+## Identidade visual (SquadIA Brand Kit)
+
+A identidade oficial da marca fica em `SquadIA-Brand-Kit/` (logos, símbolo, ícones do app, ícones dos agentes, tokens e mockup) e é aplicada em:
+
+- **Shell desktop**: splash em `frontend/index.html`, ícones do Tauri em `src-tauri/icons/` e cor de fundo da janela (`#0B101C`).
+- **UI web (`paperclip/ui`)**: tema dark-first em `ui/src/squadia-brand.css` (Night `#0B101C`, Surface `#141D2D`, Panel `#1B293A`, gradiente Cyan `#59E4EA` → Blue `#5C94F2` → Violet `#A36AF1`, Inter), favicons/metadados em `ui/index.html` e `ui/public/`, assets em `ui/public/brands/squadia/`.
+- **Agentes e páginas da agência**: ícones dos especialistas em `AgentAvatar` e nas páginas `ui/src/pages/squadia/*`.
+- **Agentes de IA**: cópia do kit em `squadia-bundle/brand/SquadIA-Brand-Kit/`, referenciada pela skill `identidade-visual` e pelo Diretor Criativo para materiais da própria SquadIA.
+
 ## Funcionalidades da camada SquadIA (`/api/squadia`)
 
 - **Contexto do negócio**: `squadia-context.json` é a fonte da verdade; `business.md`, `audience.md` e `offers.md` são derivados para os agentes. Instalações antigas só com markdown continuam sendo lidas.

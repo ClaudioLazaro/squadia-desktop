@@ -3,18 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SquadIA</title>
+    <meta name="theme-color" content="#0B101C" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>SquadIA — Agência de Inteligência Operacional</title>
     <style>
       :root {
-        --bg: #0f172a;
-        --card: #111c33;
-        --accent: #4f46e5;
-        --accent-soft: #818cf8;
-        --text: #f8fafc;
-        --muted: #94a3b8;
-        --danger: #f87171;
-        --danger-bg: rgba(239, 68, 68, 0.12);
-        --border: rgba(148, 163, 184, 0.18);
+        --squadia-night: #0b101c;
+        --squadia-surface: #141d2d;
+        --squadia-panel: #1b293a;
+        --squadia-cyan: #59e4ea;
+        --squadia-blue: #5c94f2;
+        --squadia-violet: #a36af1;
+        --squadia-white: #f4f7fc;
+        --squadia-muted: #a9b6ca;
+        --squadia-border: #30445a;
+        --squadia-gradient: linear-gradient(135deg, var(--squadia-cyan), var(--squadia-blue), var(--squadia-violet));
+        --squadia-font: Inter, "InterVariable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --danger: #ff9b96;
+        --danger-bg: rgba(255, 107, 129, 0.12);
+        --danger-border: rgba(255, 107, 129, 0.35);
       }
       * { box-sizing: border-box; }
       body {
@@ -23,56 +30,90 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        background: radial-gradient(circle at top, #1e1b4b 0%, var(--bg) 55%);
-        color: var(--text);
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+        background:
+          radial-gradient(60% 50% at 12% 0%, rgba(89, 228, 234, 0.13) 0%, transparent 60%),
+          radial-gradient(55% 55% at 100% 40%, rgba(163, 106, 241, 0.14) 0%, transparent 65%),
+          radial-gradient(45% 45% at 55% 110%, rgba(92, 148, 242, 0.12) 0%, transparent 70%),
+          var(--squadia-night);
+        color: var(--squadia-white);
+        font-family: var(--squadia-font);
         padding: 24px;
+        -webkit-font-smoothing: antialiased;
       }
       .card {
+        position: relative;
         width: 100%;
-        max-width: 500px;
-        background: var(--card);
-        border: 1px solid var(--border);
-        border-radius: 20px;
-        padding: 40px 36px;
+        max-width: 520px;
+        background: linear-gradient(180deg, rgba(27, 41, 58, 0.86) 0%, var(--squadia-surface) 100%);
+        border: 1px solid var(--squadia-border);
+        border-radius: 24px;
+        padding: 40px 36px 36px;
         text-align: center;
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+        box-shadow:
+          0 24px 70px rgba(0, 0, 0, 0.55),
+          0 0 0 1px rgba(89, 228, 234, 0.06),
+          inset 0 1px 0 rgba(244, 247, 252, 0.06);
+        overflow: hidden;
       }
-      .badge {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 64px;
-        height: 64px;
-        border-radius: 16px;
-        background: linear-gradient(135deg, var(--accent), var(--accent-soft));
-        font-weight: 800;
-        font-size: 24px;
-        margin-bottom: 18px;
+      .card::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: 3px;
+        background: var(--squadia-gradient);
+        opacity: 0.9;
       }
-      h1 { margin: 0 0 8px; font-size: 28px; font-weight: 700; }
-      .subtitle { margin: 0 0 26px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+      .logo {
+        display: block;
+        width: 100%;
+        max-width: 300px;
+        height: auto;
+        margin: 0 auto 22px;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      .subtitle {
+        margin: 0 0 26px;
+        color: var(--squadia-muted);
+        font-size: 14px;
+        line-height: 1.55;
+      }
       .spinner {
-        width: 34px;
-        height: 34px;
-        margin: 0 auto 16px;
+        width: 38px;
+        height: 38px;
+        margin: 0 auto 18px;
         border-radius: 50%;
-        border: 3px solid rgba(129, 140, 248, 0.25);
-        border-top-color: var(--accent-soft);
-        animation: spin 0.85s linear infinite;
+        background: conic-gradient(from 90deg, transparent 0deg, var(--squadia-cyan) 140deg, var(--squadia-blue) 250deg, var(--squadia-violet) 340deg, transparent 360deg);
+        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+        mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+        animation: spin 0.9s linear infinite;
       }
       @keyframes spin { to { transform: rotate(360deg); } }
-      .status { font-size: 14px; color: #e2e8f0; min-height: 22px; }
+      .status {
+        font-size: 14px;
+        color: var(--squadia-white);
+        min-height: 22px;
+        line-height: 1.5;
+      }
       .error-box {
         display: none;
         margin-top: 20px;
         padding: 16px;
         border-radius: 12px;
         background: var(--danger-bg);
-        border: 1px solid rgba(248, 113, 113, 0.35);
-        color: #fecaca;
+        border: 1px solid var(--danger-border);
+        color: #ffd4d6;
         font-size: 13px;
-        line-height: 1.5;
+        line-height: 1.55;
         text-align: left;
         word-break: break-word;
       }
@@ -81,9 +122,9 @@
   </head>
   <body>
     <main class="card">
-      <div class="badge">SQ</div>
-      <h1>SquadIA</h1>
-      <p class="subtitle">Iniciando sua agência guiada dentro do Paperclip...</p>
+      <img class="logo" src="./squadia-logo.svg" alt="SquadIA — Agência de Inteligência Operacional" />
+      <h1 class="sr-only">SquadIA</h1>
+      <p class="subtitle">Iniciando sua agência de inteligência operacional...</p>
       <div id="spinner" class="spinner" aria-hidden="true"></div>
       <div id="status" class="status">Preparando ambiente local...</div>
       <div id="error" class="error-box" role="alert">
@@ -107,7 +148,7 @@
           errorTextEl.textContent =
             typeof event.payload === "string"
               ? event.payload
-              : "Verifique se Node.js (>= 24.11) está instalado e se o Paperclip foi compilado com npm run prepare:paperclip.";
+              : "Verifique se o Node.js (>= 24.11) está instalado e se o runtime do SquadIA foi preparado corretamente.";
           errorEl.style.display = "block";
         });
       }
