@@ -6,6 +6,8 @@ sidebar:
   agents:
     - ceo-estrategista
     - head-aquisicao
+    - diretor-criativo
+    - pesquisador
     - sdr-comercial
     - especialista-operacao-cs
 agents:
@@ -35,3 +37,15 @@ agents:
       type: claude_local
       config: {}
     capabilities: "Onboarding de novos clientes, cronograma de 30 dias, relatórios executivos e réguas de acompanhamento via WhatsApp."
+  diretor-criativo:
+    role: designer
+    adapter:
+      type: claude_local
+      config: {}
+    capabilities: "Identidade visual e manual de marca, criativos para anúncios e redes, VSL, roteiros de conteúdo e produção de artefatos visuais."
+  pesquisador:
+    role: researcher
+    adapter:
+      type: claude_local
+      config: {}
+    capabilities: "Pesquisa de mercado, concorrência, público e tendências na internet com fontes citadas e briefings acionáveis."

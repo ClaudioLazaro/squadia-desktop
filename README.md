@@ -16,7 +16,7 @@ squadia-desktop/
 │   └── ui/src/pages/SquadiaAgency.tsx      # Re-export da página
 │       └── ui/src/pages/squadia/           # Shell, Wizard, abas (Today/Campaigns/WhatsApp/Connections),
 │                                           #   DiagnosticsCard, useSquadia, constants
-├── squadia-bundle/                         # Produto: COMPANY.md, .paperclip.yaml, 4 agentes, 11 skills, context/
+├── squadia-bundle/                         # Produto: COMPANY.md, .paperclip.yaml, 6 agentes, 16 skills, context/
 ├── src-tauri/                              # Shell Tauri v2 (Rust): porta livre, seed versionado, single-instance,
 │                                           #   chave mestra, token de sessão, resolução de sidecar
 ├── scripts/

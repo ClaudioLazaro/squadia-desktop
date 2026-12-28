@@ -62,7 +62,9 @@ Como o clone é raso, para trazer histórico mais antigo use
   (`.squadia-bundle-sync.json`): quando muda, atualiza via API cada agente
   (match por `role`, depois `name`) com `PUT /api/agents/:id/instructions-bundle/file`
   e cada skill (match por `slug`) com `PATCH /api/companies/:id/skills/:skillId/files`,
-  usando o conteúdo de `AGENTS.md`/`SKILL.md` do bundle. Os `PUT`/`PATCH` são
+  usando o conteúdo de `AGENTS.md`/`SKILL.md` do bundle. Agentes e skills novos
+  no bundle são criados via `POST /api/companies/:id/agents` (com instruções e
+  `desiredSkills`) e `POST /api/companies/:id/skills`. Os `PUT`/`PATCH` são
   idempotentes (conteúdo igual é ignorado). Observação: edições feitas pela UI
   do Paperclip nessas instruções/skills são sobrescritas quando o bundle muda de
   hash; para customizações permanentes, edite o bundle no repositório.

@@ -435,9 +435,82 @@ fn split_frontmatter(raw: &str) -> (std::collections::HashMap<String, String>, S
     (fields, body)
 }
 
-/// Updates existing agents' instructions and skills from the bundle contents,
-/// matching agents by role (then name) and skills by slug. Returns how many
-/// agents/skills were actually changed.
+fn parse_frontmatter_list(raw: &str, list_key: &str) -> Vec<String> {
+    let normalized = raw.replace("\r\n", "\n");
+    if !normalized.starts_with("---\n") {
+        return Vec::new();
+    }
+    let rest = &normalized[4..];
+    let Some(end_idx) = rest.find("\n---") else {
+        return Vec::new();
+    };
+    let header = &rest[..end_idx];
+    let mut in_list = false;
+    let mut items = Vec::new();
+    for line in header.lines() {
+        if !in_list {
+            if let Some((key, value)) = line.split_once(':') {
+                if key.trim() == list_key {
+                    let inline = value.trim();
+                    if inline.is_empty() {
+                        in_list = true;
+                    } else if inline.starts_with('[') {
+                        let inner = inline.trim_matches(|c| c == '[' || c == ']');
+                        for part in inner.split(',') {
+                            let clean = part.trim().trim_matches('"').trim_matches('\'');
+                            if !clean.is_empty() {
+                                items.push(clean.to_string());
+                            }
+                        }
+                    } else {
+                        items.push(inline.trim_matches('"').trim_matches('\'').to_string());
+                    }
+                }
+            }
+        } else {
+            let trimmed = line.trim();
+            if let Some(item) = trimmed.strip_prefix("- ") {
+                let clean = item.trim().trim_matches('"').trim_matches('\'');
+                if !clean.is_empty() {
+                    items.push(clean.to_string());
+                }
+            } else {
+                break;
+            }
+        }
+    }
+    items
+}
+
+fn fetch_company_skills(
+    base: &str,
+    company_id: &str,
+) -> Result<std::collections::HashMap<String, (String, String)>, String> {
+    let (_, value) = ureq_json("GET", &format!("{base}/companies/{company_id}/skills"), None)?;
+    let list = extract_list(&value, &["skills", "data"]);
+    let mut map = std::collections::HashMap::new();
+    for skill in &list {
+        let id = skill.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        if id.is_empty() {
+            continue;
+        }
+        let slug = skill.get("slug").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let key = skill.get("key").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        if !slug.is_empty() {
+            map.insert(slug, (id, key));
+        }
+    }
+    Ok(map)
+}
+
+const VALID_AGENT_ROLES: [&str; 12] = [
+    "ceo", "cto", "cmo", "cfo", "security", "engineer", "designer", "pm", "qa", "devops",
+    "researcher", "general",
+];
+
+/// Syncs the bundle into an existing company: updates instructions/skills whose
+/// content changed, creates agents and skills that do not exist yet, and skips
+/// everything that is already up to date. Returns how many items were changed.
 fn apply_bundle_updates_to_company(
     port: u16,
     company_id: &str,
@@ -446,7 +519,55 @@ fn apply_bundle_updates_to_company(
     let base = format!("http://127.0.0.1:{port}/api");
     let mut updated = 0usize;
 
-    // --- Agents -----------------------------------------------------------
+    // --- Skills: update existing, then create missing -----------------------
+    let mut skills_by_slug = fetch_company_skills(&base, company_id)?;
+
+    for (key, value) in files {
+        let Some(rest) = key.strip_prefix("skills/") else { continue };
+        let Some(slug) = rest.strip_suffix("/SKILL.md") else { continue };
+        let Some(Value::String(raw)) = Some(value) else { continue };
+        let Some((skill_id, _)) = skills_by_slug.get(slug).cloned() else { continue };
+        let files_url = format!("{base}/companies/{company_id}/skills/{skill_id}/files");
+        let (_, current) = ureq_json("GET", &files_url, None)?;
+        let current_content = current.get("content").and_then(|v| v.as_str()).unwrap_or("");
+        if current_content.trim_end() == raw.trim_end() {
+            continue;
+        }
+        let payload = json!({ "path": "SKILL.md", "content": raw });
+        ureq_json("PATCH", &files_url, Some(&payload))?;
+        updated += 1;
+    }
+
+    let mut created_skill = false;
+    for (key, value) in files {
+        let Some(rest) = key.strip_prefix("skills/") else { continue };
+        let Some(slug) = rest.strip_suffix("/SKILL.md") else { continue };
+        if skills_by_slug.contains_key(slug) {
+            continue;
+        }
+        let Some(Value::String(raw)) = Some(value) else { continue };
+        let (frontmatter, _) = split_frontmatter(raw);
+        let name = frontmatter
+            .get("name")
+            .filter(|name| !name.is_empty())
+            .cloned()
+            .unwrap_or_else(|| slug.to_string());
+        let description = frontmatter.get("description").cloned().unwrap_or_default();
+        let payload = json!({
+            "name": name,
+            "slug": slug,
+            "description": description,
+            "markdown": raw,
+        });
+        ureq_json("POST", &format!("{base}/companies/{company_id}/skills"), Some(&payload))?;
+        updated += 1;
+        created_skill = true;
+    }
+    if created_skill {
+        skills_by_slug = fetch_company_skills(&base, company_id)?;
+    }
+
+    // --- Agents: update existing, then create missing -----------------------
     let (_, agents_value) = ureq_json("GET", &format!("{base}/companies/{company_id}/agents"), None)?;
     let existing_agents = extract_list(&agents_value, &["agents", "data"]);
     let mut agents_by_role: std::collections::HashMap<String, String> = std::collections::HashMap::new();
@@ -464,81 +585,117 @@ fn apply_bundle_updates_to_company(
         }
     }
 
+    let mut bundle_role_by_slug: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     for (key, value) in files {
         let Some(rest) = key.strip_prefix("agents/") else { continue };
-        let Some(_slug) = rest.strip_suffix("/AGENTS.md") else { continue };
+        let Some(slug) = rest.strip_suffix("/AGENTS.md") else { continue };
+        let Some(Value::String(raw)) = Some(value) else { continue };
+        let (frontmatter, _) = split_frontmatter(raw);
+        if let Some(role) = frontmatter.get("role") {
+            bundle_role_by_slug.insert(slug.to_string(), role.clone());
+        }
+    }
+
+    for (key, value) in files {
+        let Some(rest) = key.strip_prefix("agents/") else { continue };
+        let Some(slug) = rest.strip_suffix("/AGENTS.md") else { continue };
         let Some(Value::String(raw)) = Some(value) else { continue };
         let (frontmatter, body) = split_frontmatter(raw);
-        let agent_id = frontmatter
+
+        let existing_id = frontmatter
             .get("role")
             .and_then(|role| agents_by_role.get(role))
             .or_else(|| frontmatter.get("name").and_then(|name| agents_by_name.get(name)))
             .cloned();
-        let Some(agent_id) = agent_id else {
-            eprintln!("[SquadIA] Agente do bundle não encontrado na empresa: {key}");
-            continue;
-        };
 
-        let file_url = format!("{base}/agents/{agent_id}/instructions-bundle/file?path=AGENTS.md");
-        let (_, current) = ureq_json("GET", &file_url, None)?;
-        let current_content = current.get("content").and_then(|v| v.as_str()).unwrap_or("");
-        if current_content.trim_end() == body.trim_end() {
-            continue;
-        }
-        let base_hash = current
-            .get("contentHash")
-            .and_then(|v| v.as_str())
-            .or_else(|| current.get("revision").and_then(|r| r.get("contentHash")).and_then(|v| v.as_str()))
-            .map(|v| v.to_string());
-        let base_revision = current
-            .get("revision")
-            .and_then(|r| r.get("id"))
-            .and_then(|v| v.as_str())
-            .map(|v| v.to_string());
+        if let Some(agent_id) = existing_id {
+            let file_url = format!("{base}/agents/{agent_id}/instructions-bundle/file?path=AGENTS.md");
+            let (_, current) = ureq_json("GET", &file_url, None)?;
+            let current_content = current.get("content").and_then(|v| v.as_str()).unwrap_or("");
+            if current_content.trim_end() == body.trim_end() {
+                continue;
+            }
+            let base_hash = current
+                .get("contentHash")
+                .and_then(|v| v.as_str())
+                .or_else(|| current.get("revision").and_then(|r| r.get("contentHash")).and_then(|v| v.as_str()))
+                .map(|v| v.to_string());
+            let base_revision = current
+                .get("revision")
+                .and_then(|r| r.get("id"))
+                .and_then(|v| v.as_str())
+                .map(|v| v.to_string());
 
-        let mut payload = json!({ "path": "AGENTS.md", "content": body });
-        if let Some(hash) = base_hash {
-            payload["baseHash"] = Value::String(hash);
-        } else if let Some(revision) = base_revision {
-            payload["baseRevisionId"] = Value::String(revision);
+            let mut payload = json!({ "path": "AGENTS.md", "content": body });
+            if let Some(hash) = base_hash {
+                payload["baseHash"] = Value::String(hash);
+            } else if let Some(revision) = base_revision {
+                payload["baseRevisionId"] = Value::String(revision);
+            } else {
+                payload["baseRevisionId"] = Value::Null;
+            }
+            ureq_json("PUT", &file_url, Some(&payload))?;
+            updated += 1;
         } else {
-            payload["baseRevisionId"] = Value::Null;
-        }
-        ureq_json("PUT", &file_url, Some(&payload))?;
-        updated += 1;
-    }
+            let name = frontmatter
+                .get("name")
+                .filter(|name| !name.is_empty())
+                .cloned()
+                .unwrap_or_else(|| slug.to_string());
+            let role = frontmatter
+                .get("role")
+                .filter(|role| VALID_AGENT_ROLES.contains(&role.as_str()))
+                .cloned()
+                .unwrap_or_else(|| "general".to_string());
+            let mut payload = json!({
+                "name": name,
+                "role": role,
+                "adapterType": "claude_local",
+                "adapterConfig": {},
+                "instructionsBundle": {
+                    "entryFile": "AGENTS.md",
+                    "files": { "AGENTS.md": body }
+                }
+            });
+            if let Some(title) = frontmatter.get("title") {
+                payload["title"] = Value::String(title.clone());
+            }
+            if let Some(capabilities) = frontmatter.get("capabilities") {
+                payload["capabilities"] = Value::String(capabilities.clone());
+            }
+            if let Some(manager_slug) = frontmatter.get("reportsTo") {
+                if let Some(manager_role) = bundle_role_by_slug.get(manager_slug) {
+                    if let Some(manager_id) = agents_by_role.get(manager_role) {
+                        payload["reportsTo"] = Value::String(manager_id.clone());
+                    }
+                }
+            }
+            let skill_keys: Vec<Value> = parse_frontmatter_list(raw, "skills")
+                .into_iter()
+                .filter_map(|skill_slug| skills_by_slug.get(&skill_slug).map(|(_, key)| key.clone()))
+                .filter(|key| !key.is_empty())
+                .map(Value::String)
+                .collect();
+            payload["desiredSkills"] = Value::Array(skill_keys);
 
-    // --- Skills -----------------------------------------------------------
-    let (_, skills_value) = ureq_json("GET", &format!("{base}/companies/{company_id}/skills"), None)?;
-    let existing_skills = extract_list(&skills_value, &["skills", "data"]);
-    let mut skills_by_slug: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-    for skill in &existing_skills {
-        let id = skill.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-        if id.is_empty() {
-            continue;
+            let (_, created) =
+                ureq_json("POST", &format!("{base}/companies/{company_id}/agents"), Some(&payload))?;
+            let new_id = created
+                .get("id")
+                .and_then(|v| v.as_str())
+                .or_else(|| created.get("agent").and_then(|a| a.get("id")).and_then(|v| v.as_str()))
+                .unwrap_or("")
+                .to_string();
+            if new_id.is_empty() {
+                return Err(format!(
+                    "Criação do agente {slug} não retornou id: {}",
+                    created.to_string().chars().take(200).collect::<String>()
+                ));
+            }
+            agents_by_role.insert(role, new_id.clone());
+            agents_by_name.insert(name, new_id);
+            updated += 1;
         }
-        if let Some(slug) = skill.get("slug").and_then(|v| v.as_str()) {
-            skills_by_slug.entry(slug.to_string()).or_insert_with(|| id.clone());
-        }
-    }
-
-    for (key, value) in files {
-        let Some(rest) = key.strip_prefix("skills/") else { continue };
-        let Some(slug) = rest.strip_suffix("/SKILL.md") else { continue };
-        let Some(Value::String(raw)) = Some(value) else { continue };
-        let Some(skill_id) = skills_by_slug.get(slug) else {
-            eprintln!("[SquadIA] Skill do bundle não encontrada na empresa: {key}");
-            continue;
-        };
-        let files_url = format!("{base}/companies/{company_id}/skills/{skill_id}/files");
-        let (_, current) = ureq_json("GET", &files_url, None)?;
-        let current_content = current.get("content").and_then(|v| v.as_str()).unwrap_or("");
-        if current_content.trim_end() == raw.trim_end() {
-            continue;
-        }
-        let payload = json!({ "path": "SKILL.md", "content": raw });
-        ureq_json("PATCH", &files_url, Some(&payload))?;
-        updated += 1;
     }
 
     Ok(updated)
@@ -679,5 +836,14 @@ mod tests {
         assert_eq!(extract_list(&direct, &["agents"]).len(), 1);
         let wrapped = serde_json::json!({"agents": [{"id": "1"}, {"id": "2"}]});
         assert_eq!(extract_list(&wrapped, &["agents", "data"]).len(), 2);
+    }
+    #[test]
+    fn parse_frontmatter_list_reads_skills() {
+        let raw = "---\nname: \"Diretor Criativo\"\nrole: designer\nskills:\n  - identidade-visual\n  - criativos-anuncios\n---\n\n# Corpo";
+        assert_eq!(
+            parse_frontmatter_list(raw, "skills"),
+            vec!["identidade-visual".to_string(), "criativos-anuncios".to_string()]
+        );
+        assert!(parse_frontmatter_list("# sem frontmatter", "skills").is_empty());
     }
 }

@@ -280,7 +280,7 @@ fn bootstrap_runtime(app: AppHandle) {
 
     match seed::seed_company_via_api(port, &bundle_dest, &data_dir) {
         Ok(seed::SeedOutcome::Seeded) => {
-            emit_status(&app, "Time SquadIA e 11 skills configurados.");
+            emit_status(&app, "Time SquadIA (6 agentes e 16 skills) configurado.");
         }
         Ok(seed::SeedOutcome::Updated) => {
             emit_status(&app, "Agentes e skills do SquadIA atualizados.");

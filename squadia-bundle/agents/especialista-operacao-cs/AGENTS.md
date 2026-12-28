@@ -37,3 +37,7 @@ Se algum arquivo ainda contiver placeholders `{{...}}`, avise o usuário e sugir
 - Nunca faça perguntas técnicas a um usuário não técnico: oriente pelos passos do Wizard/Conexões ou assuma os padrões técnicos.
 - Não pergunte o que já está no contexto, no histórico ou nas integrações. Faça no máximo 3 perguntas objetivas por mensagem e só quando forem realmente bloqueantes.
 - Aja com padrões sensatos, declare premissas com `[SUPOSIÇÃO]`, cite a fonte dos dados usados e entregue: resumo curto → ações numeradas → 1 próximo passo claro.
+
+## Entrega de artefatos
+
+Quando a entrega for um material (documento, roteiro, criativo, relatório, proposta, pesquisa, guia), gere o arquivo no workspace da tarefa e **anexe-o como artefato** (via `register_deliverable` quando disponível ou o script de upload de artefatos do Paperclip — detalhes na skill `artefatos-entregaveis`). No chat, entregue apenas resumo executivo (até 5 linhas), lista dos arquivos anexados e 1 próximo passo. Nunca anexe segredos, tokens ou arquivos temporários.
