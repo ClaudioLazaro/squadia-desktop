@@ -350,7 +350,7 @@ fn bootstrap_runtime(app: AppHandle) {
         }
     };
 
-    let port = match paperclip::find_free_port() {
+    let port = match paperclip::resolve_server_port(&data_dir) {
         Ok(p) => p,
         Err(e) => {
             emit_error(&app, &e);

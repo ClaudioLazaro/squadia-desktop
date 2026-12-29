@@ -169,6 +169,38 @@ pub fn find_free_port() -> Result<u16, String> {
     Ok(port)
 }
 
+const SERVER_PORT_FILE: &str = "paperclip-server-port";
+
+fn read_persisted_port(data_dir: &Path) -> Option<u16> {
+    let raw = fs::read_to_string(data_dir.join(SERVER_PORT_FILE)).ok()?;
+    let port = raw.trim().parse::<u16>().ok()?;
+    if port == 0 { None } else { Some(port) }
+}
+
+fn persist_port(data_dir: &Path, port: u16) -> Result<(), String> {
+    fs::write(data_dir.join(SERVER_PORT_FILE), format!("{port}\n"))
+        .map_err(|e| format!("Falha ao salvar a porta local do Paperclip: {e}"))
+}
+
+fn is_port_bindable(port: u16) -> bool {
+    TcpListener::bind(("127.0.0.1", port)).is_ok()
+}
+
+/// Reuses the last loopback port across app restarts. Durable native runner
+/// processes reconnect to the controller URL captured at launch time, so a
+/// new random port on every boot would strand an in-flight run in ownership
+/// recovery. Falls back to a fresh free port when the saved port is taken.
+pub fn resolve_server_port(data_dir: &Path) -> Result<u16, String> {
+    if let Some(saved) = read_persisted_port(data_dir) {
+        if is_port_bindable(saved) {
+            return Ok(saved);
+        }
+    }
+    let port = find_free_port()?;
+    persist_port(data_dir, port)?;
+    Ok(port)
+}
+
 /// Candidate locations for a bundled resource directory/file. Tauri places
 /// resources either at the resource root or under a `resources/` prefix
 /// depending on how the path was declared in `tauri.conf.json`.
@@ -524,5 +556,16 @@ mod tests {
         assert!(!dest.exists());
 
         fs::remove_dir_all(&base).ok();
+    }
+
+    #[test]
+    fn reuses_persisted_server_port_across_restarts() {
+        let dir = std::env::temp_dir().join(format!("squadia-port-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("temp dir");
+        let port = find_free_port().expect("free port");
+        persist_port(&dir, port).expect("persist port");
+        assert_eq!(resolve_server_port(&dir).expect("resolve port"), port);
+        let _ = fs::remove_dir_all(&dir);
     }
 }
