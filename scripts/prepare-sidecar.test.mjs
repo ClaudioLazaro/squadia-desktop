@@ -3,7 +3,27 @@ import { test } from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { packRuntimeInvocation, paperclipBuildSteps, removeDanglingSymlinks, shouldPruneLargeFile, shouldPrunePackageName } from "./prepare-sidecar.mjs";
+import { hardlinkOrCopyTree, packRuntimeInvocation, paperclipBuildSteps, removeDanglingSymlinks, shouldPruneLargeFile, shouldPrunePackageName } from "./prepare-sidecar.mjs";
+
+test("mirrors trees with hardlinks, preserved symlinks, and filters", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "squadia-copy-tree-test-"));
+  const source = path.join(dir, "source");
+  fs.mkdirSync(path.join(source, "sub"), { recursive: true });
+  fs.mkdirSync(path.join(source, "skip"), { recursive: true });
+  fs.writeFileSync(path.join(source, "file.txt"), "hello");
+  fs.writeFileSync(path.join(source, "sub", "nested.txt"), "nested");
+  fs.writeFileSync(path.join(source, "skip", "ignored.txt"), "ignored");
+  fs.symlinkSync("file.txt", path.join(source, "link.txt"));
+  const dest = path.join(dir, "dest");
+  hardlinkOrCopyTree(source, dest, { filter: (src) => !src.endsWith(`${path.sep}skip`) });
+  assert.equal(fs.readFileSync(path.join(dest, "file.txt"), "utf8"), "hello");
+  assert.equal(fs.readFileSync(path.join(dest, "sub", "nested.txt"), "utf8"), "nested");
+  assert.equal(fs.lstatSync(path.join(dest, "link.txt")).isSymbolicLink(), true);
+  assert.equal(fs.readlinkSync(path.join(dest, "link.txt")), "file.txt");
+  assert.equal(fs.existsSync(path.join(dest, "skip")), false);
+  assert.equal(fs.statSync(path.join(dest, "file.txt")).nlink, 2);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
 test("packs the runtime with relative tar paths safe for Windows drive letters", () => {
   const root = path.join(os.tmpdir(), "squadia-pack");

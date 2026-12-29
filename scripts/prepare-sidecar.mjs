@@ -182,15 +182,51 @@ function copyNodeBinary() {
   console.log(`Node.js runtime: ${source} → ${dest}`);
 }
 
-function hardlinkOrCopyTree(source, dest) {
-  fs.mkdirSync(dest, { recursive: true });
-  if (process.platform !== "win32") {
-    // `cp -al` creates fast hardlinks (same filesystem) and preserves symlinks.
-    const result = spawnSync("cp", ["-al", `${source}/.`, dest], { stdio: "inherit" });
-    if (result.status === 0) return;
-    console.warn("cp -al indisponível; copiando normalmente.");
-  }
-  fs.cpSync(source, dest, { recursive: true, verbatimSymlinks: true });
+/**
+ * Mirrors a tree with hardlinks for files and recreated symlinks/junctions, so
+ * staging stays fast and tar sees one copy of each inode. fs.cpSync dereferences
+ * pnpm junctions on Windows, duplicating node_modules into a multi-GB archive.
+ */
+export function hardlinkOrCopyTree(source, dest, { filter } = {}) {
+  const copyDir = (srcDir, dstDir) => {
+    fs.mkdirSync(dstDir, { recursive: true });
+    for (const entry of fs.readdirSync(srcDir)) {
+      const src = path.join(srcDir, entry);
+      if (filter && !filter(src)) continue;
+      const dst = path.join(dstDir, entry);
+      let linkTarget = null;
+      try {
+        linkTarget = fs.readlinkSync(src);
+      } catch {
+        // Not a symlink/junction.
+      }
+      if (linkTarget !== null) {
+        try {
+          if (process.platform === "win32") {
+            let isDirectory = false;
+            try { isDirectory = fs.statSync(src).isDirectory(); } catch { /* dangling link */ }
+            let target = linkTarget.replace(/^\\\\\?\\/, "");
+            if (isDirectory && !path.isAbsolute(target)) target = path.resolve(path.dirname(src), target);
+            fs.symlinkSync(target, dst, isDirectory ? "junction" : "file");
+          } else {
+            fs.symlinkSync(linkTarget, dst);
+          }
+        } catch {
+          let stat;
+          try { stat = fs.statSync(src); } catch { continue; }
+          if (stat.isDirectory()) copyDir(src, dst);
+          else fs.copyFileSync(src, dst);
+        }
+        continue;
+      }
+      const stat = fs.lstatSync(src);
+      if (stat.isDirectory()) copyDir(src, dst);
+      else if (stat.isFile()) {
+        try { fs.linkSync(src, dst); } catch { fs.copyFileSync(src, dst); }
+      }
+    }
+  };
+  copyDir(source, dest);
 }
 
 function stageWorkspaceMirror() {
@@ -210,14 +246,12 @@ function stageWorkspaceMirror() {
   for (const dir of ["skills", "skills-releases"]) {
     const source = path.join(PAPERCLIP_DIR, dir);
     if (fs.existsSync(source)) {
-      fs.cpSync(source, path.join(TARGET_DIR, dir), { recursive: true, verbatimSymlinks: true });
+      hardlinkOrCopyTree(source, path.join(TARGET_DIR, dir));
     }
   }
 
   const packagesDir = path.join(PAPERCLIP_DIR, "packages");
-  fs.cpSync(packagesDir, path.join(TARGET_DIR, "packages"), {
-    recursive: true,
-    verbatimSymlinks: true,
+  hardlinkOrCopyTree(packagesDir, path.join(TARGET_DIR, "packages"), {
     filter: (src) => {
       if (!src.startsWith(packagesDir)) return true;
       const rel = path.relative(packagesDir, src).split(path.sep).join("/");
