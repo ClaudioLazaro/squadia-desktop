@@ -54,3 +54,7 @@ Essas ferramentas **anexam e versionam automaticamente** o arquivo na issue atua
 - Se o arquivo depender de aprovação interna (preço, garantia, verba), marque claramente `[VALIDAR INTERNAMENTE]` no ponto exato — em metadados/descrição, não em artefato visual final.
 - Verifique se o arquivo foi realmente anexado antes de concluir a tarefa.
 - Adapte a explicação ao perfil do usuário: explique o que é o arquivo e como usar em 1–2 linhas simples.
+
+## Entrega com pipeline e biblioteca (3.0)
+
+Entregas do pipeline `creative_production_run` chegam ao Artifact Manager com `pending_approval`, metadados de score/threshold/visualReviewId, projeto do estúdio, proveniência e limitações; só informe sucesso quando `status="succeeded"` e `result.delivered` existir. Ativos reutilizáveis (fotos de produto, logos, templates, modelos 3D, prompts/workflows) devem ser salvos/aprovados na biblioteca (`creative_asset_library_save/update`), com licença e proveniência explícitas; arquivos vindos de provedores externos entram como rascunho (`provider-terms`) e exigem aprovação antes de reuso oficial. O usuário pode revisar projeto, biblioteca e pipeline em `/studio`.

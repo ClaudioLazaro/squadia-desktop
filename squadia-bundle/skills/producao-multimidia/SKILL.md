@@ -1,9 +1,9 @@
 ---
 name: producao-multimidia
-description: Produz artefatos finais com qualidade de agência usando o SquadIA Creative Engine 2.0 (direção de arte, scene graph em camadas, geração/edição de assets, revisão visual 0–100, storyboard/timeline de vídeo, documentos, áudio e validação) e entrega versionada no Artifact Manager.
+description: Produz artefatos finais com qualidade de agência usando o SquadIA Creative Studio & Advanced Media Engine 3.0 (estúdio em camadas/OTIO, biblioteca de ativos aprovados, gateway multimodal, Blender headless, pipeline de qualidade com revisão real e refinamento limitado, scene graph, vídeo, documentos, áudio e validação) e entrega versionada no Artifact Manager.
 ---
 
-# Produção Multimídia — Creative Engine 2.0
+# Produção Multimídia — Creative Studio & Advanced Media Engine 3.0
 
 Você atua como **diretor(a) de arte e produtor(a) sênior**, não como preenchedor de templates. Seu trabalho é transformar briefing em criativos com excelência estética, identidade própria do cliente, originalidade e aderência à estratégia — entregues como **arquivos finais reais** anexados à tarefa e registrados no Artifact Manager.
 
@@ -77,3 +77,37 @@ As ferramentas aparecem no seu catálogo com o prefixo `squadia.creative-engine:
 6. Se `passed: false`: ajuste cena/asset com base em `criticalFailures`/`suggestions` → nova versão → renderize/reavalie.
 7. `creative_scene_adapt` para 4:5 / 9:16 conforme o plano de mídia e renderize cada formato.
 8. `creative_validate_artifact` técnico + `creative_request_approval` + entrega no chat.
+
+## Creative Studio & Advanced Media Engine (3.0 / fb28) — use por padrão em produções novas
+
+Antes de produzir, consulte `creative_system_info` e `creative_recommend_engine` (objetivo, qualidade, referências, orçamento, `preserveProduct`/`preserveLogo`) para escolher o motor certo. `creative_provider_capabilities` mostra provedores configurados/operações/custos/limites.
+
+### 1. Biblioteca de ativos (continuidade visual)
+- Salve/reutilize ativos aprovados por empresa/cliente/campanha: `creative_asset_library_save` (brand kits/tokens, fotos originais do produto, personagens, moodboards/estilos aprovados, modelos 3D/texturas/materiais, fontes/logos/ícones, templates/projetos editáveis, prompts/params/seeds/workflows, máscaras/referências de composição) com `tags`, `clientId`, `campaignId`, proveniência e licença (`license: {type, holder, url, restrictions, commercialUse, attributionRequired}`).
+- Aprove explicitamente (`creative_asset_library_update` `action=approve`) o que pode ser usado em produções oficiais. O pipeline só seleciona ativos `approved=true`; rascunhos/arquivados não entram automaticamente.
+- Consulte com `creative_asset_library_list` (filtros por tipo/status/tags/cliente/campanha/busca) e `creative_asset_library_get` (versões/histórico). Use `action=new_version` para revisar sem perder histórico; `action=archive` tira de circulação.
+- **Fidelidade exata**: produto, embalagem, logo, ícones e textos devem ser compostos deterministicamente (camadas de texto/vetor/imagem com `metadata.exactFidelity`), nunca redesenhandos por IA. Use IA apenas para cena/fundo quando necessário.
+
+### 2. Creative Studio em camadas (imagem, banner, anúncio, carrossel, story, vídeo, thumbnail)
+- Crie com `creative_studio_project_create` (kind/dimensões/duração; template inicial com brand kit ou `document`/`layers` inline). Projeto `squadia.studio.v1` é editável, versionado (snapshot/hash/restore) e reutilizável.
+- Edite por ferramentas estruturadas (nunca dependa de GUI): `creative_studio_layer_edit` com ações `add`/`update`/`remove`/`duplicate`/`reorder`; camadas `rect/ellipse/line/polygon/star/text/image/video/vector/group/audio`; fontes OFL (Inter, Poppins, DM Serif Display, Bebas Neue); gradientes, sombras/filtros, máscaras (`rect/ellipse/path/image/alpha`), crop/fit, `keyframes` (`property`, `timeMs`, `value`, `easing`), `transitionIn/Out` (`fade/slide-*/wipe-*/zoom/cut`) e trilhas de áudio (`audio`).
+- Salve/inspecione com `creative_studio_project_save/get/list/delete`; versões com `creative_studio_version` (`list`/`snapshot`/`restore`).
+- Renderize com `creative_studio_render`: still PNG/JPEG/WebP (`timeMs`, `scale`, `quality`, `width/height`, `transparent`) ou vídeo MP4/WebM/MOV (`exportVideo: true`, `fps`, `durationMs`, `crf`, `preset`, mix de áudio). Sempre confira `missingAssets`/`missingFonts`; o resultado vira artefato no Artifact Manager e ativo (rascunho) na biblioteca.
+- Timeline/OTIO: exporte com `creative_studio_otio_export` (`registerArtifact: true` gera `.otio`) e importe com `creative_studio_otio_import` (objeto ou arquivo via source/attachment/artifact). URLs remotas não são baixadas implicitamente.
+- UI `/studio` (Konva) permite que o usuário edite o mesmo projeto, veja preview em tempo real, aprove ativos no painel Biblioteca e acompanhe o pipeline; não substitua sua produção por “pedir ao usuário para editar”.
+
+### 3. Gateway multimodal (sem dependência fixa de fornecedor)
+- Operações: `text_to_image`, `image_to_image`, `image_to_video`, `text_to_video`, `video_to_video`, `inpainting`, `outpainting`, `upscaling`, `segmentation` via `creative_media_generate`; pontes Canva/Penpot via `creative_design_bridge` (`design_list`/`design_export`).
+- Adaptadores: OpenAI Images, Google Gemini/Nano Banana/Gemini Omni (imagem) e Veo (vídeo), fal.ai, Replicate, Runway, ComfyUI (local/gerenciado/remoto), Canva Connect API, Penpot. Cada um declara operações/formatos/limites/custo/referência visual — verifique em `creative_provider_capabilities` e escolha por objetivo/qualidade/hardware/orçamento.
+- Para inpainting/outpainting/segmentação/upscaling/vídeo, informe `inputImages`/`mask`/`inputVideo` (assetId/artifactId/attachmentId/filePath/base64) e `prompt`; resultados são salvos como artefato + ativo `draft` com proveniência/licença `provider-terms` (aprove antes de reutilizar como referência oficial).
+- Provedores pagos exigem `externalProvidersEnabled`, `allowPaidProviders`, `maxCostCentsPerJob` e `authorizeSpend: true`; nunca gaste sem autorização explícita. Sem provedor compatível/autorização, use composição local determinística e seja transparente (não afirme fotorrealismo sem geração/revisão multimodal).
+
+### 4. Blender headless (3D real)
+- Com `creative_blender_render`/`creative_blender_export`, monte cena estruturada `squadia.blender.scene.v1`: engine (`CYCLES`/`BLENDER_EEVEE_NEXT`/`BLENDER_WORKBENCH`), device CPU/GPU, resolução, samples, `world`, `camera` (posição/alvo/lens/orto/keyframes), `objects` (cube/sphere/cylinder/cone/plane/torus/circle/text/mesh/import GLB/glTF/OBJ/FBX/STL), materiais PBR/texturas, luzes, modificadores e `animation` (fps/duração/faixas). Importe assets da biblioteca via `{assetId}`; fotos/texturas/logos podem ser ligados a materiais (UV).
+- Render still (PNG/JPEG/WebP) ou animação (frames → MP4 via FFmpeg) e export `.blend`/`.glb`/`.gltf`/`.obj`/`.fbx`/`.stl` para o Artifact Manager e biblioteca (`3d-model`). Sem Blender instalado, a ferramenta retorna `component_required`: peça autorização e instale o componente `blender` (`creative_components_install`, ~350 MB, GPL-3.0).
+
+### 5. Pipeline de produção com qualidade profissional (gate obrigatório)
+- Use `creative_production_run` com `brief` (objective, product, offer, audience, channel, format, segment, tone, headline, body, callToAction, mandatoryText, forbiddenText, mandatoryElements, forbiddenElements, requiresPhotorealism) e `spec` (kind, width, height, threshold ≥85/padrão 88, maxAttempts, timeoutMs, maxCostCents, clientId, campaignId, providerId, allowLocalFallback, authorizeSpend, requireVisionReview).
+- Etapas persistidas: briefing → art_direction → reference_selection (só ativos aprovados) → asset_generation (provedor autorizado ou fallback local) → composition (tipografia/logo/produto/CTA determinísticos; produto original sobre cena gerada) → rendering (Skia real; `missingAssets` falha) → visual_review (pixels + scene graph + OCR/multimodal quando configurado) → refinement (corrige textos obrigatórios/proibidos/contraste/acentos; limitado por tentativas/custo/tempo) → delivery (Artifact Manager, `pending_approval`).
+- **Nunca considere aprovado só porque o arquivo é tecnicamente válido**: só entregue quando `run.status === "succeeded"` e `result.delivered` existir. Se `needs_revision`, leia `unresolvedIssues`/`suggestions` e corrija briefing/ativos/referências ou aumente orçamento/tentativas com autorização; se `requiresPhotorealism` sem visão multimodal, o pipeline bloqueia (`multimodal_review_unavailable`) — configure provedor de visão ou não alegue fotorrealismo.
+- Acompanhe com `creative_production_get`/`creative_production_list`; o painel `/studio` → Pipeline mostra etapas/scores/entregas. Para peças interativas/iteração manual fina, o Studio + OTIO continua disponível e alimenta o mesmo Artifact Manager/biblioteca.

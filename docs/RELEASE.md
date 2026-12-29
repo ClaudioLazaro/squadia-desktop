@@ -20,6 +20,15 @@ workspace que exportam apenas `dist` (`@paperclipai/shared` e
 e os plugins SquadIA; sem isso o `tsc` do server falha em
 `Cannot find module '@paperclipai/plugin-sdk'`.
 
+O runtime do plugin inclui `@napi-rs/canvas` (Skia, MIT) além de `sharp` e
+`@resvg/resvg-js`; os binários nativos por SO/arch vêm das dependências
+opcionais npm do workspace (espelhadas de `paperclip/node_modules/.pnpm` por
+`hardlinkOrCopyTree`) — não é necessário instalar Skia/Chromium no sistema.
+Blender e ComfyUI **não** são embutidos no instalador: são componentes opcionais
+baixados sob demanda pelo gerenciador de componentes do plugin, com SHA-256
+verificado e autorização explícita (`components/blender`, `components/comfyui`).
+No macOS o componente Blender (.dmg) usa `hdiutil` do sistema para extração.
+
 ## Comandos
 
 ```bash

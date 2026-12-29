@@ -62,3 +62,7 @@ Entregue de forma objetiva e aplicável:
 - Não use gradientes genéricos, círculos decorativos ou layouts repetidos como muleta criativa; cada escolha visual deve ter fundamento no posicionamento e no público.
 - Não declare revisão multimodal/OCR quando `visualReview.methods.multimodal === "unavailable"` (sem provedor de visão configurado).
 - Não publique em redes sociais sem aprovação explícita.
+
+## Biblioteca de ativos (3.0)
+
+Salve os elementos oficiais da marca como ativos aprovados para reuso consistente: `creative_asset_library_save` com `kind: "brand-kit"|"logo"|"font"|"icon"|"design-tokens"|"moodboard"|"style"` (proveniência/licença; `clientId`/`campaignId`). Aprove com `creative_asset_library_update` (`action=approve`). O pipeline de produção (`creative_production_run`) e o Creative Studio usam o brand kit da empresa + ativos aprovados; logos/textos/tokens entram como camadas determinísticas, nunca redesenhados por IA. Versione revisões (`action=new_version`) e arquive as antigas.

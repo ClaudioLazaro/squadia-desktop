@@ -1,0 +1,154 @@
+# Creative Studio & Advanced Media Engine (fb28)
+
+Documento técnico da evolução do Creative Engine 2.0 para um estúdio de produção multimídia profissional, operável por **agentes** (ferramentas estruturadas `creative_*`) e por **usuários** (página `/studio` da UI do Paperclip).
+
+## 1. Decisões de arquitetura e avaliação de tecnologias
+
+| Tecnologia | Decisão | Motivo / licença / multiplataforma |
+|---|---|---|
+| **Skia Canvas** (`@napi-rs/canvas`) | **Integrado** no worker do plugin | Renderer em camadas do Creative Studio (formas, gradientes, texto com fontes OFL, máscaras, efeitos, vetores, imagens/vídeo) com bindings nativos pré-compilados para Linux/Windows/macOS x64/arm64; MIT. Evita Chromium headless para renders 2D e funciona offline. |
+| **Konva.js** (`konva` + `react-konva`) | **Integrado** na UI | Preview em tempo real e edição direta no canvas (arrastar camadas, seleção, propriedades, timeline) no navegador do app; MIT. A UI edita o mesmo documento `squadia.studio.v1` que o servidor renderiza com Skia. |
+| **FFmpeg** | **Reutilizado** (componente LGPL já existente) | Codificação/mux de vídeo do Studio (`image2pipe` + áudio), frames de vídeo em camadas, conversões e animações do Blender. Sem dependência nova. |
+| **Blender Headless** (4.2 LTS) | **Integrado via componente opcional** | Render 3D real, PBR, câmeras, luzes, animação e export `.blend/GLB/glTF/OBJ/FBX/STL` por script Python estruturado; GPL-3.0 (o material gerado não é derivado da GPL). Builds oficiais 4.2.9 com SHA-256 fixados; instalação sob demanda com autorização (`creative_components_install`). `ahujasid/mcp-for-blender` foi usado apenas como referência conceitual de operações estruturadas — **não** foi embutido (depende de addon/servidor MCP e amplia superfície de execução). |
+| **ComfyUI** | **Integrado como provedor HTTP + componente gerenciado** | Provedor `type: "comfyui"` no gateway multimodal (workflows com placeholders `{{prompt}}`, `{{width}}`, `{{height}}`, `{{seed}}`, `{{input_image}}`, `{{mask_image}}`, `{{duration}}`, `{{operation}}`). Componente `comfyui` instala runtime local sem Python/Node/Docker manuais: baixa `uv` (Astral, 0.14.0) e arquivo do ComfyUI em commit fixo `b4856d12…` com SHA-256, cria Python 3.12 gerenciado + venv e instala dependências com `uv`; quando instalado, o engine inicia o launcher em porta loopback livre e o expõe como `comfyui-managed`. Licença GPL-3.0; modelos/checkpoints têm licenças próprias e são baixados pelo usuário. |
+| **OpenTimelineIO** | **Formato suportado via implementação nativa TS** | Import/export JSON `Timeline.1` (`Stack`/`Track`/`Clip`/`Gap`/`ExternalReference`/`Transition`) sem adicionar Python ou SDK C++; round-trip lossless via `metadata.squadia_studio`. Interoperabilidade com ferramentas OTIO preservada no subconjunto de timeline de vídeo/áudio. |
+| **Revideo** | **Não integrado** | Stack Node/Chromium com React para vídeo programático; adicionaria Chromium pesado e sobreposição ao Studio (Skia/Konva/FFmpeg) já capaz de keyframes, transições, timeline e export. Licença Apache-2.0, mas custo de bundle/manutenção sem vantagem demonstrada. |
+| **MLT Framework** | **Não integrado** | Dependência C/C++ com plugins e codecs heterogêneos; FFmpeg + pipeline próprio de frames cobrem o escopo com multiplataforma mais simples. |
+| **Fabric.js** | **Não integrado** | Sobreposto ao Konva (editor canvas); Konva tem ecossistema React (`react-konva`) e integração direta com o mesmo modelo de camadas. |
+
+### Por que não há dependência redundante
+
+- Skia (`@napi-rs/canvas`) é o único renderer 2D no servidor; Sharp/Resvg continuam para validação, manipulação de mídia, SVG/documentos e revisão visual.
+- Konva é usado apenas na UI para preview/edição; não é empacotado no worker do plugin.
+- FFmpeg é compartilhado entre Studio, timeline legada e Blender.
+- ComfyUI/Blender são componentes opcionais: o app permanece funcional sem eles (fallback local determinístico).
+
+## 2. Creative Studio
+
+### Documento `squadia.studio.v1`
+
+Projetos ficam em `creative_studio_projects` (documento JSONB, dimensões, fps, duração, versão, cliente/campanha/status) com histórico imutável em `creative_studio_versions` (versão, SHA-256, sumário). O documento contém:
+
+- Canvas: `width` (16–8192), `height`, `fps` (1–60), `durationMs` (100 ms–30 min), `background` (cor sólida ou gradiente CSS limitado).
+- Camadas: `rect`, `ellipse`, `line`, `polygon`, `star`, `text`, `image`, `video`, `vector`, `group`, `audio` com posição, dimensões, rotação, opacidade, visibilidade, bloqueio, recorte temporal (`startMs`/`endMs`), blend mode, preenchimento (cor/gradiente), traço, raio, sombra/filtros (blur, brilho, contraste, saturação, grayscale), máscaras (`rect`, `ellipse`, `path`, `image`/alpha, invert), tipos de imagem (`cover`/`contain`/`fill`/`none`, crop), tipografia (família OFL, peso, corpo, alinhamento, vertical, entrelinha, tracking, caixa, maxLines), vetores (paths SVG + viewBox), grupos.
+- Keyframes por propriedade (`x`, `y`, `width`, `height`, `rotation`, `opacity`, `fontSize`, `scaleX`, `scaleY`, `radius`, `blur`, etc.) com easing; transições de entrada/saída (`fade`, `slide-*`, `wipe-*`, `zoom`, `cut`).
+- Timeline: `tracks` (organização), `audio` (fonte, start/end, volume, fades), `markers`.
+
+Limites são validados no worker e no servidor da UI (camadas ≤ 250, documento ≤ 4 MB na UI, texto ≤ 20k caracteres, bases inline ≤ 30 MB no worker).
+
+### Renderização
+
+- **Skia** (`src/studio.ts`): render de frame em PNG/JPEG/WebP com escala/qualidade; fontes OFL embarcadas registradas via `GlobalFonts`; resolução de imagens por `assetId`/`artifactId`/`attachmentId`/`filePath` autorizado/data URL; `video` extrai frame via FFmpeg no tempo pedido; assets ausentes geram placeholder + `missingAssets` (QA), nunca crash silencioso.
+- **Vídeo** (`renderStudioVideo`): frames reais via Skia → `image2pipe` FFmpeg (libx264/libvpx) + trilhas de áudio, limite de frames, progresso/cancelamento.
+- **OTIO**: `studioToOtio`/`studioFromOtio`; URLs remotas não são baixadas implicitamente na importação; mídia externa só é lida se autorizada na renderização.
+
+### Ferramentas de agente
+
+`creative_studio_project_create/get/list/save/delete`, `creative_studio_layer_edit` (add/update/remove/duplicate/reorder + keyframes), `creative_studio_render` (still/vídeo), `creative_studio_otio_export/import`, `creative_studio_version` (list/snapshot/restore).
+
+### UI `/studio` (Konva)
+
+- Editor com lista de projetos, criação (anúncio/imagem/banner/carrossel/story/vídeo/thumbnail), canvas Konva com seleção/arraste, painel de propriedades, lista de camadas (visibilidade, ordem, duplicar, remover), adição de texto/formas/selo/imagem do dispositivo/ativo da biblioteca, timeline com reprodução em tempo real, keyframes, duração/FPS.
+- Render server-side sob demanda: `POST /api/squadia/creative/projects/:id/render` enfileira um job `studio.render` em `creative_jobs`; o worker do plugin (poll ~2 s) processa, registra artefato e a UI acompanha progresso/preview/download (`/api/squadia/creative/artifacts/:id/content`).
+- Biblioteca: busca/filtros, miniaturas, tipo/versão/dimensões/licença/proveniência, aprovar/arquivar, inserir no projeto ativo.
+- Pipeline: execuções, etapas/scores/falhas críticas, material entregue e revisões visuais recentes.
+- Sidebars (`Sidebar` e `CoordinatorSidebar`) têm link “Creative Studio”/“Estúdio Criativo” (`nav.creativeStudio` em `ui/src/i18n/app/{en,pt-BR,es}.json`).
+
+## 3. Biblioteca de ativos criativos
+
+`creative_assets` + `creative_asset_versions`:
+
+- Segregação por `company_id`, `client_id`, `campaign_id` (e diretório `<dataDir>/assets/<company>/<client>/<campaign>/`).
+- Tipos: `brand-kit`, `design-tokens`, `product-photo`, `character`, `moodboard`, `style`, `3d-model`, `texture`, `material`, `font`, `logo`, `icon`, `graphic`, `template`, `editable-project`, `prompt`, `mask`, `composition-reference`, `reference`, `image`, `video`, `audio`, `document`, `other`.
+- Metadados: tags, status (`draft`/`approved`/`archived`), `approved`, SHA-256, dimensões, proveniência (JSON preservado e sanitizado), licença (`type`, holder, url, restrictions, commercialUse, attributionRequired), versão, pai; histórico em `creative_asset_versions`.
+- Ativos textuais (prompts/workflows/params/seeds) podem ser salvos com `textContent`.
+- Aprovação explícita (`action=approve`) para uso oficial; pipeline só seleciona ativos `approved=true` da empresa (preferindo cliente/campanha) — continuidade visual.
+- Elementos de fidelidade exata (produto, logo, texto, CTA) nunca são confiados à geração: são camadas editáveis determinísticas com proveniência `exactFidelity`.
+
+Ferramentas: `creative_asset_library_save/list/get/update`.
+
+## 4. Gateway multimodal de provedores
+
+`src/provider-gateway.ts` evita acoplamento a fornecedores: cada provedor configurado declara tipo, modelo, URL, credencial, custo e (opcionalmente) `capabilities`, `formats`, `limits`, `extra`.
+
+| Tipo | Operações suportadas | Observações |
+|---|---|---|
+| `openai` | `text_to_image`, `image_to_image`, `inpainting`, `outpainting`, `upscaling` | `/images/generations` e `/images/edits` (multipart com imagem/máscara/referências). |
+| `gemini`/`google` | imagem (`text_to_image`, `image_to_image`, `inpainting`, `outpainting`, `upscaling`, `segmentation`) e vídeo via Veo (`text_to_video`, `image_to_video`) | `generateContent` com `inlineData` (Nano Banana/Gemini Omni) e `predictLongRunning` + polling (`operations/...`) para Veo; `x-goog-api-key`. |
+| `comfyui` | todas as 9 operações de mídia (conforme workflow) | Upload de entradas, substituição de placeholders, polling `/history`, download `/view`. Local gerenciado ou URL configurada. |
+| `fal` | 9 operações | Fila `queue.fal.run` (submit → status → result), `Authorization: Key`, download de URLs de saída. |
+| `replicate` | 9 operações | `models/{owner}/{name}/predictions` ou `predictions` com `version`, polling e output URL/base64. |
+| `runway` | `image_to_video`, `text_to_video`, `video_to_video` | Tarefas assíncronas `/tasks/{id}`, `X-Runway-Version`, `promptImage`/`videoUri` data URL. |
+| `canva` | `design_list`, `design_export` | Canva Connect API (`/designs`, export assíncrono PNG/PDF/JPG). |
+| `penpot` | `design_list`, `design_export` | RPC Penpot (`get-projects`, `get-project-files`, `export-binfile`) com token `Authorization: Token`. |
+
+Cada adaptador declara: operações, suporte a referência visual, formatos de entrada/saída, limites, custos (por chamada + nota), URL de docs, licença e modelos padrão. `creative_provider_capabilities` retorna catálogo + provedores configurados (disponibilidade, motivo) + motores locais.
+
+Governança de custo (reutilizada do ProviderService, aplicada no gateway): `externalProvidersEnabled`, `allowPaidProviders`, `maxExternalCallsPerJob`, `maxCostCentsPerJob`, `authorizeSpend=true`; cada chamada gera linha em `creative_provider_usage`. Segredos são resolvidos por `ctx.secrets.resolve` em tempo de chamada e nunca aparecem em logs/resultados.
+
+Operações de mídia são expostas por `creative_media_generate` (resultado vira artefato no Artifact Manager + ativo `draft` na biblioteca com proveniência e licença `provider-terms`); Canva/Penpot por `creative_design_bridge`.
+
+## 5. Blender headless
+
+- Especificação `squadia.blender.scene.v1`: engine (`CYCLES`, `BLENDER_EEVEE_NEXT`, `BLENDER_WORKBENCH`), device CPU/GPU, resolução, amostras, transparente, mundo (cor/textura), câmera (posição/alvo/lente/orto/keyframes), objetos (primitivas, texto, malha por vértices/faces, importação GLB/glTF/OBJ/FBX/STL com origem `assetId`/`artifactId`/`attachmentId`/`filePath`/base64), materiais PBR (cor base, metallic, roughness, emissão, alpha, transmissão, textura), modificadores (bevel, subdivision, array), luzes (area/point/sun/spot + keyframes), animação (fps/duração/faixas) e export.
+- Isolamento: cada execução usa workspace temporário sob `<dataDir>/jobs/<job>/blender-*`; ativos referenciados são **copiados** para `inputs/` e o JSON entregue ao Blender contém apenas caminhos relativos (sem IDs ou caminhos do host); script Python embutido é gravado no workspace e não expõe `eval`/execução arbitrária; processo roda com `--factory-startup --disable-autoexec -noaudio --python-exit-code 1`, sem shell, ambiente mínimo, timeout e saída limitada; HOME/TMP apontam para o workspace.
+- Operações: `creative_blender_render` (still PNG/JPEG/WebP; animation PNG frames → MP4 via FFmpeg) e `creative_blender_export` (`blend`, `glb`, `gltf`, `obj`, `fbx`, `stl`). Resultados vão para o Artifact Manager e biblioteca (`3d-model`/imagem/vídeo) com proveniência.
+- Instalação: componente `blender` (4.2.9 LTS, builds oficiais Linux tar.xz, Windows zip, macOS dmg; SHA-256 e tamanho fixados; licença GPL-3.0; `requiresAuthorization: true`); extração `.dmg` via `hdiutil` no macOS. Sem Blender instalado, retorna `component_required` com instruções e sem executar nada.
+- `ahujasid/mcp-for-blender`: referência de operações estruturadas; não incluído para evitar servidor MCP/addon com acesso amplo ao host.
+
+## 6. Pipeline de produção com qualidade profissional
+
+`src/pipeline.ts` executa e persiste (`creative_production_runs` + `creative_production_steps`) as etapas:
+
+1. **briefing** — normaliza objetivo/produto/oferta/público/textos obrigatórios/proibidos/elementos.
+2. **art_direction** — reutiliza `resolvePlanFor` (segmento + brand kit).
+3. **reference_selection** — apenas ativos aprovados da biblioteca (escopo cliente/campanha; fallback empresa) + logos do brand kit.
+4. **asset_generation** — provedor externo quando habilitado/autorizado (texto→imagem sem texto/logo; prompt incorpora correções da revisão anterior); sem provedor/autorização, fallback local determinístico (nunca finge geração fotorrealista).
+5. **composition** — composição em camadas `squadia.studio.v1` com tipografia/CTA/logo/foto de produto exatos; quando há cena gerada, produto original permanece em card determinístico sobre a cena; feedback de refinamento adiciona textos obrigatórios ausentes, remove termos proibidos, reforça contraste e adiciona acentos visuais controlados.
+6. **rendering** — render Skia real do arquivo; `missingAssets` falha a etapa (não entrega placeholder).
+7. **visual_review** — revisão no arquivo renderizado: checagens determinísticas de pixels + scene graph (conversão automática do documento Studio para `squadia.scene.v1` com auditoria de encaixe/contraste/sobreposição/formato) + OCR/multimodal quando provedor de visão configurado. Rubrica 0–100; limiar mínimo 85 (padrão do pipeline 88, configurável até 98), com falhas críticas eliminando aprovação.
+8. **refinement** — até `maxAttempts` (1–5), respeitando `maxCostCents`, `maxCentsPerJob` e `timeoutMs`; esgotou tentativa/custo/tempo → `needs_revision`/`canceled` com motivos e sugestões.
+9. **delivery** — somente após o gate: registra artefato no Artifact Manager (`pending_approval`, anexo/work product quando há issue), com score, threshold, reviewId, métodos, limitações, proveniência e projeto do estúdio.
+
+Regras anti-aprovação-frágil:
+- Validade técnica (dimensões/codec) **não** aprova: exige score ≥ threshold e zero falhas críticas.
+- Briefing com `requiresPhotorealism` (ou `spec.requireVisionReview`) sem revisão multimodal/OCR disponível recebe falha crítica `multimodal_review_unavailable` e não é entregue.
+- Texto obrigatório ausente, texto proibido presente, ativo ausente e contraste/sobreposição detectados bloqueiam a entrega.
+
+Ferramentas: `creative_production_run` (enfileira job com timeout limitado), `creative_production_get`, `creative_production_list`, `creative_recommend_engine`.
+
+### Recomendação de motor
+
+`creative_recommend_engine` cruza objetivo, qualidade, referências, orçamento, produto/logo (fidelidade), hardware detectado (SO/arch, CPU, memória, GPU/VRAM, aceleração), binários (FFmpeg/Blender) e provedores configurados para recomendar Studio local, Blender, provedores externos (por operação/custo/disponibilidade) e composição determinística, com requisitos, custo estimado, restrições e próximos passos.
+
+## 7. Hardware, distribuição multiplataforma e componentes
+
+- `src/hardware.ts`: detecção multiplataforma (Linux: DRM/sysfs + `nvidia-smi`; macOS: `system_profiler`/Apple Silicon; Windows: `Win32_VideoController` + `nvidia-smi`), CPU/memória/features, tier (`minimal`/`standard`/`workstation`/`gpu-workstation`), relatório de capacidades com indisponibilidades e fallbacks explícitos por plataforma/arquitetura.
+- Componentes gerenciados: FFmpeg/FFprobe (LGPL, autoinstalação essencial), Piper, whisper.cpp, vozes/modelos, **Blender 4.2.9** (GPL, autorização), **ComfyUI** (GPL, autorização, runtime Python via `uv`). Todos usam HTTPS, SHA-256 fixado, verificação de tamanho, extração com proteção de path e estado persistido em `creative_components`.
+- `creative_system_info` inclui hardware, capabilities, gateway, status do Studio/Blender/ComfyUI gerenciado e fontes embarcadas.
+- Build multiplataforma: `@napi-rs/canvas` distribui binários pré-compilados por SO/arch via dependências opcionais npm copiadas no runtime do Paperclip (mesmo mecanismo de `sharp`); UI Konva é JavaScript puro. `scripts/prepare-sidecar.mjs` já espelha `node_modules` do plugin no runtime. Testes automatizados validam o pipeline e lógica em Linux; builds de instaladores por SO/arch são validados no workflow de release (fora do escopo desta mudança, sem alterar `.github/workflows/`).
+
+## 8. Migração e persistência
+
+`migrations/003_creative_studio.sql` (schema `plugin_squadia_creative_55108a1ae6`):
+
+- `creative_studio_projects`, `creative_studio_versions`
+- `creative_assets`, `creative_asset_versions`
+- `creative_production_runs`, `creative_production_steps`
+
+Rotas da UI (`server/src/routes/squadia/routes-studio.ts`, montadas sob `/api/squadia/creative/*`, protegidas pelo `sessionTokenGuard` e escopadas por `companyId`):
+
+- Projetos: `GET/POST /creative/projects`, `GET/PUT/DELETE /creative/projects/:id`, `POST /creative/projects/:id/duplicate`, `POST /creative/projects/:id/render`.
+- Jobs: `GET /creative/jobs/:id`, `POST /creative/jobs/:id/cancel`.
+- Ativos: `GET /creative/assets`, `GET/PATCH /creative/assets/:id`, `GET /creative/assets/:id/content`.
+- Artefatos: `GET /creative/artifacts/:id/content`.
+- Pipeline: `GET /creative/runs`, `GET /creative/runs/:id`, `GET /creative/reviews`.
+
+## 9. Segurança e limites
+
+- Todas as origens de arquivo continuam restritas ao diretório do Creative Engine ou `SQUADIA_CREATIVE_ALLOWED_ROOTS`; ativos/artefatos são escopados por empresa.
+- Scripts/documentos nunca usam shell ou `eval`; JSON do Studio/Blender é validado, sanitizado (chaves proibidas removidas) e limitado em tamanho/quantidades.
+- Provedores externos só com flag explícita; custos exigem autorização e teto; credenciais nunca persistem em artefatos, logs ou respostas.
+- Revisão multimodal/OCR nunca é alegada sem provedor (`methods` declara `vision` vs `unavailable`).
+- Blender/ComfyUI são opcionais: indisponibilidade/arquitetura sem suporte é reportada com fallback e instrução de instalação; modelos do ComfyUI não são baixados automaticamente (licenças próprias).
+- Limites de execução: tamanho de documento, dimensões, camadas, frames de vídeo/animação, tentativas/custo/tempo do pipeline, timeout de processos e saída limitada.

@@ -8,7 +8,7 @@ Guia operacional curto para agentes LLM e pessoas trabalhando neste repositório
 - O app sobe um servidor local `127.0.0.1` com **porta persistida** em `app_data_dir/paperclip-server-port` (não apague: runners duráveis reconectam nela) e PostgreSQL embutido na porta `54329`.
 - Em dev, o servidor roda `paperclip/server/dist/index.js` servindo **`paperclip/server/ui-dist`** (não `ui/dist`).
 - Dados de execução ficam em `~/.local/share/com.squadia.desktop/` (Linux); nunca os commite.
-- Documentação de referência: `README.md`, `docs/HANDOFF.md`, `docs/SECURITY.md`, `docs/RELEASE.md`, `docs/UPSTREAM.md`, `CONTRIBUTING.md`.
+- Documentação de referência: `README.md`, `docs/HANDOFF.md`, `docs/SECURITY.md`, `docs/RELEASE.md`, `docs/CREATIVE_STUDIO.md`, `docs/UPSTREAM.md`, `CONTRIBUTING.md`.
 
 ## Regras invioláveis
 
@@ -28,6 +28,10 @@ Guia operacional curto para agentes LLM e pessoas trabalhando neste repositório
 # Testes e checks
 npm test
 cargo test --manifest-path src-tauri/Cargo.toml --lib
+# Plugin Creative Engine / UI do Paperclip
+pnpm --dir paperclip --filter @paperclipai/plugin-squadia-creative-engine test
+pnpm --dir paperclip --filter @paperclipai/plugin-squadia-creative-engine typecheck
+pnpm --dir paperclip --filter @paperclipai/ui build
 npm run test:e2e                         # pare o app aberto antes (single-instance)
 
 # Paperclip
@@ -51,7 +55,7 @@ pnpm --dir paperclip --filter @paperclipai/shared build
 
 - **UI/Jornada SquadIA** (`/squadia`, Wizard, abas): `paperclip/ui/src/pages/squadia/` + `paperclip/ui/src/api/squadia.ts`.
 - **API SquadIA / integrações / OAuth / plugin sync**: `paperclip/server/src/routes/squadia/` (ver `HANDOFF.md` seção 5).
-- **Creative Engine 2.0 (art direction, scene graph, assets, revisão visual, timeline de vídeo, mídia, documentos, validação, fila, componentes)**: `paperclip/packages/plugins/plugin-squadia-creative-engine/` (40 tools `creative_*`; fontes OFL em `assets/fonts/`; README e THIRD_PARTY_NOTICES no pacote). O sync em `routes/squadia/plugin-sync.ts` cria config + conexão implícita que libera as tools aos agentes. Skills/agente atualizados em `squadia-bundle/skills/{producao-multimidia,identidade-visual,criativos-anuncios,artefatos-entregaveis}` e `agents/diretor-criativo/AGENTS.md`.
+- **Creative Studio & Advanced Media Engine (fb28) / Creative Engine 2.0**: `paperclip/packages/plugins/plugin-squadia-creative-engine/` (63 tools `creative_*`, versão 0.3.0; fontes OFL em `assets/fonts/`; README/THIRD_PARTY_NOTICES no pacote; arquitetura e decisões em `docs/CREATIVE_STUDIO.md`). Módulos novos: `studio.ts` (Skia/Konva/FFmpeg/OTIO), `asset-library.ts`, `provider-gateway.ts`, `blender.ts`, `hardware.ts`, `pipeline.ts`; migração `003_creative_studio.sql`. UI `/studio`: `paperclip/ui/src/pages/squadia/CreativeStudio.tsx`; API da UI: `paperclip/server/src/routes/squadia/routes-studio.ts` (`squadiaRoutes(db)` em `app.ts`). O sync em `routes/squadia/plugin-sync.ts` cria config + conexão implícita que libera as tools aos agentes. Skills/agente atualizados em `squadia-bundle/skills/{producao-multimidia,identidade-visual,criativos-anuncios,artefatos-entregaveis}` e `agents/diretor-criativo/AGENTS.md`.
 - **Plugins**: `paperclip/packages/plugins/plugin-squadia-stack/` (conectores) e `plugin-squadia-creative-engine/` (produção multimídia).
 - **Agentes, skills, contexto do produto**: `squadia-bundle/` (sync idempotente via `src-tauri/src/seed.rs`; edições pela UI podem ser sobrescritas quando o hash do bundle muda).
 - **Tema, marca, ícones**: `paperclip/ui/src/squadia-brand.css`, `ui/index.html`, `ui/public/`, `AgentAvatar.tsx`, `src/main.tsx`, `frontend/index.html`.
