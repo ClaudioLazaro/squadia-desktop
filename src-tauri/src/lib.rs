@@ -165,6 +165,132 @@ fn load_or_create_master_key(data_dir: &Path) -> Result<String, String> {
     }
 }
 
+/// Returns true when the URL must open outside the app (default browser):
+/// external http/https hosts plus mailto/tel links. Local server and Tauri
+/// internal URLs stay inside the webview.
+fn is_external_url(url: &Url) -> bool {
+    match url.scheme() {
+        "http" | "https" => !matches!(
+            url.host_str().map(|host| host.trim_start_matches('[').trim_end_matches(']')),
+            Some("127.0.0.1") | Some("localhost") | Some("::1") | Some("tauri.localhost")
+        ),
+        "mailto" | "tel" => true,
+        _ => false,
+    }
+}
+
+/// Opens an external URL with the operating system's default handler.
+fn open_in_default_browser(url: &Url) -> Result<(), String> {
+    if !is_external_url(url) {
+        return Err("URL não é externa".to_string());
+    }
+    let target = url.as_str();
+
+    #[cfg(target_os = "linux")]
+    let mut command = {
+        let mut command = std::process::Command::new("xdg-open");
+        command.arg(target);
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = std::process::Command::new("open");
+        command.arg(target);
+        command
+    };
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut command = std::process::Command::new("rundll32.exe");
+        command.args(["url.dll,FileProtocolHandler", target]);
+        command
+    };
+
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Falha ao abrir o navegador padrão: {e}"))
+}
+
+/// JS bridge callable from the injected link interceptor.
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let parsed = Url::parse(url.trim()).map_err(|e| format!("URL inválida: {e}"))?;
+    if !is_external_url(&parsed) {
+        return Err("URL não é externa".to_string());
+    }
+    open_in_default_browser(&parsed)
+}
+
+/// Intercepts external links and window.open calls so they always open in the
+/// default browser instead of navigating the app webview or being ignored.
+const EXTERNAL_LINKS_INIT_SCRIPT: &str = r##"
+(() => {
+  if (window.__squadiaExternalLinksInstalled) return;
+  window.__squadiaExternalLinksInstalled = true;
+
+  const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "tauri.localhost"]);
+
+  function externalUrl(raw) {
+    try {
+      const url = new URL(raw, window.location.href);
+      if (url.protocol === "mailto:" || url.protocol === "tel:") return url.href;
+      if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+      const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+      return LOCAL_HOSTS.has(host) ? null : url.href;
+    } catch {
+      return null;
+    }
+  }
+
+  function openExternal(href) {
+    try {
+      const invoke = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
+      if (typeof invoke === "function") {
+        invoke("open_external_url", { url: href }).catch(() => {
+          window.location.href = href;
+        });
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  document.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    const node = event.target && typeof event.target.closest === "function"
+      ? event.target.closest("a[href]")
+      : null;
+    if (!node) return;
+    const href = node.getAttribute("href");
+    if (!href || href.charAt(0) === "#") return;
+    const external = externalUrl(href);
+    if (!external) return;
+    event.preventDefault();
+    if (!openExternal(external)) {
+      window.location.href = external;
+    }
+  });
+
+  const originalOpen = window.open;
+  window.open = function(url, target, features) {
+    if (url !== undefined && url !== null) {
+      const text = String(url).trim();
+      if (text && text !== "about:blank") {
+        const external = externalUrl(text);
+        if (external) {
+          openExternal(external);
+          return null;
+        }
+      }
+    }
+    return originalOpen ? originalOpen.call(window, url, target, features) : null;
+  };
+})();
+"##;
+
 fn bootstrap_runtime(app: AppHandle) {
     emit_status(&app, "Preparando ambiente local do SquadIA...");
 
@@ -340,6 +466,7 @@ pub fn run() {
             }
         }))
         .manage(ServerState(Mutex::new(None)))
+        .invoke_handler(tauri::generate_handler![open_external_url])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { .. } = event {
                 if window.label() == "main" {
@@ -355,6 +482,42 @@ pub fn run() {
                     eprintln!("[SquadIA] Plugin updater não inicializado: {e}");
                 }
             }
+            // The main window is built here (instead of tauri.conf.json) so
+            // external links and window.open requests go to the default browser.
+            tauri::WebviewWindowBuilder::new(
+                app,
+                "main",
+                tauri::WebviewUrl::App("index.html".into()),
+            )
+            .title("SquadIA")
+            .inner_size(1360.0, 860.0)
+            .min_inner_size(1024.0, 680.0)
+            .resizable(true)
+            .center()
+            .background_color(tauri::window::Color(11, 16, 28, 255))
+            .initialization_script(EXTERNAL_LINKS_INIT_SCRIPT)
+            .on_navigation(|url| {
+                if is_external_url(url) {
+                    if let Err(e) = open_in_default_browser(url) {
+                        eprintln!("[SquadIA] {e}");
+                    }
+                    false
+                } else {
+                    true
+                }
+            })
+            .on_new_window(|url, _features| {
+                if is_external_url(&url) {
+                    if let Err(e) = open_in_default_browser(&url) {
+                        eprintln!("[SquadIA] {e}");
+                    }
+                    tauri::webview::NewWindowResponse::Deny
+                } else {
+                    tauri::webview::NewWindowResponse::Allow
+                }
+            })
+            .build()?;
+
             let handle = app.handle().clone();
             thread::spawn(move || {
                 bootstrap_runtime(handle);
@@ -411,6 +574,24 @@ mod tests {
         assert_eq!(a.len(), 48);
         assert_ne!(a, b);
         assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn external_urls_are_classified_for_default_browser() {
+        for (raw, expected) in [
+            ("https://support.pagerduty.com/main/docs/pagerduty-mcp-server", true),
+            ("http://example.com/path", true),
+            ("mailto:suporte@squadia.com.br", true),
+            ("http://127.0.0.1:43343/squadia", false),
+            ("http://localhost:3100/x", false),
+            ("http://[::1]:8080/x", false),
+            ("tauri://localhost/index.html", false),
+            ("about:blank", false),
+            ("javascript:alert(1)", false),
+        ] {
+            let url = Url::parse(raw).unwrap();
+            assert_eq!(is_external_url(&url), expected, "{raw}");
+        }
     }
 
     #[test]
