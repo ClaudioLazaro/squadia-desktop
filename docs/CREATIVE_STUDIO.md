@@ -136,13 +136,19 @@ Ferramentas: `creative_production_run` (enfileira job com timeout limitado), `cr
 - `creative_assets`, `creative_asset_versions`
 - `creative_production_runs`, `creative_production_steps`
 
+`migrations/004_creative_evolution.sql`:
+
+- `creative_memory_items` (referências persistentes, escopo empresa/cliente/campanha, `shared_with` explícito, ativo principal + `reference_asset_ids`, conteúdo JSON, aprovação/status).
+- índices de consulta de uso por empresa em `creative_provider_usage`.
+
 Rotas da UI (`server/src/routes/squadia/routes-studio.ts`, montadas sob `/api/squadia/creative/*`, protegidas pelo `sessionTokenGuard` e escopadas por `companyId`):
 
-- Criação com IA: `POST /creative/produce` (briefing em linguagem natural → run + job `production.run`; aceita `adjustmentOfRunId` para ajustes conversacionais).
-- Projetos (editor avançado): `GET/POST /creative/projects`, `GET/PUT/DELETE /creative/projects/:id`, `POST /creative/projects/:id/duplicate`, `POST /creative/projects/:id/render`.
+- Criação com IA: `POST /creative/produce` (briefing em linguagem natural → run + job `production.run`; aceita `adjustmentOfRunId` para ajustes conversacionais/incrementais; aceita qualidade, orçamento/`authorizeSpend`, `videoMode`, `requireGenerative`, `referenceAssetIds`, `memoryIds`, provedor/modelo, cliente/campanha, `script`/`narrationScript`).
+- Projetos (editor avançado): `GET/POST /creative/projects`, `GET/PUT/DELETE /creative/projects/:id`, `POST /creative/projects/:id/duplicate`, `POST /creative/projects/:id/restore` (restaura uma versão como nova versão), `POST /creative/projects/:id/render`.
 - Jobs: `GET /creative/jobs/:id`, `POST /creative/jobs/:id/cancel`.
 - Execuções: `GET /creative/runs`, `GET/DELETE /creative/runs/:id`.
-- Ativos: `GET /creative/assets`, `GET/PATCH /creative/assets/:id`, `GET /creative/assets/:id/content`.
+- Ativos: `POST /creative/assets` (upload base64 ≤20 MB de PNG/JPEG/WebP/GIF/MP4/WebM com escopo cliente/campanha, grava conteúdo + ativo + versão), `GET /creative/assets`, `GET/PATCH /creative/assets/:id`, `GET /creative/assets/:id/content`.
+- Memória criativa: `GET/POST /creative/memories`, `PATCH /creative/memories/:id` (mesma lógica de visibilidade/compartilhamento explícito do plugin).
 - Artefatos: `GET /creative/artifacts/:id/content`.
 - Pipeline: `GET /creative/runs`, `GET /creative/runs/:id`, `GET /creative/reviews`.
 
@@ -154,3 +160,37 @@ Rotas da UI (`server/src/routes/squadia/routes-studio.ts`, montadas sob `/api/sq
 - Revisão multimodal/OCR nunca é alegada sem provedor (`methods` declara `vision` vs `unavailable`).
 - Blender/ComfyUI são opcionais: indisponibilidade/arquitetura sem suporte é reportada com fallback e instrução de instalação; modelos do ComfyUI não são baixados automaticamente (licenças próprias).
 - Limites de execução: tamanho de documento, dimensões, camadas, frames de vídeo/animação, tentativas/custo/tempo do pipeline, timeout de processos e saída limitada.
+
+## 10. Evolução do Creative Engine (fb28)
+
+Detalhes de diagnóstico, plano P0/P1/P2 e evidências em [`CREATIVE_ENGINE_EVOLUTION.md`](CREATIVE_ENGINE_EVOLUTION.md).
+
+### 10.1 Orquestração e planejamento criativo
+
+- `src/orchestrator.ts` + `creative_orchestrate`: plano `squadia.creative-plan.v1` com conceito/big idea/narrativa, direção de arte/fotografia/cinematografia, copy, storyboard multicenas (duração exata, câmera, iluminação, prompt, continuidade), tarefas decompostas com motor/operação/disponibilidade/custo/fallback, orçamento, critérios de revisão, riscos e limitações.
+- LLM como planejador criativo quando há provedor de texto autorizado (OpenAI-compatível ou Gemini), com validação de estrutura e fallback determinístico explícito (`planning.method = llm | rules`). Operações de mídia são escolhidas por necessidade detectada e capacidade real do gateway; exigir geração sem provedor/autorização falha explicitamente (`generative_provider_unavailable`, `spend_authorization_required`, `spend_limit_exceeded`), sem substituição silenciosa.
+- Etapas do pipeline: `briefing → art_direction → reference_selection → orchestration → asset_generation → composition → rendering → visual_review → refinement → delivery`.
+
+### 10.2 Memória criativa e referências persistentes
+
+- `src/creative-memory.ts` + `creative_memory_save/list/get/update`: tipos `brand-identity`, `logo`, `typography`, `character`, `product`, `packaging`, `scenery`, `photo-style`, `palette`, `scene-continuity`, `campaign`, `negative`, `other`.
+- Escopo `company`/`client`/`campaign`; visibilidade estrita e `sharedWith` explícito (`client:<id>`, `campaign:<id>`); ativos de outro cliente/campanha bloqueados (`reference_cross_client_forbidden`, `reference_cross_campaign_forbidden`) salvo `shareExistingAsset=true`. Resolução retorna tokens de prompt, paleta/tipografia, continuidade, restrições de marca, IDs de referência e auditoria de isolamento.
+- A memória aprovada influencia de fato a produção: `palette`/`typography`/`brandName` são aplicados à composição Skia, à direção de arte efetiva, ao planejamento/orquestração, ao storyboard programático (tema, fundo, fontes, marca) e à revisão visual (`paletteOverride`); logo/produto viram camadas de fidelidade no anúncio e hero image/logo nas cenas de vídeo. Sempre registra seed, modelo, parâmetros, referências (assetId, versão, sha256), memória e lineage no resultado/metadados.
+
+### 10.3 Vídeo profissional
+
+- Detecção de necessidade de vídeo e escolha explícita entre **generativo** (`text_to_video`/`image_to_video`/`video_to_video`, clipes + keyframes por cena) e **programático** (cenas compostas + motion/transições Skia/FFmpeg), incluindo modo `hybrid`.
+- `timeline.ts`: `assembleVideoClips` para vídeo generativo; render multicenas programático com `renderStoryboardFrames` aceitando `logoImage`/`productImage` (produto em hero com `contain`, logo aprovado e tema da memória), transições/fades preservando duração total, legendas queimadas + SRT/VTT, trilha/narração mixadas.
+- `audio.ts`: `synthesizeProceduralMusicBed` (trilha original procedural PCM WAV via FFmpeg lavfi) com licença original. Narração usa Piper/TTS disponível; ausência é registrada como limitação explícita e o material segue com legendas (nunca finge narração).
+- Regeneração por cena via edição incremental (modo programático varia motion/transição da cena escolhida sem refazer as demais; nova composição visual exige provedor de imagem).
+
+### 10.4 Qualidade híbrida e edição incremental
+
+- `visual-review.ts`: dimensões `aesthetics`, `composition`, `hierarchy`, `legibility`, `briefFidelity`, `brandFidelity`, `realism`, `generationArtifacts`, `visualConsistency`, `temporalContinuity`, `technicalAudiovisual`; vídeo analisa frames representativos via contact sheet e mede continuidade temporal (luma/cor/nitidez/marca). `premium` exige revisão multimodal e termina `needs_revision` (`multimodal_review_unavailable`) sem artefato quando não há provedor de visão.
+- `src/incremental-edit.ts` + `creative_incremental_edit`: parser PT/EN (com merge opcional por LLM) para operações estruturais preservando camadas não envolvidas; adaptação de formato com reflow/limites; `changedLayers`/`preservedLayers`, `editHistory`, lineage e novas versões no mesmo projeto; `GET /projects/:id` lista versões e `POST /projects/:id/restore` restaura snapshot como nova versão.
+
+### 10.5 Provider Gateway, UI e skills
+
+- Gateway: `kind: "text"` + `generateText`, `models` por operação, `fallbackProviderIds`/fallback automático transitório, `estimateOperationCost`, uso agregado (`creative_provider_usage`), validação de parâmetros oficiais OpenAI (sem `response_format` em `gpt-image*`; tamanhos normalizados 1024×1024/1536×1024/1024×1536; DALL·E 3 mantém 1792×1024/1024×1792). Governança de flags, BYOK, autorização de gasto, tetos e observabilidade preservada.
+- UI `/studio`: painel “Referências visuais (opcional)” (upload por tipo, seleção de ativos aprovados, chips de memória, salvar memória), “Mais detalhes” (orçamento, autorizar gasto, provedor/modelo, modo de vídeo, cliente/campanha), resultados com modo generativo vs programático, dimensões, sidecars SRT/VTT, timeline do storyboard com “Regenerar cena”; “Avançado” com exportar/importar `.studio.json` e histórico de versões com “Restaurar”. Textos em `ui/src/i18n/squadia-text.ts` (pt/en/es).
+- Skills/agente atualizados: `producao-multimidia`, `identidade-visual`, `criativos-anuncios`, `artefatos-entregaveis` e `agents/diretor-criativo/AGENTS.md` com matriz de papéis criativos, quando/como/por que usar as ferramentas, restrições, exemplos e critérios de qualidade.
