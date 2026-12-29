@@ -228,9 +228,19 @@ function stageWorkspaceMirror() {
   });
 }
 
+export function packRuntimeInvocation(stageDir, archivePath) {
+  // Relative arguments avoid GNU tar treating a Windows drive letter
+  // (D:\...) as a remote host:path destination.
+  const cwd = path.dirname(archivePath);
+  const archiveName = path.basename(archivePath);
+  const stageRelative = (path.relative(cwd, stageDir) || ".").split(path.sep).join("/");
+  return { cwd, args: ["-czf", archiveName, "-C", stageRelative, "."] };
+}
+
 export function packRuntime(stageDir, archivePath) {
   fs.rmSync(archivePath, { force: true });
-  const result = spawnSync("tar", ["-czf", archivePath, "-C", stageDir, "."], { stdio: "inherit" });
+  const { cwd, args } = packRuntimeInvocation(stageDir, archivePath);
+  const result = spawnSync("tar", args, { stdio: "inherit", cwd });
   if (result.error) {
     throw new Error(
       `Falha ao executar tar para criar o runtime (${result.error.message}). O comando tar precisa estar disponível no sistema.`,

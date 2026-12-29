@@ -3,7 +3,14 @@ import { test } from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { paperclipBuildSteps, removeDanglingSymlinks, shouldPruneLargeFile, shouldPrunePackageName } from "./prepare-sidecar.mjs";
+import { packRuntimeInvocation, paperclipBuildSteps, removeDanglingSymlinks, shouldPruneLargeFile, shouldPrunePackageName } from "./prepare-sidecar.mjs";
+
+test("packs the runtime with relative tar paths safe for Windows drive letters", () => {
+  const root = path.join(os.tmpdir(), "squadia-pack");
+  const invocation = packRuntimeInvocation(path.join(root, "paperclip"), path.join(root, "paperclip-runtime.tar.gz"));
+  assert.equal(invocation.cwd, root);
+  assert.deepEqual(invocation.args, ["-czf", "paperclip-runtime.tar.gz", "-C", "paperclip", "."]);
+});
 
 test("compiles workspace plugin SDK deps before building Paperclip server and plugins", () => {
   const steps = paperclipBuildSteps("/repo/paperclip");
