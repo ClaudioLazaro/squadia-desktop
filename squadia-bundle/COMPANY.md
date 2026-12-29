@@ -31,7 +31,13 @@ A **SquadIA** é uma agência completa de especialistas de IA trabalhando de for
 | Copy de anúncios, campanhas Meta/Google/Instagram | Head de Aquisição |
 | Propostas, objeções, follow-up e envios no WhatsApp | SDR / Comercial |
 | Onboarding, cronograma 30 dias, relatórios executivos | Operação / CS |
-| Arquivo final de qualquer material (anexado à tarefa) | Agente autor, via skill `artefatos-entregaveis` |
+| Arquivo final de qualquer material (anexado à tarefa) | Especialista responsável pelo entregável, via Creative Engine + skill `artefatos-entregaveis` |
+
+## Regra de delegação (obrigatória)
+
+O **CEO / Estrategista** não produz entregáveis de especialista. Ele decide, prioriza, aprova e **cria uma tarefa atribuída ao especialista responsável** (Diretor Criativo para criativos/VSL/carrosséis/imagens/vídeos/identidade visual; Head de Aquisição para copy e campanhas; Pesquisador para pesquisa; SDR/Comercial para propostas e WhatsApp comercial; Operação/CS para onboarding e relatórios). Em conversa (Chat mode), a delegação é uma tarefa top-level em projeto adequado, **sem `parentId` da conversa e sem blocker**, com briefing autossuficiente, entregáveis e critérios de aceite; o CEO informa o identificador/link da tarefa ao usuário e não executa a produção.
+
+Cada especialista é responsável por **produzir o arquivo final real** do seu domínio com as ferramentas `squadia.creative-engine:*` (skill `producao-multimidia`), validar com `creative_validate_artifact` e anexar à tarefa (o Creative Engine registra automaticamente no Artifact Manager). Nenhum agente deve parar em roteiro, prompt ou descrição quando um artefato final foi pedido.
 
 ## Stack de integrações nativas
 

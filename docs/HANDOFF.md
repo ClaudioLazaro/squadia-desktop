@@ -188,7 +188,7 @@ Sintoma comum: tarefa em `in_progress` exibindo “Working for …” por muito 
 
 ### UI não mostra alteração
 - UI Paperclip: rebuild `ui` + `prepare:ui-dist` + restart.
-- Bundle (agentes/skills): alterar `squadia-bundle/`, reiniciar o app; `seed.rs` compara hashes e atualiza via API. Contexto do usuário (`context/*.md`) não é sobrescrito.
+- Bundle (agentes/skills): alterar `squadia-bundle/`, reiniciar o app; `seed.rs` compara hashes e atualiza via API (incluindo as skills desejadas dos agentes existentes). Contexto do usuário (`context/*.md`) não é sobrescrito.
 - Tema/idioma: preferências em `localStorage` (`paperclip.theme`, `paperclip.locale`); padrão escuro quando não há escolha salva.
 
 ## 5. Guias de alteração
@@ -200,7 +200,7 @@ Sintoma comum: tarefa em `in_progress` exibindo “Working for …” por muito 
 - Wizard → conexões Paperclip: `plugin-sync.ts` chama APIs locais de conexão; segredo vai ao cofre, settings guardam IDs; re-sync usa `reconnectConnectionId`.
 
 ### Bundle / agentes / skills
-- Fonte: `squadia-bundle/`. `seed.rs` importa company/agentes/skills e atualiza por hash. Edições feitas pela UI podem ser sobrescritas quando o hash do bundle muda; para permanente, edite o bundle.
+- Fonte: `squadia-bundle/`. `seed.rs` importa company/agentes/skills e atualiza por hash. Também sincroniza `desiredSkills` de agentes existentes a partir do frontmatter `skills:` via `POST /api/agents/:id/skills/sync` (`mode: replace`, preservando chaves de conector fora de `company/<companyId>/`). Edições feitas pela UI podem ser sobrescritas quando o hash do bundle muda; para permanente, edite o bundle.
 - `.paperclip.yaml` é o metadado de import; em runtime os agentes usam o adapter configurado pela instância (`paperclip_runner`/ACPX Claude + AI connection). Teste qualquer mudança de adapter em uma instância nova.
 
 ### Marca / tema

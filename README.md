@@ -30,7 +30,7 @@ O usuário abre o app e cai diretamente na jornada guiada **`/squadia`** (Wizard
 
 | Agente | Papel | Foco |
 | --- | --- | --- |
-| **CEO / Estrategista** | `ceo` | Estratégia, setup do negócio, diagnóstico de oferta e visão executiva |
+| **CEO / Estrategista** | `ceo` | Estratégia, setup do negócio, diagnóstico de oferta, visão executiva e delegação aos especialistas |
 | **Head de Aquisição** | `cmo` | Oferta, copy de anúncios, gestão de campanhas Meta/Instagram/Google |
 | **Diretor Criativo** | `designer` | Identidade visual, criativos, VSL, roteiros de conteúdo e artefatos |
 | **Pesquisador / Analista de Mercado** | `researcher` | Pesquisa de mercado, concorrência, público e tendências com fontes |
@@ -40,6 +40,8 @@ O usuário abre o app e cai diretamente na jornada guiada **`/squadia`** (Wizard
 **17 skills do bundle**: `setup-negocio`, `diagnostico-oferta`, `gestao-campanhas-meta`, `copy-anuncios`, `roteiro-conteudo`, `roteiro-vsl`, `criativos-anuncios`, `identidade-visual`, `artefatos-entregaveis`, `producao-multimidia`, `pesquisa-mercado`, `proposta-comercial`, `contorno-objecoes`, `follow-up-whatsapp`, `automacao-whatsapp`, `onboarding-cliente`, `relatorio-resultados`.
 
 A skill `producao-multimidia` conecta as skills de criativo/documento às ferramentas do Creative Engine: os agentes geram o arquivo final, aguardam jobs longos (`creative_job_wait`), validam (`creative_validate_artifact`) e só então entregam — não param em roteiro/prompt quando o artefato foi pedido.
+
+**Delegação obrigatória**: o CEO não produz entregáveis de especialista — ele decide, prioriza e cria uma tarefa atribuída ao responsável (ex.: Diretor Criativo para criativos/VSL/carrosséis/vídeos/identidade visual; Head de Aquisição para copy/campanhas; Pesquisador para pesquisa; SDR/Comercial para propostas e WhatsApp; Operação/CS para onboarding e relatórios). Em conversa (Chat mode), a tarefa é top-level, sem `parentId` da conversa e sem blocker, com briefing autossuficiente. O especialista produz, valida e anexa o arquivo final na própria tarefa.
 
 Os agentes leem `context/business.md`, `context/audience.md` e `context/offers.md`, adaptam a linguagem ao perfil implícito do usuário (leigo, operador ou técnico) e seguem a regra global de simplicidade, objetividade e fundamento (ver `squadia-bundle/COMPANY.md`).
 

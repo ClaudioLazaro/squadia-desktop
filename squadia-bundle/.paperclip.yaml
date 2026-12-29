@@ -18,7 +18,7 @@ agents:
       config: {}
     permissions:
       canCreateAgents: true
-    capabilities: "Estratégia do negócio, setup inicial de contexto, diagnóstico de oferta e supervisão executiva de campanhas Meta Ads."
+    capabilities: "Estratégia do negócio, setup inicial de contexto, diagnóstico de oferta, supervisão executiva de campanhas Meta Ads e delegação/roteamento para agentes especialistas."
   head-aquisicao:
     role: cmo
     adapter:

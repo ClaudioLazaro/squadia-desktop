@@ -569,6 +569,42 @@ fn agent_ai_template(existing_agents: &[Value]) -> Option<(String, Value, Value)
     ))
 }
 
+/// Reads `adapterConfig.paperclipSkillSync.desiredSkills` from an agent API
+/// payload. Entries may be plain key strings or `{ key, versionId }` objects.
+fn agent_desired_skill_keys(agent: &Value) -> Vec<String> {
+    agent
+        .get("adapterConfig")
+        .and_then(|config| config.get("paperclipSkillSync"))
+        .and_then(|sync| sync.get("desiredSkills"))
+        .and_then(|value| value.as_array())
+        .map(|entries| {
+            entries
+                .iter()
+                .filter_map(|entry| {
+                    entry
+                        .as_str()
+                        .map(|key| key.trim().to_string())
+                        .or_else(|| {
+                            entry
+                                .get("key")
+                                .and_then(|key| key.as_str())
+                                .map(|key| key.trim().to_string())
+                        })
+                })
+                .filter(|key| !key.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn skill_sets_equal(current: &[String], desired: &[String]) -> bool {
+    let current_set: std::collections::BTreeSet<&str> =
+        current.iter().map(|key| key.as_str()).collect();
+    let desired_set: std::collections::BTreeSet<&str> =
+        desired.iter().map(|key| key.as_str()).collect();
+    current_set == desired_set
+}
+
 /// Syncs the bundle into an existing company: updates instructions/skills whose
 /// content changed, creates agents and skills that do not exist yet, and skips
 /// everything that is already up to date. Returns how many items were changed.
@@ -674,30 +710,62 @@ fn apply_bundle_updates_to_company(
             let file_url = format!("{base}/agents/{agent_id}/instructions-bundle/file?path=AGENTS.md");
             let (_, current) = ureq_json("GET", &file_url, None)?;
             let current_content = current.get("content").and_then(|v| v.as_str()).unwrap_or("");
-            if current_content.trim_end() == body.trim_end() {
-                continue;
-            }
-            let base_hash = current
-                .get("contentHash")
-                .and_then(|v| v.as_str())
-                .or_else(|| current.get("revision").and_then(|r| r.get("contentHash")).and_then(|v| v.as_str()))
-                .map(|v| v.to_string());
-            let base_revision = current
-                .get("revision")
-                .and_then(|r| r.get("id"))
-                .and_then(|v| v.as_str())
-                .map(|v| v.to_string());
+            if current_content.trim_end() != body.trim_end() {
+                let base_hash = current
+                    .get("contentHash")
+                    .and_then(|v| v.as_str())
+                    .or_else(|| current.get("revision").and_then(|r| r.get("contentHash")).and_then(|v| v.as_str()))
+                    .map(|v| v.to_string());
+                let base_revision = current
+                    .get("revision")
+                    .and_then(|r| r.get("id"))
+                    .and_then(|v| v.as_str())
+                    .map(|v| v.to_string());
 
-            let mut payload = json!({ "path": "AGENTS.md", "content": body });
-            if let Some(hash) = base_hash {
-                payload["baseHash"] = Value::String(hash);
-            } else if let Some(revision) = base_revision {
-                payload["baseRevisionId"] = Value::String(revision);
-            } else {
-                payload["baseRevisionId"] = Value::Null;
+                let mut payload = json!({ "path": "AGENTS.md", "content": body });
+                if let Some(hash) = base_hash {
+                    payload["baseHash"] = Value::String(hash);
+                } else if let Some(revision) = base_revision {
+                    payload["baseRevisionId"] = Value::String(revision);
+                } else {
+                    payload["baseRevisionId"] = Value::Null;
+                }
+                ureq_json("PUT", &file_url, Some(&payload))?;
+                updated += 1;
             }
-            ureq_json("PUT", &file_url, Some(&payload))?;
-            updated += 1;
+
+            // Keep the agent's desired company skills in sync with the bundle
+            // frontmatter. Connector-prefixed keys (anything outside this
+            // company's library) are preserved.
+            let bundle_skill_keys: Vec<String> = parse_frontmatter_list(raw, "skills")
+                .into_iter()
+                .filter_map(|skill_slug| skills_by_slug.get(&skill_slug).map(|(_, key)| key.clone()))
+                .filter(|key| !key.is_empty())
+                .collect();
+            if let Some(agent) = existing_agents.iter().find(|a| {
+                a.get("id").and_then(|v| v.as_str()) == Some(agent_id.as_str())
+            }) {
+                let current_keys = agent_desired_skill_keys(agent);
+                let company_prefix = format!("company/{company_id}/");
+                let mut desired_keys = bundle_skill_keys;
+                for key in &current_keys {
+                    if !key.starts_with(&company_prefix) && !desired_keys.contains(key) {
+                        desired_keys.push(key.clone());
+                    }
+                }
+                if !skill_sets_equal(&current_keys, &desired_keys) {
+                    let payload = json!({
+                        "mode": "replace",
+                        "desiredSkills": desired_keys,
+                    });
+                    ureq_json(
+                        "POST",
+                        &format!("{base}/agents/{agent_id}/skills/sync"),
+                        Some(&payload),
+                    )?;
+                    updated += 1;
+                }
+            }
         } else {
             let name = frontmatter
                 .get("name")
@@ -1098,4 +1166,38 @@ mod tests {
         assert_eq!(runtime_config, json!({}));
         assert!(agent_ai_template(&[]).is_none());
     }
+    #[test]
+    fn agent_desired_skill_keys_reads_strings_and_entries() {
+        let agent = serde_json::json!({
+            "adapterConfig": {
+                "paperclipSkillSync": {
+                    "desiredSkills": [
+                        "company/c1/identidade-visual",
+                        { "key": "company/c1/criativos-anuncios", "versionId": null }
+                    ]
+                }
+            }
+        });
+        assert_eq!(
+            agent_desired_skill_keys(&agent),
+            vec![
+                "company/c1/identidade-visual".to_string(),
+                "company/c1/criativos-anuncios".to_string()
+            ]
+        );
+        assert!(agent_desired_skill_keys(&serde_json::json!({})).is_empty());
+    }
+
+    #[test]
+    fn skill_sets_equal_ignores_order_and_duplicates() {
+        let a = vec!["company/c1/a".to_string(), "company/c1/b".to_string()];
+        let b = vec![
+            "company/c1/b".to_string(),
+            "company/c1/a".to_string(),
+            "company/c1/a".to_string(),
+        ];
+        assert!(skill_sets_equal(&a, &b));
+        assert!(!skill_sets_equal(&a, &["company/c1/a".to_string()]));
+    }
+
 }
