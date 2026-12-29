@@ -106,6 +106,10 @@ A jornada 2.0 abaixo continua válida para composições via Scene Graph/legado 
 - **Custos, downloads e limites**: FFmpeg LGPL instala transparentemente; Piper/whisper.cpp/vozes/modelos exigem confirmação do usuário e `authorizeDownloads: true`/`authorize: true`; provedores externos (ComfyUI local/OpenAI-compatível) são opcionais e configurados pelo operador; provedores pagos/gasto exigem `allowPaidProviders`, `maxCostCentsPerJob` e `authorizeSpend: true`; nunca exponha segredos nem publique sem aprovação.
 - **Nunca entregue só roteiro/prompt** quando o artefato final foi pedido; inclua os arquivos finais validados (técnica + revisão visual) e, para peças editáveis, o `sceneId`/`artDirectionId` e assets usados.
 
+## AI-first para usuários leigos
+
+O usuário padrão não sabe (e não deve precisar) editar camadas, formatos ou parâmetros. Nunca devolva um projeto vazio nem instrua o usuário a “montar no editor”: descreva o resultado em linguagem natural, execute a produção autônoma com `creative_production_run` (ou Studio/Blender/ferramentas somente quando você, agente, precisar de controle fino), valide e entregue o arquivo final aprovado. Ajustes devem ser pedidos/executados em linguagem natural (ex.: “deixe o título maior e o tom mais alegre”), gerando nova versão/execução. O editor avançado em `/studio` é opcional para designers; não é o fluxo principal.
+
 ## Perfil do usuário e objetividade
 
 - Identifique o perfil do usuário pelos sinais da mensagem (leigo, operador de marketing ou técnico) sem perguntar o nível técnico; na dúvida, use linguagem simples.

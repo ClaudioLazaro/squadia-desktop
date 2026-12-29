@@ -46,12 +46,12 @@ Limites são validados no worker e no servidor da UI (camadas ≤ 250, documento
 
 `creative_studio_project_create/get/list/save/delete`, `creative_studio_layer_edit` (add/update/remove/duplicate/reorder + keyframes), `creative_studio_render` (still/vídeo), `creative_studio_otio_export/import`, `creative_studio_version` (list/snapshot/restore).
 
-### UI `/studio` (Konva)
+### UI `/studio` — AI-first para usuários leigos
 
-- Editor com lista de projetos, criação (anúncio/imagem/banner/carrossel/story/vídeo/thumbnail), canvas Konva com seleção/arraste, painel de propriedades, lista de camadas (visibilidade, ordem, duplicar, remover), adição de texto/formas/selo/imagem do dispositivo/ativo da biblioteca, timeline com reprodução em tempo real, keyframes, duração/FPS.
-- Render server-side sob demanda: `POST /api/squadia/creative/projects/:id/render` enfileira um job `studio.render` em `creative_jobs`; o worker do plugin (poll ~2 s) processa, registra artefato e a UI acompanha progresso/preview/download (`/api/squadia/creative/artifacts/:id/content`).
-- Biblioteca: busca/filtros, miniaturas, tipo/versão/dimensões/licença/proveniência, aprovar/arquivar, inserir no projeto ativo.
-- Pipeline: execuções, etapas/scores/falhas críticas, material entregue e revisões visuais recentes.
+- **Aba padrão “Criar com IA”**: o usuário descreve em linguagem natural o que quer criar (ex.: “Quero um post anunciando 20% de desconto…”), com ideias rápidas e opções simples (formato — IA escolhe por padrão — e qualidade). A IA deriva título/apoio/CTA quando não informados (`normalizeProductionBrief`), infere formato, busca marca e ativos aprovados, escolhe o motor disponível (provedor externo quando configurado/autorizado ou design inteligente local), compõe, renderiza, revisa e entrega. O botão “Criar com IA” chama `POST /api/squadia/creative/produce`, que cria a execução em `creative_production_runs` e enfileira um job `production.run`; a UI acompanha em tempo real as etapas (linguagem simples), mostra o preview/download do arquivo final, score da revisão, limitações e permite **“Pedir ajuste à IA”** em linguagem natural (novo run com `adjustmentOfRunId` a partir do briefing anterior) e excluir criações.
+- **Aba “Minhas criações”**: histórico de execuções/deliveries com etapas, scores, falhas críticas, métodos de revisão, material entregue e exclusão.
+- **Aba “Biblioteca”**: busca/filtros, miniaturas, tipo/versão/dimensões/licença/proveniência, aprovar/arquivar, inserir em projeto.
+- **Aba “Avançado” (opcional)**: editor manual Konva com lista de projetos, canvas em tempo real, propriedades, camadas, texto/formas/selo/imagem, timeline/keyframes, render server-side (`POST /api/squadia/creative/projects/:id/render` → job `studio.render` → preview/download) e OTIO. Fica visualmente secundário: o fluxo esperado para usuários leigos é o Criar com IA, sem edição manual.
 - Sidebars (`Sidebar` e `CoordinatorSidebar`) têm link “Creative Studio”/“Estúdio Criativo” (`nav.creativeStudio` em `ui/src/i18n/app/{en,pt-BR,es}.json`).
 
 ## 3. Biblioteca de ativos criativos
@@ -138,8 +138,10 @@ Ferramentas: `creative_production_run` (enfileira job com timeout limitado), `cr
 
 Rotas da UI (`server/src/routes/squadia/routes-studio.ts`, montadas sob `/api/squadia/creative/*`, protegidas pelo `sessionTokenGuard` e escopadas por `companyId`):
 
-- Projetos: `GET/POST /creative/projects`, `GET/PUT/DELETE /creative/projects/:id`, `POST /creative/projects/:id/duplicate`, `POST /creative/projects/:id/render`.
+- Criação com IA: `POST /creative/produce` (briefing em linguagem natural → run + job `production.run`; aceita `adjustmentOfRunId` para ajustes conversacionais).
+- Projetos (editor avançado): `GET/POST /creative/projects`, `GET/PUT/DELETE /creative/projects/:id`, `POST /creative/projects/:id/duplicate`, `POST /creative/projects/:id/render`.
 - Jobs: `GET /creative/jobs/:id`, `POST /creative/jobs/:id/cancel`.
+- Execuções: `GET /creative/runs`, `GET/DELETE /creative/runs/:id`.
 - Ativos: `GET /creative/assets`, `GET/PATCH /creative/assets/:id`, `GET /creative/assets/:id/content`.
 - Artefatos: `GET /creative/artifacts/:id/content`.
 - Pipeline: `GET /creative/runs`, `GET /creative/runs/:id`, `GET /creative/reviews`.
