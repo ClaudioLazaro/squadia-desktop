@@ -188,6 +188,7 @@ Sintoma comum: tarefa em `in_progress` exibindo “Working for …” por muito 
 
 ### UI não mostra alteração
 - UI Paperclip: rebuild `ui` + `prepare:ui-dist` + restart.
+- **Tasks e delegação entre agentes (fork SquadIA)**: no workspace coordinator, `Tasks` (`/issues`) abre por padrão na view **Active** (`todo`, `in_progress`, `monitoring`, `in_review`, `blocked`), não em Mine; a preferência usa a chave `paperclip:coordinator-task-view:v3` (as chaves v2/v1 antigas que guardavam `mine`/`inbox` são ignoradas para não prender usuários existentes em Mine). Tarefas criadas por agentes (`createdByAgentId`) aparecem por padrão em todas as listas/projeto (`showAgentCreatedTasks` default `true`, desligável no filtro; `countActiveIssueFilters` conta o opt-out). Chat de um agente só mostra conversas (`conversationAgentId`): tarefas delegadas pelo CEO em Chat mode são tarefas comuns (top-level, em projeto), não mensagens no chat do especialista.
 - Bundle (agentes/skills): alterar `squadia-bundle/`, reiniciar o app; `seed.rs` compara hashes e atualiza via API (incluindo as skills desejadas dos agentes existentes). Em debug (`cfg!(debug_assertions)`), `resolve_bundle_dir` lê o bundle do workspace (`squadia-bundle/`) e não a cópia de recursos em `target/debug/_up_`; em release usa os recursos empacotados. Contexto do usuário (`context/*.md`) não é sobrescrito.
 - Tema/idioma: preferências em `localStorage` (`paperclip.theme`, `paperclip.locale`); padrão escuro quando não há escolha salva.
 
