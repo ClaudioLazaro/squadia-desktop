@@ -38,6 +38,15 @@ A identidade oficial da marca fica em `SquadIA-Brand-Kit/` (logos, símbolo, íc
 - **Agentes e páginas da agência**: ícones dos especialistas em `AgentAvatar` e nas páginas `ui/src/pages/squadia/*`.
 - **Agentes de IA**: cópia do kit em `squadia-bundle/brand/SquadIA-Brand-Kit/`, referenciada pela skill `identidade-visual` e pelo Diretor Criativo para materiais da própria SquadIA.
 
+## Idiomas (English · Português · Español)
+
+O usuário escolhe o idioma no menu da conta (canto inferior esquerdo → **Idioma / Language**) ou em Configurações. A preferência fica salva em `localStorage` (`paperclip.locale`) e é aplicada na hora, sem recarregar; `pt`, `pt-BR`, `es-*` e `en-*` são normalizados para `pt-BR`, `es` e `en`.
+
+- **Textos da interface**: `paperclip/ui/src/i18n/app/{en,pt-BR,es}.json` (navegação, conta, tema, chat, tarefas, etc.) — validação de paridade em `i18n/app-locales.test.ts`.
+- **Jornada SquadIA**: `paperclip/ui/src/i18n/squadia-text.ts` cobre Agência SquadIA, abas Hoje/Campanhas/WhatsApp/Conexões, Wizard e Diagnóstico nos três idiomas (com interpolação `{var}`).
+- **Splash**: `frontend/index.html` detecta o idioma do sistema (`navigator.language`) e traduz mensagens de status.
+- **Fora do escopo desta camada**: mensagens geradas pelo servidor/agentes (conteúdo de conversas, erros de API) e telas administrativas profundas do Paperclip que ainda não usam `useTranslation` continuam no idioma original.
+
 ## Funcionalidades da camada SquadIA (`/api/squadia`)
 
 - **Contexto do negócio**: `squadia-context.json` é a fonte da verdade; `business.md`, `audience.md` e `offers.md` são derivados para os agentes. Instalações antigas só com markdown continuam sendo lidas.

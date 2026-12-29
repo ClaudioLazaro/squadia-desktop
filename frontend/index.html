@@ -124,11 +124,11 @@
     <main class="card">
       <img class="logo" src="./squadia-logo.svg" alt="SquadIA — Agência de Inteligência Operacional" />
       <h1 class="sr-only">SquadIA</h1>
-      <p class="subtitle">Iniciando sua agência de inteligência operacional...</p>
+      <p id="subtitle" class="subtitle">Iniciando sua agência de inteligência operacional...</p>
       <div id="spinner" class="spinner" aria-hidden="true"></div>
       <div id="status" class="status">Preparando ambiente local...</div>
       <div id="error" class="error-box" role="alert">
-        <strong>Não foi possível iniciar o SquadIA</strong>
+        <strong id="error-title">Não foi possível iniciar o SquadIA</strong>
         <span id="error-text"></span>
       </div>
     </main>
@@ -137,18 +137,76 @@
       const spinnerEl = document.getElementById("spinner");
       const errorEl = document.getElementById("error");
       const errorTextEl = document.getElementById("error-text");
+      const subtitleEl = document.getElementById("subtitle");
+      const errorTitleEl = document.getElementById("error-title");
+
+      const SPLASH_LOCALES = {
+        pt: {
+          subtitle: "Iniciando sua agência de inteligência operacional...",
+          status: "Preparando ambiente local...",
+          errorTitle: "Não foi possível iniciar o SquadIA",
+          errorStatus: "Falha na inicialização.",
+          errorFallback: "Verifique se o Node.js (>= 24.11) está instalado e se o runtime do SquadIA foi preparado corretamente.",
+          messages: {
+            "Preparando ambiente local do SquadIA...": "Preparando ambiente local do SquadIA...",
+            "Aguardando servidor ficar pronto...": "Aguardando servidor ficar pronto...",
+            "Time SquadIA (6 agentes e 16 skills) configurado.": "Time SquadIA (6 agentes e 16 skills) configurado.",
+            "Agentes e skills do SquadIA atualizados.": "Agentes e skills do SquadIA atualizados.",
+            "Conectores SquadIA registrados no Paperclip.": "Conectores SquadIA registrados no Paperclip.",
+          },
+        },
+        en: {
+          subtitle: "Starting your operational intelligence agency...",
+          status: "Preparing local environment...",
+          errorTitle: "Could not start SquadIA",
+          errorStatus: "Startup failed.",
+          errorFallback: "Check that Node.js (>= 24.11) is installed and that the SquadIA runtime was prepared correctly.",
+          messages: {
+            "Preparando ambiente local do SquadIA...": "Preparing SquadIA local environment...",
+            "Aguardando servidor ficar pronto...": "Waiting for the server to be ready...",
+            "Time SquadIA (6 agentes e 16 skills) configurado.": "SquadIA team configured (6 agents and 16 skills).",
+            "Agentes e skills do SquadIA atualizados.": "SquadIA agents and skills updated.",
+            "Conectores SquadIA registrados no Paperclip.": "SquadIA connectors registered in Paperclip.",
+          },
+        },
+        es: {
+          subtitle: "Iniciando tu agencia de inteligencia operacional...",
+          status: "Preparando el entorno local...",
+          errorTitle: "No se pudo iniciar SquadIA",
+          errorStatus: "Error al iniciar.",
+          errorFallback: "Verifica que Node.js (>= 24.11) esté instalado y que el runtime de SquadIA se haya preparado correctamente.",
+          messages: {
+            "Preparando ambiente local do SquadIA...": "Preparando el entorno local de SquadIA...",
+            "Aguardando servidor ficar pronto...": "Esperando a que el servidor esté listo...",
+            "Time SquadIA (6 agentes e 16 skills) configurado.": "Equipo SquadIA configurado (6 agentes y 16 skills).",
+            "Agentes e skills do SquadIA atualizados.": "Agentes y skills de SquadIA actualizados.",
+            "Conectores SquadIA registrados no Paperclip.": "Conectores SquadIA registrados en Paperclip.",
+          },
+        },
+      };
+      const browserLanguage = (navigator.language || "pt").toLowerCase();
+      const localeKey = browserLanguage.startsWith("es") ? "es" : browserLanguage.startsWith("pt") ? "pt" : "en";
+      const copy = SPLASH_LOCALES[localeKey];
+      document.documentElement.lang = localeKey === "pt" ? "pt-BR" : localeKey;
+      subtitleEl.textContent = copy.subtitle;
+      statusEl.textContent = copy.status;
+      errorTitleEl.textContent = copy.errorTitle;
+
+      function localizeStatus(message) {
+        return copy.messages[message] || message;
+      }
 
       if (window.__TAURI__ && window.__TAURI__.event) {
         window.__TAURI__.event.listen("paperclip-status", (event) => {
-          if (typeof event.payload === "string") statusEl.textContent = event.payload;
+          if (typeof event.payload === "string") statusEl.textContent = localizeStatus(event.payload);
         });
         window.__TAURI__.event.listen("paperclip-error", (event) => {
           spinnerEl.style.display = "none";
-          statusEl.textContent = "Falha na inicialização.";
+          statusEl.textContent = copy.errorStatus;
           errorTextEl.textContent =
             typeof event.payload === "string"
               ? event.payload
-              : "Verifique se o Node.js (>= 24.11) está instalado e se o runtime do SquadIA foi preparado corretamente.";
+              : copy.errorFallback;
           errorEl.style.display = "block";
         });
       }
