@@ -3,7 +3,7 @@
 ## Modelo de ameaça
 
 O app roda um servidor Paperclip local ligado apenas em `127.0.0.1` numa porta
-livre e exibe a UI dessa origem dentro do webview Tauri. Os ativos sensíveis são:
+loopback persistida em `app_data_dir/paperclip-server-port` (reutilizada entre reinícios para permitir a reconexão de runners nativos) e exibe a UI dessa origem dentro do webview Tauri. Os ativos sensíveis são:
 
 - tokens das integrações (Meta, WhatsApp, Google Ads, GA4, CRM) em `squadia-integrations.json`;
 - o arquivo `.env` da instância Paperclip (espelho opcional);
@@ -103,8 +103,7 @@ livre e exibe a UI dessa origem dentro do webview Tauri. Os ativos sensíveis s�
 - `tauri-plugin-single-instance` impede duas instâncias sobre o mesmo banco.
 - O runtime do Paperclip é distribuído como `paperclip-runtime.tar.gz` e extraído para `<app_data_dir>/runtime/paperclip` no primeiro boot.
 - Fechar a janela ou receber `SIGINT`/`SIGTERM`/`SIGHUP` encerra o processo Node filho (e o PostgreSQL embutido) de forma limpa.
-- O endpoint `POST /api/squadia/system/open-url` (protegido pelo token de sessão)
-  só abre URLs `http(s)` no navegador do sistema.
+- Links externos no webview passam por um script de inicialização que intercepta cliques/`window.open` e invoca o comando Rust `open_external_url`; apenas URLs `http(s)`, `mailto:` e `tel:` são abertas no navegador padrão do sistema (`xdg-open`/`open`/`rundll32`). URLs locais (`127.0.0.1`, `localhost`, `tauri.localhost`) e `about:blank` permanecem no webview. O endpoint legado `POST /api/squadia/system/open-url` (protegido pelo token de sessão) também valida `http(s)`.
 - `tauri-plugin-updater` registrado; artefatos de atualização só são gerados
   quando o pubkey/endpoint são fornecidos no build (ver `docs/RELEASE.md`).
 

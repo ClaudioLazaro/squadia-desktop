@@ -66,8 +66,9 @@ Sem poda o sidecar passa de 4 GB. `pruneMirror` remove (por padrão):
   (`@openai/codex`, `opencode-ai`, `acpx`), mantendo os pacotes JS para os
   imports estáticos do runner.
 
-Use `--keep-heavy-agents` para desativar a poda. O bundle SquadIA usa apenas o
-adapter `claude_local`, por isso o runtime Claude do host é preservado.
+Use `--keep-heavy-agents` para desativar a poda. O bundle SquadIA usa o runner
+nativo com ACPX/Claude (adapter `paperclip_runner`), por isso o runtime Claude
+necessário é preservado.
 
 Tamanho de referência (Linux x64): `paperclip-runtime.tar.gz` com ~574 MB +
 Node de ~141 MB; o AppImage final fica em torno de ~700 MB. Rodar
@@ -85,6 +86,11 @@ Modo Desenvolvedor/privilegios de symlink (ou empacotar com `node-linker=hoisted
 
 Em release não existe fallback para `pnpm dev`: se o runtime estiver ausente o
 app mostra um erro claro em vez de tentar usar ferramentas de desenvolvimento.
+
+A porta loopback do servidor é persistida em `<app_data_dir>/paperclip-server-port`
+e reutilizada em reinícios quando disponível (`resolve_server_port` em
+`src-tauri/src/paperclip.rs`); só é escolhida uma nova porta livre se a salva
+estiver ocupada. Isso mantém a URL dos runners duráveis estável entre reinícios.
 
 ## Auto-update
 

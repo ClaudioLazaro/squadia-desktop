@@ -1,0 +1,69 @@
+# AGENTS.md — SquadIA Desktop
+
+Guia operacional curto para agentes LLM e pessoas trabalhando neste repositório. Leia também [`docs/HANDOFF.md`](docs/HANDOFF.md) antes de tarefas não triviais.
+
+## Contexto essencial
+
+- **SquadIA Desktop** = shell Tauri v2 (Rust) + fork do Paperclip como sidecar/UI (`paperclip/`, submódulo git) + bundle de produto (`squadia-bundle/`).
+- O app sobe um servidor local `127.0.0.1` com **porta persistida** em `app_data_dir/paperclip-server-port` (não apague: runners duráveis reconectam nela) e PostgreSQL embutido na porta `54329`.
+- Em dev, o servidor roda `paperclip/server/dist/index.js` servindo **`paperclip/server/ui-dist`** (não `ui/dist`).
+- Dados de execução ficam em `~/.local/share/com.squadia.desktop/` (Linux); nunca os commite.
+- Documentação de referência: `README.md`, `docs/HANDOFF.md`, `docs/SECURITY.md`, `docs/RELEASE.md`, `docs/UPSTREAM.md`, `CONTRIBUTING.md`.
+
+## Regras invioláveis
+
+1. **Nunca imprima nem commite segredos**: tokens, `master.key`, `SQUADIA_MASTER_KEY`, `.env`, chaves de keyring, senhas de produção, headers de auth. Para checar presença use booleanos.
+2. **Nunca commite** `node_modules/`, `paperclip/` como arquivos comuns (é submódulo/gitlink), `src-tauri/target/`, `src-tauri/resources/`, `*.log`, `.env*`.
+3. **Submódulo**: mudanças em `paperclip/` são commitadas dentro do repo do Paperclip primeiro (branch `squadia`). Depois commit do repo raiz atualiza o gitlink. Verifique `git -C paperclip status` antes de terminar.
+4. **Não reescreva a marca**: fonte oficial é `SquadIA-Brand-Kit/`; cópias ficam em `paperclip/ui/public/brands/squadia/`, `squadia-bundle/brand/SquadIA-Brand-Kit/` e `src-tauri/icons/`. Atualize todas se a marca mudar.
+5. **i18n**: não adicione chaves em `paperclip/ui/src/i18n/locales/*.json` (validação rigorosa de ~40 locales). Adicione em `ui/src/i18n/app/{en,pt-BR,es}.json` (com paridade) ou em `ui/src/i18n/squadia-text.ts` para textos SquadIA. No SquadIA UI use `useSquadiaText()` com variável `tr` (não `st`, já usado para `state?.integrationsStatus`).
+6. **Build certo**: após mudar a UI do Paperclip, rode build da UI **e** `PAPERCLIP_RELEASE_REUSE_UI_DIST=1 pnpm --dir paperclip --filter @paperclipai/server run prepare:ui-dist`; após mudar `packages/shared`, compile-o antes do server/UI.
+7. **Porta estável**: não altere `resolve_server_port`/`paperclip-server-port` sem intenção; reiniciar o app com run nativo ativo depende da mesma porta para o runner reconectar.
+8. **Banco local**: diagnóstico pode ler com `psql` (Postgres embutido `127.0.0.1:54329`, user/db `paperclip`); qualquer escrita/recuperação de run preso é mutação destrutiva e exige pedido explícito do usuário + backup. Runbook: `docs/HANDOFF.md#recuperação-de-run-nativo-preso`.
+9. **Idioma**: responda ao usuário no idioma dele (normalmente pt-BR); documentação do projeto em português.
+
+## Comandos frequentes
+
+```bash
+# Testes e checks
+npm test
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+npm run test:e2e                         # pare o app aberto antes (single-instance)
+
+# Paperclip
+pnpm --dir paperclip --filter @paperclipai/ui typecheck
+pnpm --dir paperclip --filter @paperclipai/ui build
+PAPERCLIP_RELEASE_REUSE_UI_DIST=1 pnpm --dir paperclip --filter @paperclipai/server run prepare:ui-dist
+pnpm --dir paperclip --filter @paperclipai/server build
+pnpm --dir paperclip --filter @paperclipai/shared build
+
+# Rodar local (build debug já existente)
+./src-tauri/target/debug/squadia-desktop
+# Log: /tmp/squadia-dev.log · porta atual: cat ~/.local/share/com.squadia.desktop/paperclip-server-port
+```
+
+## Onde mexer para cada tarefa
+
+- **UI/Jornada SquadIA** (`/squadia`, Wizard, abas): `paperclip/ui/src/pages/squadia/` + `paperclip/ui/src/api/squadia.ts`.
+- **API SquadIA / integrações / OAuth / plugin sync**: `paperclip/server/src/routes/squadia/` (ver `HANDOFF.md` seção 5).
+- **Plugin de conectores**: `paperclip/packages/plugins/plugin-squadia-stack/`.
+- **Agentes, skills, contexto do produto**: `squadia-bundle/` (sync idempotente via `src-tauri/src/seed.rs`; edições pela UI podem ser sobrescritas quando o hash do bundle muda).
+- **Tema, marca, ícones**: `paperclip/ui/src/squadia-brand.css`, `ui/index.html`, `ui/public/`, `AgentAvatar.tsx`, `src/main.tsx`, `frontend/index.html`.
+- **Shell desktop, janela, links externos, porta, seed**: `src-tauri/src/{lib,paperclip,seed}.rs`.
+- **i18n**: `paperclip/ui/src/i18n/` (ver regra 5).
+
+## Verificação antes de concluir
+
+1. Rode os testes específicos da área + `npm test` + `npm run test:rust` quando aplicável.
+2. Se mudou UI/servidor, garanta que `server/dist` e `server/ui-dist` foram atualizados antes de validar no app.
+3. Se mudou `paperclip/`, commit no submódulo; commit no repo raiz para docs/gitlink.
+4. `git status` limpo nos dois repositórios; nenhum segredo no diff.
+5. Atualize docs (`README.md`/`docs/`) quando mudar comportamento, comando ou arquitetura.
+
+## Armadilhas conhecidas
+
+- `ui/dist` não é servido diretamente: o server usa `server/ui-dist`.
+- `docs/UPSTREAM.md` explica o fork e como sincronizar com o upstream; evite patches grandes no core do Paperclip (prefira a camada SquadIA/plugin).
+- Tema claro usa `html:not(.dark)`; `ThemeContext` não deve gravar preferência no mount (preserva dark como padrão).
+- DOM translator automático não pode sobrescrever textos curados/React; dicionários automáticos ficam em `ui/src/i18n/auto/`.
+- Run preso em “Working” com `native_execution_ownership_unverified` é hold de segurança do Paperclip; siga o runbook em `docs/HANDOFF.md` e só altere o banco com autorização explícita.

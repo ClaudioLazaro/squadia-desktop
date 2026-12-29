@@ -1,6 +1,5 @@
 # Dependencies
 node_modules/
-paperclip/
 
 # Tauri build outputs and staged release resources
 src-tauri/target/

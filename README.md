@@ -1,127 +1,196 @@
 # SquadIA Desktop
 
-Aplicativo desktop nativo **único** do **SquadIA** construído **diretamente dentro do [Paperclip](https://github.com/paperclipai/paperclip)** e empacotado com **Tauri v2**.
+Aplicativo desktop nativo do **SquadIA** — uma agência de IA completa que roda localmente no seu computador. Construído com **Tauri v2**, empacota um fork do **[Paperclip](https://github.com/paperclipai/paperclip)** como servidor/UI embutidos, com banco PostgreSQL embutido, 6 agentes especialistas, 16 skills e integrações nativas com Meta Ads, Instagram, WhatsApp, Google Ads, GA4 e CRM.
 
-O usuário abre o app, cai diretamente na jornada guiada **`/squadia`** (Wizard em 3 passos para leigos + Central de Campanhas Meta/Instagram/Google, WhatsApp Cloud API/Evolution, Leads/CRM, Relatórios, Agendamento de posts e Conexões com OAuth) e continua com **100% do Paperclip maduro** (Chat, Tasks, Agents, Skills, Routines, Inbox e **+100 Plugins** em `/apps`) na mesma janela.
+O usuário abre o app e cai diretamente na jornada guiada **`/squadia`** (Wizard + abas Hoje, Campanhas, WhatsApp e Conexões) e continua com 100% do Paperclip (Chat, Tasks, Agents, Skills, Routines, Inbox, Artifacts e plugins) na mesma janela.
+
+- Repositório do app: `https://github.com/ClaudioLazaro/squadia-desktop`
+- Fork do Paperclip (submódulo `paperclip/`, branch `squadia`): `https://github.com/ClaudioLazaro/squadia-paperclip`
+- Handoff técnico/LLM: [`docs/HANDOFF.md`](docs/HANDOFF.md) · [`AGENTS.md`](AGENTS.md)
+
+## Funcionalidades
+
+### Plataforma
+- **App desktop Tauri v2**: janela única, splash localizado, single-instance, bandeja/fechamento limpo e servidor local em `127.0.0.1` com porta loopback persistida entre reinícios.
+- **Paperclip embutido**: chat com agentes, tasks/locks de execução, agentes, skills, routines, inbox, artifacts, approvals, custos, auditoria, plugins e AI connections.
+- **Runtime nativo confiável**: o servidor é executado via Node.js (embutido no instalador), com PostgreSQL embutido (`54329`) e dados em `app_data_dir`.
+- **Links externos no navegador padrão**: cliques em links `http(s)`, `mailto:` e `tel:` saem do webview e abrem no navegador do sistema; URLs locais permanecem no app.
+- **Ciclo de vida seguro**: shutdown gracioso encerra servidor, agente e PostgreSQL; runners duráveis reconectam na mesma porta após reinício do controller.
+
+### SquadIA (`/squadia` e `/api/squadia/*`)
+- **Wizard em 3 passos** para configurar negócio, público, oferta e integrações sem conhecimento técnico.
+- **Abas**: Hoje (visão da agência), Campanhas (Meta/Instagram/Google), WhatsApp (Cloud API + Evolution API), Conexões (OAuth Meta/Google, CRM, diagnóstico), Relatórios e Leads/CRM.
+- **Plugin de conectores `squadia.meta-stack`**: apps nativos `meta-ads`, `instagram` e `whatsapp` disponíveis aos agentes via gateway de ferramentas; leitura liberada, escrita com aprovação "perguntar antes".
+- **Sincronização Wizard → Paperclip**: salvar integrações cria/atualiza conexões nativas do Paperclip com segredo no cofre; o plugin recebe somente o necessário.
+- **Agenda e relatórios**: posts do Instagram agendados, snapshots de relatórios (Meta Ads + GA4) e webhook público de captação de leads.
+- **Auditoria e diagnóstico**: `/api/squadia/diagnostics` e trilha JSONL sem segredos.
+
+### Agentes e skills (bundle `squadia-bundle/`)
+
+| Agente | Papel | Foco |
+| --- | --- | --- |
+| **CEO / Estrategista** | `ceo` | Estratégia, setup do negócio, diagnóstico de oferta e visão executiva |
+| **Head de Aquisição** | `cmo` | Oferta, copy de anúncios, gestão de campanhas Meta/Instagram/Google |
+| **Diretor Criativo** | `designer` | Identidade visual, criativos, VSL, roteiros de conteúdo e artefatos |
+| **Pesquisador / Analista de Mercado** | `researcher` | Pesquisa de mercado, concorrência, público e tendências com fontes |
+| **SDR / Comercial** | `general` | Propostas, objeções, follow-up e automação de WhatsApp |
+| **Especialista de Operação / CS** | `pm` | Onboarding, cronograma 30 dias, relatórios e retenção |
+
+**16 skills do bundle**: `setup-negocio`, `diagnostico-oferta`, `gestao-campanhas-meta`, `copy-anuncios`, `roteiro-conteudo`, `roteiro-vsl`, `criativos-anuncios`, `identidade-visual`, `artefatos-entregaveis`, `pesquisa-mercado`, `proposta-comercial`, `contorno-objecoes`, `follow-up-whatsapp`, `automacao-whatsapp`, `onboarding-cliente`, `relatorio-resultados`.
+
+Os agentes leem `context/business.md`, `context/audience.md` e `context/offers.md`, adaptam a linguagem ao perfil implícito do usuário (leigo, operador ou técnico) e seguem a regra global de simplicidade, objetividade e fundamento (ver `squadia-bundle/COMPANY.md`).
+
+### Identidade visual, tema e idiomas
+- **SquadIA Brand Kit** (`SquadIA-Brand-Kit/`, copiado para `paperclip/ui/public/brands/squadia/`, `squadia-bundle/brand/SquadIA-Brand-Kit/` e ícones Tauri): tema dark-first (`#0B101C`), superfícies, gradiente Cyan → Blue → Violet, logos, ícones do app e dos agentes.
+- **Tema claro/escuro/sistema** com toggle visível na sidebar e preferência persistida; padrão escuro.
+- **Três idiomas**: English, Português (pt-BR) e Español, com seletor no menu da conta e preferência persistida (`paperclip.locale`).
+  - Textos do app: `paperclip/ui/src/i18n/app/{en,pt-BR,es}.json` + `i18n/squadia-text.ts`.
+  - Fallback automático para telas administrativas do Paperclip: `paperclip/ui/src/i18n/auto/{pt-BR,es}.json` aplicado por `i18n/dom-translator.ts` em texto/placeholder/title/aria-label.
+- **Perfil padrão do workspace local**: usuário `local-board` renomeado para **SquadIA**, com avatar no logo do app (`/brands/squadia/app-icon.svg`), migrado automaticamente na inicialização.
+- **Sidebar enxuta**: todas as páginas do workspace ficam inline na sidebar (o menu "More" foi removido), com pinagem e itens recolhíveis.
 
 ## Arquitetura
 
 ```text
-squadia-desktop/
-├── paperclip/                              # Fork local do Paperclip (git próprio, branch `squadia`)
-│   └── packages/plugins/plugin-squadia-stack/  # Plugin de conectores: Meta Ads, Instagram, WhatsApp
-│                                               #   (apps nativos do Paperclip; tools via gateway)
-│   ├── server/src/routes/squadia.ts        # Entrada da API nativa /api/squadia (re-export)
-│   └── server/src/routes/squadia/          # Módulos: types, storage, errors, providers, oauth,
-│   │                                       #   routes-core, routes-marketing, scheduler, schemas, index
-│   ├── ui/src/api/squadia.ts               # Cliente HTTP + token de sessão + tipos
-│   └── ui/src/pages/SquadiaAgency.tsx      # Re-export da página
-│       └── ui/src/pages/squadia/           # Shell, Wizard, abas (Today/Campaigns/WhatsApp/Connections),
-│                                           #   DiagnosticsCard, useSquadia, constants
-├── squadia-bundle/                         # Produto: COMPANY.md, .paperclip.yaml, 6 agentes, 16 skills, context/
-├── src-tauri/                              # Shell Tauri v2 (Rust): porta livre, seed versionado, single-instance,
-│                                           #   chave mestra, token de sessão, resolução de sidecar
+squadia-desktop/                          # repo principal (este)
+├── paperclip/                            # submódulo: fork SquadIA do Paperclip (branch `squadia`)
+│   ├── server/src/routes/squadia/        # API nativa /api/squadia (core, providers, oauth, storage, plugin-sync, scheduler)
+│   ├── server/src/routes/squadia.ts      # re-export do router
+│   ├── server/src/realtime/runner-prp-ws.ts # websocket do runner durável (usa a porta local)
+│   ├── packages/plugins/plugin-squadia-stack/ # plugin de conectores Meta/Instagram/WhatsApp
+│   ├── ui/src/api/squadia.ts             # cliente HTTP + x-squadia-token
+│   ├── ui/src/pages/squadia/             # SquadiaAgency, Wizard, abas, DiagnosticsCard, useSquadia
+│   ├── ui/src/i18n/                      # i18n do app, textos SquadIA, dicionários automáticos, DOM translator
+│   ├── ui/src/squadia-brand.css          # tema da marca (dark/light)
+│   └── ui/src/main.tsx                   # instala o DOM translator antes do render
+├── squadia-bundle/                       # produto: COMPANY.md, .paperclip.yaml, 6 agentes, 16 skills, context/, brand/
+├── src-tauri/src/
+│   ├── lib.rs                            # janela, single-instance, navegação externa, setup do servidor
+│   ├── paperclip.rs                      # resolução de runtime, porta persistida, spawn/stop do servidor
+│   ├── seed.rs                           # import/sync idempotente do bundle + plugin stack
+│   └── main.rs
+├── frontend/index.html                   # splash localizado (pt/en/es) enquanto o servidor sobe
 ├── scripts/
-│   ├── prepare-sidecar.mjs                 # Estagia runtime Paperclip + Node para o instalador
-│   └── build-release.mjs                   # Build de instaladores com recursos embarcados/updater
-├── frontend/index.html                     # Tela leve de carregamento enquanto o servidor local sobe
-├── docs/                                   # SECURITY.md, RELEASE.md, UPSTREAM.md
-└── .github/workflows/ci.yml                # CI (scripts + testes Rust)
+│   ├── prepare-sidecar.mjs               # empacota runtime Paperclip + Node no instalador
+│   ├── build-release.mjs                 # gera instaladores Tauri
+│   └── e2e-headless.sh                   # smoke test headless (Xvfb)
+├── docs/
+│   ├── HANDOFF.md                        # handoff técnico e para LLMs
+│   ├── SECURITY.md                       # modelo de segurança e controles
+│   ├── RELEASE.md                        # empacotamento, updater e assinatura
+│   └── UPSTREAM.md                       # fork do Paperclip e sincronização com upstream
+├── SquadIA-Brand-Kit/                    # fonte oficial da identidade visual
+├── AGENTS.md                             # instruções rápidas para agentes LLM
+└── .github/workflows/ci.yml              # CI (scripts + testes Rust)
 ```
 
-## Identidade visual (SquadIA Brand Kit)
+### Fluxo de execução
 
-A identidade oficial da marca fica em `SquadIA-Brand-Kit/` (logos, símbolo, ícones do app, ícones dos agentes, tokens e mockup) e é aplicada em:
+1. O shell Rust resolve `app_data_dir`, chave mestra (keyring do SO ou `master.key` 0600), runtime Paperclip (extraído de `paperclip-runtime.tar.gz` em release ou checkout local em dev) e Node.js.
+2. Escolhe a porta loopback: reutiliza a salva em `app_data_dir/paperclip-server-port` quando disponível; senão aloca uma livre e persiste.
+3. Sobe o servidor Paperclip (`HOST=127.0.0.1`, `PORT`, `PAPERCLIP_DEPLOYMENT_MODE=local_trusted`, `PAPERCLIP_HOME`, `SQUADIA_MASTER_KEY`, `SQUADIA_SESSION_TOKEN`).
+4. Aguarda `/api/health`, importa/sincroniza o bundle SquadIA (idempotente, por hash/manifesto) e instala/sincroniza o plugin `squadia.meta-stack`.
+5. Navega o webview para `/squadia?__squadia_token=...`; a UI remove o token da URL e o usa em `x-squadia-token` nas chamadas `/api/squadia/*`.
 
-- **Shell desktop**: splash em `frontend/index.html`, ícones do Tauri em `src-tauri/icons/` e cor de fundo da janela (`#0B101C`).
-- **UI web (`paperclip/ui`)**: tema dark-first em `ui/src/squadia-brand.css` (Night `#0B101C`, Surface `#141D2D`, Panel `#1B293A`, gradiente Cyan `#59E4EA` → Blue `#5C94F2` → Violet `#A36AF1`, Inter), favicons/metadados em `ui/index.html` e `ui/public/`, assets em `ui/public/brands/squadia/`.
-- **Agentes e páginas da agência**: ícones dos especialistas em `AgentAvatar` e nas páginas `ui/src/pages/squadia/*`.
-- **Agentes de IA**: cópia do kit em `squadia-bundle/brand/SquadIA-Brand-Kit/`, referenciada pela skill `identidade-visual` e pelo Diretor Criativo para materiais da própria SquadIA.
+## Começando
 
-## Idiomas (English · Português · Español)
+### Pré-requisitos
+- Node.js ≥ 24.11
+- pnpm ≥ 9
+- Rust estável + dependências do Tauri v2 (Linux: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libssl-dev`, etc.)
+- `xvfb-run` para o teste e2e headless
 
-O usuário escolhe o idioma no menu da conta (canto inferior esquerdo → **Idioma / Language**) ou em Configurações. A preferência fica salva em `localStorage` (`paperclip.locale`) e é aplicada na hora, sem recarregar; `pt`, `pt-BR`, `es-*` e `en-*` são normalizados para `pt-BR`, `es` e `en`.
-
-- **Textos da interface**: `paperclip/ui/src/i18n/app/{en,pt-BR,es}.json` (navegação, conta, tema, chat, tarefas, etc.) — validação de paridade em `i18n/app-locales.test.ts`.
-- **Jornada SquadIA**: `paperclip/ui/src/i18n/squadia-text.ts` cobre Agência SquadIA, abas Hoje/Campanhas/WhatsApp/Conexões, Wizard e Diagnóstico nos três idiomas (com interpolação `{var}`).
-- **Splash**: `frontend/index.html` detecta o idioma do sistema (`navigator.language`) e traduz mensagens de status.
-- **Fallback automático (telas administrativas do Paperclip)**: `paperclip/ui/src/i18n/auto/{pt-BR,es}.json` (~6.6 mil textos estáticos traduzidos em lote via Google Translate, revisáveis) aplicados por `i18n/dom-translator.ts` em nós de texto e atributos `placeholder`/`title`/`aria-label`, sem tocar em conteúdo de editor/código/agentes. Textos já traduzidos pelos hooks explícitos são preservados.
-- **Fora do escopo**: mensagens geradas pelo servidor/agentes (conteúdo de conversas, erros de API) e textos dinâmicos montados em runtime (contagens, datas) permanecem no idioma de origem.
-
-## Funcionalidades da camada SquadIA (`/api/squadia`)
-
-- **Contexto do negócio**: `squadia-context.json` é a fonte da verdade; `business.md`, `audience.md` e `offers.md` são derivados para os agentes. Instalações antigas só com markdown continuam sendo lidas.
-- **Integrações**: Meta Ads/Instagram, WhatsApp Cloud API + Evolution API, Google Ads, GA4 e CRM (Webhook/HubSpot/RD Station), com teste de conexão por provedor.
-- **Plugin de conectores (`squadia.meta-stack`)**: Meta Ads, Instagram e WhatsApp também são expostos como conectores nativos do Paperclip (apps `meta-ads`, `instagram`, `whatsapp`), com ferramentas para os agentes via gateway de ferramentas (leitura liberada; escrita com aprovação "perguntar antes"). O Wizard e a aba Conexões continuam sendo a fonte da configuração: ao salvar, o servidor cria/atualiza as conexões do Paperclip automaticamente (segredo no cofre, settings de conta/IDs, acesso para todos os agentes).
-- **OAuth**: Google (PKCE, refresh automático de access token) e Meta (token de longa duração + renovação).
-- **Meta Ads**: listar/criar campanhas (sempre `PAUSED`), ativar/pausar, orçamento diário, insights por período.
-- **Instagram**: publicar post, agendar posts (publicados pelo scheduler em background) e cancelar agendamentos.
-- **WhatsApp**: enviar texto/template, listar templates aprovados, presets de follow-up.
-- **Leads/CRM**: cadastro manual, atualização de status e webhook público de captação (`POST /api/squadia/webhooks/lead?key=...`).
-- **Relatórios**: geração de snapshot com Meta Ads + GA4 e histórico.
-- **Diagnóstico e auditoria**: `/diagnostics` (versão, caminhos, cifragem, contadores, erros) e `/audit` (trilha JSONL de mutações).
-
-## Segurança em resumo
-
-- Token de sessão por execução (`x-squadia-token`) protege todas as rotas `/api/squadia/*` (exceto callbacks OAuth e webhook de leads, com validação própria).
-- Segredos são cifrados em repouso (AES-256-GCM) com chave mestra guardada no keyring do SO (fallback: `master.key` 0600).
-- Integrações são disponibilizadas aos agentes apenas em memória (`process.env`); `.env` em texto plano não é mais gravado por padrão (`SQUADIA_SYNC_ENV=1` reativa o espelho legado).
-- CSP restritiva no webview, validação Zod de payloads, URLs `http(s)` validadas, retry limitado e erros de provedor mapeados (401/429/502/504).
-- Detalhes e limitações em [docs/SECURITY.md](docs/SECURITY.md).
-
-## Instalação, Build e Execução
+### Clone e setup
 
 ```bash
+git clone --recurse-submodules https://github.com/ClaudioLazaro/squadia-desktop.git
 cd squadia-desktop
 
-# 1. Instalar a CLI do Tauri v2
-npm install
-
-# 2. Instalar dependências e compilar o Paperclip (UI + Server com módulo SquadIA)
-npm run prepare:paperclip
-
-# 3. Rodar em modo desenvolvimento
-npm run dev            # equivale a `tauri dev`
-
-# 4. Gerar o instalador final (.AppImage/.deb, .dmg, .msi/.exe)
-npm run build          # estagia o sidecar (Paperclip + Node) e roda `tauri build`
+npm install                       # CLI do Tauri
+npm run prepare:paperclip         # pnpm install no Paperclip + build da UI/server
+npm run dev                       # tauri dev (ou ./src-tauri/target/debug/squadia-desktop)
 ```
 
-Requisitos de desenvolvimento: Node.js ≥ 24.11, pnpm ≥ 9, Rust estável e as dependências de sistema do Tauri v2.
-
-Veja [docs/RELEASE.md](docs/RELEASE.md) para empacotamento, poda do sidecar, updater e assinatura.
-
-## Testes
+Se o clone foi feito sem submódulos:
 
 ```bash
-npm test                                   # scripts de empacotamento (node --test)
-npm run test:rust                          # shell Rust (cargo test --lib)
-pnpm --dir paperclip --filter @paperclipai/server exec vitest run src/__tests__/squadia.test.ts
-pnpm --dir paperclip --filter @paperclipai/ui exec vitest run src/api/squadia.test.ts
-npm run test:e2e                           # boot headless (Xvfb): token, cifragem, single-instance, shutdown
+git submodule update --init --recursive
 ```
 
-## Onde ficam os dados (`app_data_dir`)
+### Build de release
+
+```bash
+npm run build     # estagia sidecar (Paperclip + Node) e gera instaladores Tauri
+npm run build:all # prepara o Paperclip antes do build
+```
+
+Sem variáveis de updater o build gera apenas instaladores nativos. Empacotamento, assinatura e updater: [`docs/RELEASE.md`](docs/RELEASE.md).
+
+### Comandos úteis
+
+| Comando | O que faz |
+| --- | --- |
+| `npm test` | testes dos scripts de empacotamento (`node --test`) |
+| `npm run test:rust` | testes do shell Rust (`cargo test --lib`) |
+| `npm run test:e2e` | boot headless com Xvfb: health, token, cifragem, `/squadia`, single-instance, shutdown |
+| `pnpm --dir paperclip --filter @paperclipai/server build` | compila server (`server/dist`) |
+| `pnpm --dir paperclip --filter @paperclipai/ui build` | compila UI (`ui/dist`) |
+| `PAPERCLIP_RELEASE_REUSE_UI_DIST=1 pnpm --dir paperclip --filter @paperclipai/server run prepare:ui-dist` | copia `ui/dist` → `server/ui-dist` (servido em runtime) |
+| `pnpm --dir paperclip --filter @paperclipai/shared build` | compila validadores/tipos compartilhados |
+
+> **Importante ao alterar a UI**: o servidor serve `paperclip/server/ui-dist`, não `ui/dist`. Rode o build da UI e depois `prepare:ui-dist` antes de reiniciar o app.
+
+## Dados locais (`app_data_dir`)
 
 - **Linux:** `~/.local/share/com.squadia.desktop/`
 - **macOS:** `~/Library/Application Support/com.squadia.desktop/`
 - **Windows:** `%APPDATA%\com.squadia.desktop\`
 
-Dentro dessa pasta ficam:
+Arquivos/pastas relevantes:
+- `paperclip-server-port` — última porta loopback usada; **não apague** (garante reconexão de runners nativos após reinício).
+- `master.key` — fallback da chave mestra quando não há keyring (permissão `0600`).
+- `squadia-integrations.json` — integrações locais com segredos cifrados (`enc:v1:`), sem tokens em texto plano.
+- `squadia-context.json`, `squadia-leads.json`, `squadia-instagram-schedules.json`, `squadia-reports.json`, `squadia-audit.log`.
+- `.squadia-bundle-manifest.json` / `.squadia-bundle-sync.json` — hashes para atualização segura do bundle e sincronização com o banco.
+- `runtime/paperclip/` — runtime extraído no primeiro boot/release.
+- `paperclip/` — instância Paperclip: banco PostgreSQL embutido (`paperclip/instances/squadia/db`, porta `54329`), empresas, agentes, skills, plugins, logs de runs (`data/run-logs/`) e sessões duráveis do runner (`runtime/paperclip-runner/`).
 
-- keyring do SO — chave mestra (32 bytes) usada para cifrar segredos (em ambientes sem keyring, `master.key` 0600 no diretório de dados);
-- `squadia-integrations.json` — credenciais locais da stack (segredos cifrados com `enc:v1:`); em memória são expostas aos agentes via `process.env`;
-- `squadia-context.json` — contexto do negócio em JSON;
-- `squadia-bundle/context/` — arquivos `business.md`, `audience.md` e `offers.md` derivados;
-- `squadia-leads.json`, `squadia-instagram-schedules.json`, `squadia-reports.json` — dados da agência;
-- `squadia-audit.log` — trilha de auditoria (JSONL, rotação em 1 MB);
-- `.squadia-bundle-manifest.json` — hashes dos arquivos do bundle para atualização segura sem sobrescrever edições do usuário;
-- `.squadia-bundle-sync.json` — hash do último conteúdo sincronizado com o banco do Paperclip (agentes/skills); quando o bundle muda, as instruções dos agentes e skills são atualizadas via API no próximo boot;
-- `runtime/paperclip/` — runtime do Paperclip extraído de `paperclip-runtime.tar.gz` no primeiro boot (e após atualizações);
-- `paperclip/` — banco de dados embutido, agentes, skills, plugins e logs;
-- `.squadia-seeded-v1` — marcador de primeiro boot.
+## Segurança (resumo)
+
+- Sessão `/api/squadia/*` protegida por token aleatório por execução (`x-squadia-token`).
+- Segredos cifrados em repouso com AES-256-GCM; chave mestra no keyring do SO ou `master.key` 0600; API nunca devolve segredos.
+- Integrações expostas aos agentes apenas em memória (`process.env`); `.env` em texto plano não é mais gravado por padrão.
+- Plugin de conectores usa o cofre de segredos do Paperclip; escrita exige aprovação "perguntar antes".
+- CSP restritiva no webview Tauri; links externos abertos no navegador do sistema via comando Rust.
+- Detalhes completos: [`docs/SECURITY.md`](docs/SECURITY.md).
+
+## Resolução de problemas
+
+### A UI não reflete a alteração
+Rode o build da UI + cópia para `server/ui-dist` (tabela acima) e reinicie o app.
+
+### Tarefa presa em “Working” / `native_execution_ownership_unverified`
+O Paperclip mantém um hold de segurança quando um reinício do controller interrompe um run nativo e não consegue provar que o runner antigo parou. O launcher agora reutiliza a mesma porta (`paperclip-server-port`) para permitir a reconexão/adopção do runner; se o processo do runner já morreu, é necessária recuperação explícita. Runbook passo a passo em [`docs/HANDOFF.md`](docs/HANDOFF.md#recuperação-de-run-nativo-preso).
+
+### Tradução parcial
+Textos dinâmicos de servidor/agentes e mensagens montadas em runtime permanecem no idioma de origem. Para novos textos da UI, adicione chaves em `i18n/app/{en,pt-BR,es}.json` e mantenha paridade (teste `i18n/app-locales.test.ts`); textos SquadIA vão em `i18n/squadia-text.ts`.
+
+### Reset local completo (desenvolvimento)
+Pare o app e remova `~/.local/share/com.squadia.desktop/paperclip/` (e opcionalmente `paperclip-server-port`). O bundle será reimportado no próximo boot. **Não faça isso sem backup** se quiser preservar tarefas, agentes e credenciais.
 
 ## Limitações conhecidas
 
-- O bundle não traz conectores próprios (arquivos legados removidos): as integrações vivem na API `/api/squadia` e nas variáveis de ambiente herdadas pelos agentes; o catálogo nativo de conexões do Paperclip continua disponível em `/apps`.
-- A poda de runtimes no sidecar remove os agentes OpenCode/Codex/Copilot (não usados pelo bundle, que usa `claude_local`).
+- Dicionários automáticos de tradução (`i18n/auto/*.json`) são gerados por máquina e podem precisar de revisão; conteúdo de editor/agentes não é traduzido.
+- O bundle usa papéis/instruções em português; o idioma do app não altera o idioma das respostas dos agentes.
+- Empacotamento e assinatura devem ser executados no sistema operacional alvo (AppImage/deb, dmg, msi/nsis). No Windows, extração de symlinks do tar pode exigir Modo Desenvolvedor.
+- Updater requer chave pública/endpoint e chave de assinatura fornecidos no build.
+- O runtime Paperclip dentro do sidecar é podado (agentes pesados não usados são removidos); detalhes em [`docs/RELEASE.md`](docs/RELEASE.md).
+
+## Documentação
+
+- [`docs/HANDOFF.md`](docs/HANDOFF.md) — handoff completo para engenheiros e LLMs: mapa de código, comandos, invariantes, runbooks e checklist.
+- [`AGENTS.md`](AGENTS.md) — instruções curtas para agentes de IA trabalhando no repositório.
+- [`docs/SECURITY.md`](docs/SECURITY.md) — modelo de segurança, cifragem, OAuth, auditoria e webview.
+- [`docs/RELEASE.md`](docs/RELEASE.md) — empacotamento do sidecar, updater e assinatura.
+- [`docs/UPSTREAM.md`](docs/UPSTREAM.md) — fork do Paperclip, commits e sincronização com upstream.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — fluxo de contribuição e convenções.
