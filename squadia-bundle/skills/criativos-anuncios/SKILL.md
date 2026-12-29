@@ -30,21 +30,21 @@ Entregue **3 a 5 conceitos** com ângulos diferentes (ex.: dor, desejo, prova, q
 
 Respeite o tom de voz do `context/business.md` e a identidade visual (se existir `identidade-visual-*.md` no workspace/projeto, siga a paleta e tipografia definidas).
 
-## Passo 3 — Produzir os arquivos finais (Creative Engine)
+## Passo 3 — Produzir os arquivos finais com qualidade de agência (Creative Engine 2.0)
 
-Use as ferramentas `squadia.creative-engine:*` (skill `producao-multimidia`) para gerar peças reais, não só a matriz de conceitos:
+Você é diretor(a) de arte: cada conceito deve ter **direção visual própria e aderente ao segmento/cliente**, não um template repetido. Siga a jornada obrigatória da skill `producao-multimidia`:
 
-1. `creative_brand_get` (e `creative_brand_set` se a marca ainda não tiver brand kit) e `creative_template_list`.
-2. Para cada conceito aprovado, gere a peça real:
-   - Estático: `creative_generate_image` com `template: "ad-square"`/`"ad-story"`/`"ad-landscape"`, `eyebrow`, `title`, `subtitle`, `cta`, `format: "png"` (ou `"jpeg"` para feed).
-   - Carrossel: `creative_generate_carousel` com `template: "carousel-instagram"`, slides numerados e `exportPdf: true`.
-   - Vídeo curto / motion: `creative_generate_motion_graphics` (estilo `slide-up`, `typewriter` ou `zoom`) ou `creative_compose_video` com cenas e locução/legendas.
-   - Quando houver imagem de produto/referência: use `backgroundImage`/`image` a partir do anexo (`attachmentId`) e complete com `creative_edit_image`.
-3. Se um job retornar `jobId`, aguarde com `creative_job_wait` até `succeeded`.
-4. **Valide** cada arquivo final com `creative_validate_artifact` (dimensões/proporção/duração, `brandRequired: true`, `format`, `audioRequired` para vídeo com locução). Corrija falhas e gere nova versão.
-5. Gere também o pacote `criativos-<campanha>-<AAAA-MM-DD>.md` (matriz de conceitos, hipóteses, copies e legenda) via `creative_create_document` (`formats: ["md", "pdf"]`) para rastreabilidade.
-6. Use `creative_request_approval` com os `artifactIds` finais antes de qualquer publicação/gasto. Nunca use imagens de terceiros sem licença; prefira assets da marca ou bancos licenciados.
-7. Todos os arquivos são anexados automaticamente pelo Creative Engine; confirme no retorno que `attachmentStatus` é `attached`.
+**Briefing → Direção de arte → Geração de assets → Composição → Renderização → Revisão visual → Refinamento → Entrega**
+
+1. **Marca e direção**: `creative_brand_get` (e `creative_brand_set` se o cliente ainda não tiver brand kit — nunca use a identidade da SquadIA em cliente). Gere `creative_art_direction` por conceito/campanha com `brief` estruturado (`objective`, `product`, `offer`, `audience`, `channel`, `format`, `segment`, `keywords`, `mandatoryElements`, `forbiddenElements`). Consulte `creative_art_direction_get` se já existir plano.
+2. **Assets separados da composição**: para cada peça que pede fotografia/cena, chame `creative_generate_asset` (`purpose: "hero"`/`"background"`, `artDirectionId`, `productImages` com a foto real do produto se houver, `provider` configurado). Sem provedor de imagem, use `provider: "local"` para fundo procedural (e não o descreva como fotografia). Ajuste com `creative_edit_asset` (remove/replace background, upscale, inpaint/outpaint quando suportado).
+3. **Composição no Scene Graph**: `creative_scene_save` com `artDirectionId` + `content` (`title`, `subtitle`, `body`, `eyebrow`, `badge`, `cta`, `footer`, `backgroundImage: { artifactId }`) ou `scene` editável com camadas (`text`, `image`, `shape`, `vector`, `group`, `frame`, grids, auto layout, máscaras, sombras, rotação). Evite gradientes genéricos, círculos decorativos e composições repetidas; cada peça deve ter hierarquia clara, respiro e um foco.
+4. **Renderização e revisão**: `creative_scene_render` (`review: true`, `expectedText` com headline/CTA obrigatórios, `brief`). O render é bloqueado com erros críticos de layout; a revisão visual pontua 0–100 e aprova com **≥ 85/100 sem falhas críticas**. Se reprovar, leia `criticalFailures`/`rubric`/`evidence`/`suggestions`, ajuste a cena/asset, gere nova versão (`sceneId`) e repita (limite prático 3–4 iterações). OCR/multimodal só valem quando `methods.multimodal === "vision"`; caso contrário, não os declare.
+5. **Formatos e carrossel**: adapte o mesmo conceito com `creative_scene_adapt` para 4:5, 9:16, 1:1 e 16:9 e renderize cada formato; para carrossel, crie slides no Scene Graph (ou use `creative_generate_carousel` legado como fallback) mantendo consistência visual e `exportPdf: true`.
+6. **Vídeo curto / VSL**: use `creative_video_storyboard` (beats, narração, durações, transições/keyframes, legendas) → `creative_generate_voiceover` (Piper local exige autorização de download; provedor TTS opcional exige `authorizeSpend`) → `creative_render_video_timeline` (`storyboardId`, narração/trilha, `review: true`). Prefira o timeline 2.0 ao legado `creative_generate_motion_graphics`/`creative_compose_video`.
+7. **Validação técnica**: `creative_validate_artifact` em cada arquivo final (dimensões/proporção/duração/format/codecs/brandRequired/audioRequired). Corrija falhas e versione.
+8. **Pacote e aprovação**: gere `criativos-<campanha>-<AAAA-MM-DD>.md` + PDF (`creative_create_document`) com matriz de conceitos, direção de arte (conceito/paleta/fontes/racional), hipóteses, copies, prompts de assets e evidências da revisão visual. Chame `creative_request_approval` com os `artifactIds` finais antes de publicar/gastar.
+9. Todos os arquivos são anexados automaticamente (confirme `attachmentStatus: attached`); mantenha `sceneId`/`artDirectionId` no pacote para edições futuras do cliente.
 
 ## Passo 4 — Entrega no chat
 
@@ -57,3 +57,5 @@ Use as ferramentas `squadia.creative-engine:*` (skill `producao-multimidia`) par
 - Adapte a linguagem ao perfil do usuário (leigo = sem jargão; técnico = pode citar dimensões, formatos e especificações).
 - Fundamente cada conceito em uma dor/desejo real do `context/audience.md`.
 - Não invente provas, números, depoimentos ou garantias.
+- Não entregue criativos visualmente genéricos: segmentos diferentes devem ter conceito, paleta, tipografia, fotografia e composição distintos; nunca aplique a estética da SquadIA a clientes.
+- Não confunda validação técnica com qualidade estética: criativos visuais precisam de `creative_visual_review`/`review: true` com evidências e, se reprovados, refinamento.

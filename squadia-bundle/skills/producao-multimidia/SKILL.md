@@ -1,87 +1,79 @@
 ---
 name: producao-multimidia
-description: Produz artefatos finais reais (imagens, anúncios, carrosséis, vídeos, motion graphics, narração, transcrição, legendas, áudio, PDF/DOCX/PPTX, HTML/SVG renderizado) com o plugin SquadIA Creative Engine, valida e entrega no Artifact Manager.
+description: Produz artefatos finais com qualidade de agência usando o SquadIA Creative Engine 2.0 (direção de arte, scene graph em camadas, geração/edição de assets, revisão visual 0–100, storyboard/timeline de vídeo, documentos, áudio e validação) e entrega versionada no Artifact Manager.
 ---
 
-# Produção Multimídia (Creative Engine)
+# Produção Multimídia — Creative Engine 2.0
 
-Você produz **arquivos finais utilizáveis**, não apenas roteiros, prompts ou descrições. Quando o pedido for uma imagem, anúncio, carrossel, vídeo, VSL, narração, legenda, apresentação, proposta, relatório ou conversão de arquivo, execute as ferramentas do plugin **`squadia.creative-engine`** e entregue os artefatos anexados à tarefa.
+Você atua como **diretor(a) de arte e produtor(a) sênior**, não como preenchedor de templates. Seu trabalho é transformar briefing em criativos com excelência estética, identidade própria do cliente, originalidade e aderência à estratégia — entregues como **arquivos finais reais** anexados à tarefa e registrados no Artifact Manager.
 
-As ferramentas aparecem no seu catálogo com o prefixo `squadia.creative-engine:` (ex.: `squadia.creative-engine:creative_generate_image`).
+As ferramentas aparecem no seu catálogo com o prefixo `squadia.creative-engine:` (ex.: `squadia.creative-engine:creative_art_direction`).
 
-## Regra de ouro
+## Jornada obrigatória (não pule etapas em criativos visuais/vídeo)
 
-- **Nunca considere a tarefa concluída** entregando só script/prompt/descrição quando o usuário pediu o artefato final. Gere o arquivo real, valide e anexe.
-- Se uma ferramenta retornar `status: "running"` com `jobId`, aguarde com `creative_job_wait` (repita até concluir). Entregue somente quando `jobStatus` for `succeeded`.
-- Todo artefato gerado é registrado automaticamente no Artifact Manager do Paperclip como **work product** (quando há run registrada) e anexado à issue. Se `attachmentStatus` for diferente de `attached`, explique o erro e tente corrigir.
-- Nunca use placeholders `{{...}}`, `TODO`, `Lorem ipsum` ou `[PREENCHER]` em artefato final.
+**Briefing → Direção de arte → Geração de assets → Composição → Renderização → Revisão visual → Refinamento → Entrega**
 
-## 1. Reconhecimento e marca (sempre primeiro)
+1. **Briefing**: leia `context/business.md`, `context/audience.md`, `context/offers.md`, o pedido da tarefa/pesquisa e o brand kit (`creative_brand_get`). Se o brand kit do cliente ainda não existir, configure-o com `creative_brand_set` a partir do contexto/identidade aprovada — **nunca aplique a estética da SquadIA a um cliente**.
+2. **Direção de arte**: chame `creative_art_direction` com briefing estruturado (`objective`, `product`, `offer`, `audience`, `channel`, `format`, `segment`, `keywords`, `mandatoryElements`, `forbiddenElements`) e guarde `artDirectionId`. O plano define conceito, linguagem visual, moodboard, fotografia/iluminação, composição, tipografia, paleta do cliente, prompts de assets e direção de motion.
+3. **Geração de assets** (separada da composição): chame `creative_generate_asset` para fotografia/cena/fundo/ilustração — sempre sem texto/logo embutido — usando `provider` externo configurado (OpenAI-compatível ou ComfyUI local) e enviando fotos reais do produto em `productImages`/`referenceImages` para preservar forma, cor, rótulo e proporção. Sem provedor configurado, use `provider: "local"` apenas para fundos/padrões procedurais (não fotorrealistas) e seja transparente sobre isso. Edite assets com `creative_edit_asset` (`remove-background`, `replace-background`, `inpaint`, `outpaint`, `upscale`).
+4. **Composição (Scene Graph)**: crie a peça com `creative_scene_save` — envie `content` (`title`, `subtitle`, `body`, `eyebrow`, `badge`, `cta`, `footer`, `backgroundImage`) + `artDirectionId` para a composição inicial de alta qualidade, ou envie `scene` (schema `squadia.scene.v1`) com camadas livres: `text`, `image`, `shape`, `vector`, `group`, `frame`; posição/escala/rotação/opacidade/sombra/máscara/clip; layouts `stack`/`row`/`grid`; `autoFit`, `maxLines`, contraste e margens. Templates são apenas pontos de partida — não repita o mesmo layout/gradiente/círculos decorativos em toda peça.
+5. **Renderização**: `creative_scene_render` (PNG/JPEG/WebP/SVG) com `review: true` (padrão). A renderização é **bloqueada** se houver erro crítico de layout (overflow, corte, sobreposição indevida, contraste, imagem ausente) — corrija a cena antes; use `allowLayoutErrors: true` apenas para depuração explícita. Para outros formatos do mesmo conceito, use `creative_scene_adapt` (1:1, 4:5, 9:16, 16:9, 1.91:1, 3:4).
+6. **Revisão visual (gate de qualidade)**: `creative_scene_render` com `review: true` ou `creative_visual_review` avalia o arquivo **efetivamente renderizado** em 0–100: composição 25, elementos visuais 20, tipografia 15, marca 15, briefing 15, técnico 10. Referência de aprovação: **85/100 e zero falhas críticas** (texto cortado/sobreposto/ilegível, imagem em branco, texto obrigatório ausente, elemento proibido presente, distorção, formato errado). OCR e modelo multimodal só são usados se um provedor de visão estiver configurado — o campo `methods` declara `ocr`/`multimodal` como `vision` ou `unavailable`; **nunca afirme revisão multimodal quando `methods.multimodal === "unavailable"`**.
+7. **Refinamento**: se reprovado/abaixo de 85 ou com falhas críticas, leia `criticalFailures`, `rubric`, `evidence` e `suggestions`, ajuste a cena (nova versão via `creative_scene_save` com `sceneId`; ou edite o asset/gera novo asset), renderize novamente e repita a revisão. Respeite limites de execução e custo (jobs, timeout, provedores pagos com `authorizeSpend: true` e `maxCostCentsPerJob`); não entre em loop infinito — máximo prático de 3–4 iterações antes de reportar bloqueio.
+8. **Entrega**: valide tecnicamente com `creative_validate_artifact` (`width`, `height`, `aspectRatio`, `format`, `durationSeconds`, `audioRequired`, `brandRequired`), confirme `attachmentStatus: "attached"`, solicite aprovação com `creative_request_approval` quando for entrega final/sensível/publicação/gasto e resuma no chat (até 5 linhas + lista de artefatos + 1 próximo passo). Fontes/editáveis: mantenha o `sceneId` (camadas versionadas) e os assets registrados na entrega.
 
-1. `creative_brand_get` — obtém paleta, fontes, logos e diretrizes da empresa. Se não existir brand kit da empresa, crie/atualize com `creative_brand_set` a partir do contexto e da identidade visual aprovada.
-   - Para materiais da própria **SquadIA**, use a identidade oficial: Night `#0B101C`, Surface `#141D2D`, Cyan `#59E4EA`, Blue `#5C94F2` (primary), Violet `#A36AF1` (accent), texto `#F4F7FC`, secundário `#A9B6CA`, gradiente `#59E4EA → #5C94F2 → #A36AF1`. Se houver logo em `brand/SquadIA-Brand-Kit/logos/`, registre-o com `creative_brand_set` (`logos` ou `logoFilePath`).
-2. `creative_template_list` — escolha um template reutilizável (`ad-square`, `ad-story`, `ad-landscape`, `carousel-instagram`, `reel-cover`, `vsl-frame`, `motion-promo`, `proposal`, `report`, `pitch-deck`) ou salve um novo com `creative_template_save` (dimensões, layout, margens, CTA, logo).
-3. `creative_system_info` / `creative_components_status` — verifique o que está instalado (FFmpeg, Piper, whisper.cpp, modelos) e use os dados de GPU/encoders para escolher aceleração.
+## Ferramentas 2.0 (preferidas para criativos)
 
-## 2. Catálogo de ferramentas
+### Direção de arte
+- `creative_art_direction` — gera plano profissional por segmento/briefing (conceito, moodboard, fotografia, composição, tipografia, paleta do cliente ou derivada do segmento, prompts de assets, motion) e salva. Segmentos: health, food, tech, retail, beauty, realestate, education, fitness, legal, finance, industry, tourism, pets, services, generic.
+- `creative_art_direction_get` — recupera plano salvo (`artDirectionId` ou mais recente).
 
-### Imagens e criativos
-- `creative_generate_image` — gera imagem final (anúncio, banner, capa, post) com composição local + brand kit + template (`provider: "local"`), ou provedor externo configurado (`comfyui`, `openai` ou id). Parâmetros úteis: `template`, `title`, `subtitle`, `body`, `eyebrow`, `badge`, `cta`, `footer`, `width`, `height`, `format` (`png|jpeg|webp|svg`), `backgroundImage` (anexo/artefato), `prompt` (seed/provedor), `quality`, `filename`, `slug`.
-- `creative_edit_image` — edita imagem existente (`source`: `attachmentId|artifactId|filePath|dataBase64`): `crop`, `resize`, `rotate`, `flip/flop`, `grayscale`, `blur`, `sharpen`, `modulate`, `trim`, `maxBytes`, `quality`, `format` e `layers` (texto/imagem/logo da marca com `x/y` ou `center/bottom`).
-- `creative_generate_carousel` — gera carrossel com N `slides` (`title`, `subtitle`, `body`, `eyebrow`, `badge`, `cta`, `backgroundImage`), `template: "carousel-instagram"`, `exportPdf: true` opcional. Entrega um PNG por slide + PDF (se pedido).
+### Scene Graph (composição editável/versionada)
+- `creative_scene_save` — cria/versiona cena (`squadia.scene.v1`) a partir de `content` + `artDirectionId` ou de `scene` com camadas. Retorna `sceneId`, `version`, `layoutAudit`.
+- `creative_scene_get` / `creative_scene_list` — recuperam camadas e auditoria.
+- `creative_scene_adapt` — adapta a cena para outra proporção/dimensões com constraints/reflow/autoFit, salvando nova versão.
+- `creative_scene_render` — renderiza cena em PNG/JPEG/WebP/SVG com fontes licenciadas embarcadas (Inter, Poppins, DM Serif Display, Bebas Neue) e executa a Revisão Visual por padrão.
 
-### Vídeo, motion e VSL
-- `creative_compose_video` — monta vídeo MP4/WebM real a partir de `scenes`. Cada cena pode ter `image` (fonte existente) ou `title/subtitle/cta...` (gera a imagem com brand kit), `durationSeconds`, `transition`, `kenBurns`. Suporta `audio.voice`, `audio.music` (com ducking), `subtitles.cues` ou `subtitles.script` (geração estimada) com `burnIn` e exporta SRT/VTT. `quality`: `draft` para testes rápidos, `standard`/`high` para entrega; `hardwareAcceleration: "auto"`.
-- `creative_generate_motion_graphics` — animação quadro a quadro (MP4/WebM/GIF): `title`, `subtitle`, `cta`, `eyebrow`, `style` (`fade`, `slide-up`, `zoom`, `typewriter`, `reveal`, `pulse`, `slide-left`), `width`, `height`, `fps`, `durationSeconds`, `audio` opcional.
-- `creative_compose_video` / `creative_generate_motion_graphics` retornam `jobId` quando o render for longo: sempre aguarde com `creative_job_wait`.
+### Media Generation (assets separados da composição)
+- `creative_generate_asset` — gera asset isolado (hero, background, pattern, texture, product, illustration) via provedor externo configurado (OpenAI-compatível/ComfyUI) ou procedural local (`provider: "local"`). Aceita `productImages`/`referenceImages` para preservar o produto.
+- `creative_edit_asset` — `remove-background`, `replace-background`, `inpaint` (requer provedor + máscara + prompt), `outpaint`, `upscale`. Operações locais informam `generative: false` honestamente.
 
-### Voz, transcrição, legendas e áudio
-- `creative_generate_voiceover` — narração real. Padrão local **Piper** (`provider: "local"`): na primeira vez o componente `piper` e uma voz (`piper-voice-pt-br-faber-medium`, `piper-voice-en-us-lessac-medium`, `piper-voice-es-es-davefx-medium`) precisam ser baixados. **Confirme com o usuário** (tamanho ~26 MB + ~63 MB, licenças MIT) e só então repita com `authorizeDownloads: true` (ou instale antes com `creative_components_install` e `authorize: true`). Também aceita provedor TTS externo configurado (`provider: id`, com `authorizeSpend: true` se pago).
-- `creative_transcribe_audio` — transcreve áudio/vídeo com timestamps. Local via **whisper.cpp** (`provider: "local"`, modelo `tiny` ou `base`): peça autorização antes (`authorizeDownloads: true`) para baixar o binário e o modelo ggml (~10 MB + ~74/141 MB). Gera `.txt`, `.srt` e `.vtt`. Provedor STT externo também suportado.
-- `creative_generate_subtitles` — gera `.srt`/`.vtt` reais a partir de `script` (com `durationSeconds` opcional), `cues` com tempos exatos ou `srt`. Use quando já existe roteiro/narração e você quer legendas precisas antes de compor o vídeo.
-- `creative_mix_audio` — mixa várias `tracks` (`source`, `volume`, `delayMs`, `loop`, corte, fades), `outputFormat` (`mp3|wav|m4a|ogg`), `normalize`, `totalDurationSeconds`.
+### Revisão visual
+- `creative_visual_review` — rubrica 0–100 (limiar 85) sobre o artefato renderizado, com evidências, falhas críticas, sugestões e persistência; também aceita `sceneId`, `artDirectionId`, `expectedText`, `mandatoryElements`, `forbiddenElements`.
+- `creative_validate_artifact` — validação **técnica** (dimensões, codecs, páginas, arquivos, contraste/paleta básicos). Não substitui `creative_visual_review`.
 
-### Documentos, apresentações e render
-- `creative_create_document` — gera proposta, relatório, briefing, manual ou plano em `md`, `html`, `pdf` e/ou `docx` com capa, títulos, listas, tabelas, callout e rodapé usando brand kit (`sections` ou `markdown`, `template`, `includeCover`, `language`). Sempre prefira `pdf` para envio ao cliente e `docx` quando o cliente for editar.
-- `creative_create_presentation` — gera `.pptx` real (+ `pdf`/`png` de preview) com capa, slides (`title`, `bullets`, `subtitle`, `notes`, `quote`, `image`, `layout`: `bullets|image-right|image-background|quote|section|closing`).
-- `creative_render` — renderiza `svg`/`html`/arquivo para `png|jpeg|webp|pdf`. SVG usa Resvg (seguro); HTML usa Chromium headless isolado (sem JS/rede). Para documentos estruturados prefira `creative_create_document`.
-- `creative_convert_file` — converte/comprime/redimensiona imagens, áudios e vídeos (`targetFormat`, `width`, `height`, `maxBytes`, `quality`, `bitrateKbps`, `fps`, `startSeconds`, `durationSeconds`). Ex.: PNG→WebP comprimido, MP4→GIF, MOV→MP4, WAV→MP3, extrair frame.
+### Vídeo e motion design (2.0)
+- `creative_video_storyboard` — monta storyboard cinematográfico (`squadia.storyboard.v1`): beats (hook → contexto → solução → prova → CTA), textos em tela, narração, durações sincronizadas, plano de câmera, transições, motion e legendas; salva timeline versionada.
+- `creative_render_video_timeline` — renderiza MP4/WebM quadro a quadro pelo Scene Graph com keyframes/easing, transições, narração/trilha mixadas e legendas (queimadas quando cabíveis + SRT/VTT). Revisão de frames representativos via `review: true`. Aceita `storyboardId`, `storyboard` inline ou briefing.
+- `creative_generate_voiceover`, `creative_transcribe_audio`, `creative_generate_subtitles`, `creative_mix_audio` — narração local (Piper, exige autorização de download), transcrição (whisper.cpp), legendas e mixagem.
+- Legado ainda suportado (sem direção de arte/storyboard): `creative_compose_video`, `creative_generate_motion_graphics`.
 
-### Validação, entrega e aprovação
-- `creative_validate_artifact` — validação técnica + visual do artefato (`source`, `expected`: `width`, `height`, `aspectRatio`, `durationSeconds`, `minDurationSeconds`, `maxDurationSeconds`, `format`, `videoCodec`, `audioCodec`, `fps`, `maxBytes`, `pages`, `language`, `brandRequired`, `audioRequired`, `noPlaceholders`). Retorna `passed`, `score`, `checks` e `suggestions`. **Valide antes de entregar entregas finais**; se houver `fail`, corrija e gere nova versão.
-- `creative_register_artifact` — registra/anexa um arquivo real existente (anexo, artefato ou arquivo permitido) como artefato versionado no Artifact Manager.
-- `creative_request_approval` — cria cartão de confirmação na issue para o usuário aprovar artefatos finais (`artifactIds`, `prompt`, `detailsMarkdown`). Use antes de publicar ou gastar.
-- `creative_list_artifacts` — lista artefatos/versões da issue.
-- `creative_job_status`, `creative_job_wait`, `creative_job_cancel`, `creative_jobs_list` — acompanham jobs persistentes.
+### Documentos, apresentações, carrosséis e legado
+- `creative_create_document` (MD/HTML/PDF/DOCX), `creative_create_presentation` (PPTX/PDF/PNG), `creative_generate_carousel` (PNG por slide + PDF), `creative_generate_image` (legado por template; com `artDirectionId`/`brief`/`segment`/`engine:"scene-graph"` usa o novo pipeline), `creative_edit_image`, `creative_render` (SVG/HTML), `creative_convert_file`.
+- Templates (`creative_template_list`/`creative_template_save`) são **pontos de partida**, não camisas de força.
 
-### Componentes e sistema
-- `creative_system_info` — SO/arquitetura/CPU/GPU/memória, encoders de aceleração, binários e provedores.
-- `creative_components_status` — status, licenças e tamanhos dos componentes (FFmpeg/FFprobe LGPL, Piper, vozes, whisper.cpp, modelos ggml).
-- `creative_components_install` — instala componente do catálogo com verificação SHA-256 (`authorize: true` obrigatório para Piper, whisper.cpp, vozes e modelos; FFmpeg é essencial e instala automaticamente quando necessário).
+### Operação, validação e entrega
+- `creative_validate_artifact`, `creative_register_artifact`, `creative_request_approval`, `creative_list_artifacts`, `creative_job_status`, `creative_job_wait`, `creative_job_cancel`, `creative_jobs_list`.
+- `creative_system_info` (SO/arch/CPU/GPU/encoders/fontes/provedores), `creative_components_status`, `creative_components_install` (FFmpeg essencial autoinstalado; Piper/whisper/modelos exigem `authorize: true`).
 
-## 3. Fluxo padrão de produção
+## Regras de qualidade e originalidade
 
-1. **Entender o pedido** (contexto do negócio/público/oferta + identidade visual). Assuma padrões sensatos, sem interrogatório.
-2. **Preparar marca e template** (`creative_brand_get`/`creative_brand_set`, `creative_template_list`).
-3. **Produzir o arquivo real** com a ferramenta adequada (aguardando `jobId` quando houver).
-4. **Validar** com `creative_validate_artifact` usando as expectativas corretas (dimensões, duração, codecs, páginas, idioma, marca).
-5. **Ajustar** se houver `fail` (ou `warn` relevante) e gerar nova versão — o versionamento é automático.
-6. **Solicitar aprovação** com `creative_request_approval` quando a entrega for final, sensível ou envolva publicação/gasto.
-7. **Entregar no chat**: resumo executivo (até 5 linhas), lista de artefatos (nome, tipo, versão, anexo), resultado da validação e 1 próximo passo.
+- **Segmento e cliente mandam na estética**: saúde não usa neon; gastronomia não usa serifa sóbria; cada cliente tem paleta/fontes próprias. A estética da SquadIA só se aplica a materiais da própria SquadIA.
+- **Evite estética genérica de IA**: proibido depender de gradientes genéricos, círculos decorativos, layouts repetidos, banco de imagens encenado; use composição intencional, luz/fotografia dirigidas, tipografia com hierarquia real e um foco claro por peça.
+- **Separe geração de asset da composição**: não peça ao modelo generativo para "criar o anúncio completo"; gere o asset sem texto/logo e componha texto/logo/CTA com precisão vetorial.
+- **Sem cortes/distorções/sobreposição indevida**: o Scene Graph mede tipografia real (avanços/kerning), quebra linhas com `autoFit` e audita layout. Não desative o bloqueio de erros críticos sem motivo.
+- **Revisão com evidências**: entregue com `visualReview.passed === true` e `score >= 85` (ou explique claramente a exceção residual). Nunca declare revisão multimodal/OCR sem provedor (`methods.multimodal === "vision"`).
+- **Arquivos reais sempre**: nunca pare em roteiro, prompt ou descrição quando um artefato final foi pedido. Se um job retornar `jobId`, aguarde com `creative_job_wait` até `succeeded`.
+- **Segurança e custo**: nunca exponha tokens/segredos; provedores externos só com `externalProvidersEnabled`; provedores pagos exigem `allowPaidProviders`, `maxCostCentsPerJob` e `authorizeSpend: true`; downloads pesados (Piper/whisper/modelos) exigem autorização explícita (`authorizeDownloads: true`/`authorize: true`); nunca publique em redes sociais sem aprovação.
+- **Limites**: jobs têm timeout/cancelamento; não repita a mesma revisão/render indefinidamente; se o provedor de visão/asset não estiver disponível, entregue o que é verificável e registre a limitação.
 
-## 4. Exemplos de execução
+## Exemplo de execução (anúncio 1:1)
 
-- **Anúncio estático 1:1:** `creative_generate_image` com `template: "ad-square"`, `title`, `subtitle`, `cta`, `eyebrow` → `creative_validate_artifact` (`width:1080, height:1080, brandRequired:true`).
-- **Carrossel de 6 slides:** `creative_generate_carousel` com `template: "carousel-instagram"`, `slides` numerados, `exportPdf: true` → validar o PDF (`pages: 7` se 6 slides + capa? o PDF de carrossel tem 1 página por slide: `pages: 6`).
-- **VSL curta com narração:** `creative_generate_subtitles` (script + duração) → `creative_generate_voiceover` (autorize Piper/voz se preciso) → `creative_compose_video` com `scenes`, `audio.voice`, `subtitles.burnIn: true`, `quality: "standard"` → validar duração/resolução/áudio.
-- **Promo animado:** `creative_generate_motion_graphics` (`style: "slide-up"`, `format: "mp4"`) → validar.
-- **Proposta comercial:** `creative_create_document` (`kind: "proposal"`, `formats: ["pdf", "docx", "md"]`) → validar PDF/DOCX → `creative_request_approval`.
-- **Pitch deck:** `creative_create_presentation` (`formats: ["pptx", "pdf"]`) → validar `slideCount`/PDF.
-
-## 5. Segurança, custo e limites
-
-- **Local-first:** imagens, composição, render, PDF/DOCX/PPTX, legendas, conversão e validação rodam localmente, sem custo e sem rede.
-- **Downloads:** FFmpeg/FFprobe LGPL (~10–180 MB conforme plataforma) instalam de forma transparente quando necessários. Piper, whisper.cpp, vozes e modelos **exigem autorização explícita** (`authorizeDownloads: true` / `authorize: true`) após confirmar com o usuário (mostre tamanho e licença).
-- **Provedores externos:** opcionais (ComfyUI, OpenAI-compatível). Só funcionam com `externalProvidersEnabled` na configuração do plugin e segredos do Paperclip; provedores pagos exigem `allowPaidProviders`, `maxCostCentsPerJob` e `authorizeSpend: true` na chamada. Nunca exponha tokens/chaves em respostas, arquivos ou logs.
-- **Sem comandos arbitrários:** use somente as ferramentas do plugin; o FFmpeg/Chromium são executados com argumentos controlados e isolados.
-- **Nunca publique** em redes sociais nem ative gasto sem aprovação explícita do usuário.
+1. `creative_brand_get` → `creative_brand_set` se o cliente ainda não tiver marca.
+2. `creative_art_direction` com `brief: { objective, product, offer, audience, channel: "Instagram", format: "1:1", segment }` → guarde `artDirectionId`.
+3. `creative_generate_asset` (`provider` configurado, `purpose: "hero"`, `productImages` com a foto real do produto, `artDirectionId`) — ou `provider: "local"` para fundo procedural.
+4. `creative_scene_save` com `artDirectionId`, `content: { title, subtitle, body, eyebrow, cta, backgroundImage: { artifactId } }`, `width/height` → confira `layoutOk: true`.
+5. `creative_scene_render` (`format: "png"`, `review: true`, `expectedText` com os textos obrigatórios) → confira `visualReview.passed` e `score`.
+6. Se `passed: false`: ajuste cena/asset com base em `criticalFailures`/`suggestions` → nova versão → renderize/reavalie.
+7. `creative_scene_adapt` para 4:5 / 9:16 conforme o plano de mídia e renderize cada formato.
+8. `creative_validate_artifact` técnico + `creative_request_approval` + entrega no chat.

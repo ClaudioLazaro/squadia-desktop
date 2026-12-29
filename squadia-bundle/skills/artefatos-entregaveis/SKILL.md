@@ -7,30 +7,29 @@ description: Padroniza como gerar, validar e anexar entregáveis reais (imagens,
 
 Toda entrega relevante (documento, roteiro, criativo, imagem, vídeo, narração, legenda, relatório, proposta, pesquisa, guia de marca) deve existir como **arquivo real anexado ao artefato da tarefa e registrado no Artifact Manager**, não apenas como texto no chat. Um caminho local no workspace não é visível para o usuário.
 
-## Caminho preferido: Creative Engine
+## Caminho preferido: Creative Engine 2.0
 
 Quando as ferramentas `squadia.creative-engine:*` estiverem disponíveis, **use-as para produzir o arquivo final** (detalhes na skill `producao-multimidia`):
 
-- Imagem/anúncio: `creative_generate_image` ou `creative_edit_image`
-- Carrossel: `creative_generate_carousel`
-- Vídeo/motion/VSL: `creative_compose_video` ou `creative_generate_motion_graphics`
-- Voz/transcrição/legendas/áudio: `creative_generate_voiceover`, `creative_transcribe_audio`, `creative_generate_subtitles`, `creative_mix_audio`
-- Documentos (PDF/DOCX/HTML/MD): `creative_create_document`
-- Apresentações (PPTX/PDF/PNG): `creative_create_presentation`
-- HTML/SVG renderizado: `creative_render`
-- Conversão/compressão: `creative_convert_file`
-- Validação: `creative_validate_artifact`
-- Anexar arquivo já existente: `creative_register_artifact`
+- **Criativos visuais (anúncio, post, carrossel, identidade visual, story/reel estático)**: jornada obrigatória `creative_art_direction` → `creative_generate_asset`/`creative_edit_asset` → `creative_scene_save` → `creative_scene_render` (`review: true`) → `creative_visual_review`/refinamento → `creative_scene_adapt` para outros formatos.
+- **Vídeo/motion/VSL**: `creative_video_storyboard` → `creative_render_video_timeline` (keyframes/transições/legendas/narração sincronizada + revisão de frames). Legado: `creative_compose_video`, `creative_generate_motion_graphics`.
+- **Imagem isolada/legado**: `creative_generate_image` (com `artDirectionId`/`brief`/`segment` usa o pipeline 2.0; templates são pontos de partida) ou `creative_edit_image`.
+- **Voz/transcrição/legendas/áudio**: `creative_generate_voiceover`, `creative_transcribe_audio`, `creative_generate_subtitles`, `creative_mix_audio`.
+- **Documentos (PDF/DOCX/HTML/MD)**: `creative_create_document`; **Apresentações (PPTX/PDF/PNG)**: `creative_create_presentation`; **HTML/SVG renderizado**: `creative_render`; **Conversão/compressão**: `creative_convert_file`.
+- **Revisão de qualidade visual**: `creative_visual_review` (rubrica 0–100, limiar 85, evidências e falhas críticas) para imagens/SVG/vídeo renderizados. OCR/multimodal só quando `methods.multimodal === "vision"`.
+- **Validação técnica**: `creative_validate_artifact` (dimensões, codecs, páginas, tamanho, idioma, checagens básicas).
+- **Anexar arquivo já existente**: `creative_register_artifact`.
 
 Essas ferramentas **anexam e versionam automaticamente** o arquivo na issue atual (work product `artifact` no Artifact Manager). Se retornarem `status: "running"` com `jobId`, aguarde com `creative_job_wait` antes de concluir.
 
 ## Fluxo obrigatório
 
 1. **Gere o arquivo real** com nome claro e data (ex.: `vsl-<oferta>-<AAAA-MM-DD>.mp4`, `criativos-<campanha>-<AAAA-MM-DD>.png`, `proposta-<cliente>-<AAAA-MM-DD>.pdf`, `relatorio-<cliente>-<periodo>.pdf`).
-2. **Valide** com `creative_validate_artifact` usando as expectativas do pedido (dimensões, proporção, duração, codecs, páginas, idioma, cores da marca). Se falhar, corrija e gere nova versão.
-3. **Anexe/registre** o artefato final. Confirme no retorno que `attachmentId` está presente e que `attachmentStatus` é `attached`. Se o upload falhar, avise no chat com o erro e como corrigir.
-4. **Aprovação** (quando entrega final, sensível, publicação ou gasto): use `creative_request_approval` com `artifactIds` e um prompt claro.
-5. **Resuma no chat** apenas: resumo executivo (até 5 linhas), lista dos artefatos entregues (nome, tipo, versão, anexo) e 1 próximo passo claro.
+2. **Para materiais visuais/vídeo, passe pelo gate de qualidade**: briefing → direção de arte → assets → composição → renderização → **revisão visual ≥ 85/100 sem falhas críticas** (ou itere com base em `criticalFailures`/`suggestions`; registre limitações se não houver provedor multimodal). Não confunda `creative_validate_artifact` (técnico) com qualidade estética.
+3. **Valide tecnicamente** com `creative_validate_artifact` usando as expectativas do pedido (dimensões, proporção, duração, codecs, páginas, idioma, cores da marca). Se falhar, corrija e gere nova versão.
+4. **Anexe/registre** o artefato final. Confirme no retorno que `attachmentId` está presente e que `attachmentStatus` é `attached`. Se o upload falhar, avise no chat com o erro e como corrigir. Para peças editáveis, inclua `sceneId`/`artDirectionId` e os assets usados.
+5. **Aprovação** (quando entrega final, sensível, publicação ou gasto): use `creative_request_approval` com `artifactIds` e um prompt claro.
+6. **Resuma no chat** apenas: resumo executivo (até 5 linhas), lista dos artefatos entregues (nome, tipo, versão, anexo) e 1 próximo passo claro.
 
 ## Fallback (quando o Creative Engine não estiver disponível)
 

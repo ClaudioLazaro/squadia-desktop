@@ -43,18 +43,22 @@ Entregue de forma objetiva e aplicável:
 5. **Do's e Don'ts** (o que preserva e o que desfigura a marca).
 6. **Templates prontos (HTML/CSS)**: post 1:1, story/reel 9:16, anúncio 4:5 e capa — com variáveis de cor e fonte.
 
-## Passo 4 — Produzir os arquivos finais com o Creative Engine
+## Passo 4 — Produzir os arquivos finais com o Creative Engine 2.0
 
-1. **Salve o brand kit da marca** com `creative_brand_set` (palette com HEX, fonts, guidelines e logos via `logoBase64`/`logoFilePath`). Para a própria SquadIA, use a paleta oficial e os logos do `brand/SquadIA-Brand-Kit/logos/`.
-2. **Salve templates reutilizáveis** com `creative_template_save` (`image`, `carousel`, `story`, `video`, `document`, `presentation`) quando a marca tiver padrões próprios.
-3. **Gere o manual de marca** com `creative_create_document` (`kind: "manual"`, `formats: ["md", "html", "pdf", "docx"]`, seções: essência, paleta, tipografia, logo, elementos, do's/don'ts, templates) — o PDF/DOCX já sai com a marca aplicada.
-4. **Gere prévias visuais reais**: peças de exemplo com `creative_generate_image` (`template: "ad-square"`/`"ad-story"`, usando os textos da marca) e/ou `creative_generate_carousel` (`exportPdf: true`). Aguarde `jobId` com `creative_job_wait` quando necessário.
-5. **Valide** os arquivos principais com `creative_validate_artifact` (`width`, `height`, `aspectRatio`, `format`, `brandRequired: true`, `language`). Corrija falhas e gere nova versão.
-6. Confira que todos os artefatos foram anexados automaticamente (`attachmentId` presente) e entregue no chat: resumo executivo (até 5 linhas), lista dos artefatos (nome, tipo, versão) e 1 próximo passo.
+1. **Salve o brand kit da marca** com `creative_brand_set` (palette com HEX, fonts, guidelines e logos via `logoBase64`/`logoFilePath`). Para a própria SquadIA, use a paleta oficial e os logos do `brand/SquadIA-Brand-Kit/logos/`; para clientes, use **a identidade do cliente** (nunca a estética da SquadIA). Fontes disponíveis embarcadas para consistência multiplataforma: **Inter, Poppins, DM Serif Display, Bebas Neue** (licenças OFL).
+2. **Gere o plano de direção de arte da marca** com `creative_art_direction` (`brief` com posicionamento, público, segmento, promessa, obrigatórios/proibidos; `segment`; `format`) e salve o `artDirectionId`. O plano traz conceito, moodboard, fotografia, composição, tipografia, paleta e prompts de assets.
+3. **Sistema visual aplicado**: documento de identidade (`creative_create_document`, `kind: "manual"`, `formats: ["md", "html", "pdf", "docx"]`) com essência, paleta + contraste WCAG, tipografia (par de fontes embarcadas), direção de logo (3 direções conceituais), elementos de apoio, do's/don'ts e templates.
+4. **Crie templates/peças de exemplo no Scene Graph** (`creative_scene_save` com `artDirectionId` e `content` ou camadas `scene`; `creative_scene_adapt` para 1:1, 4:5, 9:16, 16:9). Se quiser padrões reutilizáveis, salve-os com `creative_template_save` — templates são pontos de partida, não limites.
+5. **Gere assets de apoio** quando a marca tiver fotografia/produto: `creative_generate_asset` com `productImages` reais (preserva o produto) e `creative_art_direction` como referência; edite com `creative_edit_asset` (fundo, upscale, recortes).
+6. **Renderize e revise visualmente cada peça**: `creative_scene_render` (`review: true`) e/ou `creative_visual_review`; o padrão de aprovação é **≥ 85/100 sem falhas críticas** (composição 25, elementos 20, tipografia 15, marca 15, briefing 15, técnico 10). Se falhar, ajuste a cena/asset, gere nova versão e reavalie. `creative_validate_artifact` cobre a conformidade técnica (dimensões, formato, idioma, marca).
+7. Confira que todos os artefatos foram anexados automaticamente (`attachmentId`/`attachmentStatus: attached`) e entregue no chat: resumo executivo (até 5 linhas), lista dos artefatos (nome, tipo, versão, `sceneId` editável quando houver) e 1 próximo passo.
 
 ## Regras
 
 - Adapte a linguagem ao perfil do usuário; não use jargão de design sem explicação para perfis não técnicos.
 - Cada escolha visual deve ter justificativa ligada ao posicionamento e ao público (fundamento).
 - Nunca copie identidade de concorrentes nem use marcas registradas de terceiros.
+- Nunca aplique a paleta/estética da SquadIA a materiais de clientes; cada cliente tem brand kit e direção de arte próprios.
+- Não use gradientes genéricos, círculos decorativos ou layouts repetidos como muleta criativa; cada escolha visual deve ter fundamento no posicionamento e no público.
+- Não declare revisão multimodal/OCR quando `visualReview.methods.multimodal === "unavailable"` (sem provedor de visão configurado).
 - Não publique em redes sociais sem aprovação explícita.

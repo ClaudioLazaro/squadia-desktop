@@ -51,7 +51,7 @@ pnpm --dir paperclip --filter @paperclipai/shared build
 
 - **UI/Jornada SquadIA** (`/squadia`, Wizard, abas): `paperclip/ui/src/pages/squadia/` + `paperclip/ui/src/api/squadia.ts`.
 - **API SquadIA / integrações / OAuth / plugin sync**: `paperclip/server/src/routes/squadia/` (ver `HANDOFF.md` seção 5).
-- **Creative Engine (mídia, documentos, validação, fila, componentes)**: `paperclip/packages/plugins/plugin-squadia-creative-engine/` (28 tools `creative_*`; README e THIRD_PARTY_NOTICES no pacote). O sync em `routes/squadia/plugin-sync.ts` cria config + conexão implícita que libera as tools aos agentes.
+- **Creative Engine 2.0 (art direction, scene graph, assets, revisão visual, timeline de vídeo, mídia, documentos, validação, fila, componentes)**: `paperclip/packages/plugins/plugin-squadia-creative-engine/` (40 tools `creative_*`; fontes OFL em `assets/fonts/`; README e THIRD_PARTY_NOTICES no pacote). O sync em `routes/squadia/plugin-sync.ts` cria config + conexão implícita que libera as tools aos agentes. Skills/agente atualizados em `squadia-bundle/skills/{producao-multimidia,identidade-visual,criativos-anuncios,artefatos-entregaveis}` e `agents/diretor-criativo/AGENTS.md`.
 - **Plugins**: `paperclip/packages/plugins/plugin-squadia-stack/` (conectores) e `plugin-squadia-creative-engine/` (produção multimídia).
 - **Agentes, skills, contexto do produto**: `squadia-bundle/` (sync idempotente via `src-tauri/src/seed.rs`; edições pela UI podem ser sobrescritas quando o hash do bundle muda).
 - **Tema, marca, ícones**: `paperclip/ui/src/squadia-brand.css`, `ui/index.html`, `ui/public/`, `AgentAvatar.tsx`, `src/main.tsx`, `frontend/index.html`.
