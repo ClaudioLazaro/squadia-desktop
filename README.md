@@ -126,6 +126,22 @@ npm run build:all # prepara o Paperclip antes do build
 
 Sem variáveis de updater o build gera apenas instaladores nativos. Empacotamento, assinatura e updater: [`docs/RELEASE.md`](docs/RELEASE.md).
 
+### Pipeline de releases (GitHub Actions)
+
+O workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) gera instaladores em paralelo para:
+
+| Alvo | Runner | Instaladores |
+| --- | --- | --- |
+| Linux x64 | `ubuntu-22.04` | AppImage + `.deb` |
+| macOS arm64 | `macos-15` | `.dmg` |
+| macOS x64 | `macos-15-intel` | `.dmg` |
+| Windows x64 | `windows-latest` | `.msi` + NSIS `.exe` |
+
+- **Manual**: Actions → *Build Installers* → Run workflow; os instaladores ficam nos artifacts `squadia-linux-x64`, `squadia-macos-arm64`, `squadia-macos-x64`, `squadia-windows-x64`.
+- **Release**: publicar uma tag `v*` (`git tag v1.0.0 && git push origin v1.0.0`) cria automaticamente uma GitHub Release com os instaladores, `.sig`/updater (se configurados) e `SHA256SUMS.txt`.
+- **Submódulo privado**: adicione o secret de repositório `SUBMODULE_TOKEN` (PAT com `Contents: Read` no `squadia-paperclip`) para o checkout do fork; sem ele o job não consegue clonar o submódulo privado.
+- **Assinatura/updater (opcional)**: secrets `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `SQUADIA_UPDATER_PUBKEY`, `SQUADIA_UPDATER_ENDPOINT` e, no macOS, `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`. Sem eles os builds saem sem assinatura/updater.
+
 ### Comandos úteis
 
 | Comando | O que faz |

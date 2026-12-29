@@ -23,19 +23,47 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function run(command, args, options = {}) {
   console.log(`\n$ ${command} ${args.join(" ")}`);
-  const result = spawnSync(command, args, { stdio: "inherit", cwd: ROOT, ...options });
+  const needsShell = process.platform === "win32" && /^(pnpm|npx|npm)(\.cmd)?$/i.test(command);
+  const result = spawnSync(command, args, {
+    stdio: "inherit",
+    cwd: ROOT,
+    ...options,
+    ...(needsShell ? { shell: true } : {}),
+  });
+  if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(`${command} ${args.join(" ")} exited with code ${result.status}`);
   }
 }
 
-function buildReleaseConfig() {
+function resolveBundleTargets() {
+  const configured = (process.env.SQUADIA_BUNDLE_TARGETS ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (configured.length > 0) return configured;
+  if (process.platform === "darwin") return ["dmg"];
+  if (process.platform === "win32") return ["msi", "nsis"];
+  return ["appimage", "deb"];
+}
+
+function resolveTauriInvocation() {
+  const localCli = path.join(ROOT, "node_modules", "@tauri-apps", "cli", "tauri.js");
+  if (fs.existsSync(localCli)) {
+    return { command: process.execPath, argsPrefix: [localCli] };
+  }
+  return { command: "npx", argsPrefix: ["tauri"] };
+}
+
+export function buildReleaseConfig() {
+  const nodeBinary = process.platform === "win32" ? "resources/node.exe" : "resources/node";
   const config = {
     bundle: {
+      targets: resolveBundleTargets(),
       resources: [
         "../squadia-bundle",
         "resources/paperclip-runtime.tar.gz",
-        "resources/node",
+        nodeBinary,
       ],
     },
   };
@@ -63,9 +91,10 @@ function main() {
   fs.writeFileSync(generatedConfigPath, JSON.stringify(buildReleaseConfig(), null, 2));
 
   try {
+    const tauri = resolveTauriInvocation();
     run(
-      "npx",
-      ["tauri", "build", "--config", generatedConfigPath, ...passthrough],
+      tauri.command,
+      [...tauri.argsPrefix, "build", "--config", generatedConfigPath, ...passthrough],
       { cwd: ROOT },
     );
   } finally {
@@ -73,9 +102,12 @@ function main() {
   }
 }
 
-try {
-  main();
-} catch (err) {
-  console.error(`\n[build-release] ${err instanceof Error ? err.message : String(err)}`);
-  process.exit(1);
+const isEntrypoint = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isEntrypoint) {
+  try {
+    main();
+  } catch (err) {
+    console.error(`\n[build-release] ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
 }

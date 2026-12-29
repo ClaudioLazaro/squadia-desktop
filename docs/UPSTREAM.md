@@ -26,6 +26,9 @@ O branch `squadia` parte do upstream e adiciona, em commits temáticos:
 6. Correções de runtime/recuperação relevantes ao desktop:
    - porta loopback persistida no launcher Tauri (`src-tauri/src/paperclip.rs`) para runners nativos reconectarem após reinício;
    - suporte a execução nativa durável, recuperação de restart e holds de ownership (código do core, sem bypass).
+7. Correções de build multiplataforma para CI (Linux/macOS/Windows):
+   - `scripts/prepare-server-ui-dist.mjs` + `server/scripts/stage-build-assets.mjs` substituem comandos de shell Unix no build do servidor;
+   - launcher/empacotador (`scripts/prepare-sidecar.mjs`, `scripts/build-release.mjs`) tratam `pnpm`/Tauri CLI no Windows e `resources/node.exe`.
 
 A superfície de patch no core do Paperclip é intencionalmente pequena; a maior parte da lógica vive na camada SquadIA, plugin e UI. Se o Paperclip evoluir para rotas/páginas próprias de plugin, parte da fiação pode migrar para plugin.
 

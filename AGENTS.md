@@ -40,6 +40,9 @@ pnpm --dir paperclip --filter @paperclipai/shared build
 # Rodar local (build debug já existente)
 ./src-tauri/target/debug/squadia-desktop
 # Log: /tmp/squadia-dev.log · porta atual: cat ~/.local/share/com.squadia.desktop/paperclip-server-port
+
+# Pipeline de instaladores (GitHub Actions): .github/workflows/release.yml
+# Matriz: Linux x64, macOS arm64/x64, Windows x64. Manual (workflow_dispatch) ou tag v*.
 ```
 
 ## Onde mexer para cada tarefa

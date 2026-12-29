@@ -110,7 +110,21 @@ pnpm --dir paperclip --filter @paperclipai/server build
 # Shell Rust
 cargo build --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml --lib
+
+# Instaladores (por SO; targets sobrescrevíveis via SQUADIA_BUNDLE_TARGETS)
+node scripts/build-release.mjs
 ```
+
+### Pipeline de release (GitHub Actions)
+
+`.github/workflows/release.yml` é disparado por `workflow_dispatch` ou tag `v*`. Matriz: Linux x64 (`appimage,deb`), macOS arm64 (`macos-15`, `dmg`), macOS x64 (`macos-15-intel`, `dmg`) e Windows x64 (`nsis,msi`). Cada job envia seu bundle como artifact; tags `v*` criam uma GitHub Release com `SHA256SUMS.txt`.
+
+Antes de rodar, configure o secret de repositório `SUBMODULE_TOKEN` (PAT com `Contents: Read` em `ClaudioLazaro/squadia-paperclip`) porque o submódulo é privado; o `GITHUB_TOKEN` padrão não lê outro repositório privado. Secrets de assinatura/updater são opcionais e documentados em `docs/RELEASE.md`.
+
+Scripts de build multiplataforma:
+- `paperclip/scripts/prepare-server-ui-dist.mjs` (usado por `prepare:ui-dist`) e `paperclip/server/scripts/stage-build-assets.mjs` evitam shell Unix no build do servidor.
+- `scripts/prepare-sidecar.mjs` resolve `pnpm` via shell no Windows e empacota `resources/node.exe`; `scripts/build-release.mjs` usa o CLI local do Tauri e `resources/node.exe` no Windows.
+- Testes dos helpers: `scripts/prepare-sidecar.test.mjs` e `scripts/build-release.test.mjs` (`npm test`).
 
 ### Conexão com o PostgreSQL embutido (somente diagnóstico local)
 

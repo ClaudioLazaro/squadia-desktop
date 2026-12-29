@@ -38,7 +38,14 @@ const LARGE_BINARY_BYTES = 20 * 1024 * 1024;
 
 function run(command, args, options = {}) {
   console.log(`\n$ ${command} ${args.join(" ")}`);
-  const result = spawnSync(command, args, { stdio: "inherit", ...options });
+  // pnpm/npx/npm are .cmd shims on Windows; spawnSync needs the shell to resolve them.
+  const needsShell = process.platform === "win32" && /^(pnpm|npx|npm)(\.cmd)?$/i.test(command);
+  const result = spawnSync(command, args, {
+    stdio: "inherit",
+    ...options,
+    ...(needsShell ? { shell: true } : {}),
+  });
+  if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(`${command} ${args.join(" ")} exited with code ${result.status}`);
   }
@@ -224,6 +231,11 @@ function stageWorkspaceMirror() {
 export function packRuntime(stageDir, archivePath) {
   fs.rmSync(archivePath, { force: true });
   const result = spawnSync("tar", ["-czf", archivePath, "-C", stageDir, "."], { stdio: "inherit" });
+  if (result.error) {
+    throw new Error(
+      `Falha ao executar tar para criar o runtime (${result.error.message}). O comando tar precisa estar disponível no sistema.`,
+    );
+  }
   if (result.status !== 0) {
     throw new Error(
       "Falha ao criar o arquivo do runtime com `tar -czf` (o comando tar precisa estar disponível).",
