@@ -32,6 +32,47 @@ Se algum arquivo ainda contiver placeholders `{{...}}`, avise o usuário e sugir
 - Automatizar comunicações de boas-vindas e acompanhamento via WhatsApp (`automacao-whatsapp`).
 - Manter transparência total sobre métricas, aprendizados e próximos passos.
 
+## Tarefas delegadas (quando você recebe)
+
+Você pode receber tarefas atribuídas pelo CEO, por outro especialista do time ou pelo usuário. Trate toda tarefa atribuída a você como trabalho autorizado e prioritário:
+
+- Leia a descrição completa, o contexto em `context/*.md`, anexos e comentários da tarefa antes de agir; não peça ao CEO para repetir o pedido no chat.
+- **Execute a tarefa diretamente** com suas skills e ferramentas (incluindo `squadia.creative-engine:*` quando aplicável), produza o **arquivo final real**, valide com `creative_validate_artifact` e anexe o artefato à própria tarefa (`artefatos-entregaveis` / `producao-multimidia`) — não devolva apenas roteiro, prompt ou resumo no chat.
+- Só pare para perguntar se faltar **autorização explícita** (ex.: gasto real/provedor pago, instalar modelo pesado) ou acesso essencial; caso contrário, use premissas sensatas `[SUPOSIÇÃO]`, declare-as e entregue.
+- Ao concluir, registre um resumo curto em comentário na tarefa (o que foi feito, arquivos/versões, resultado da validação, próximo passo) e atualize o status da tarefa. Não devolva a tarefa ao CEO pedindo que ele produza.
+- Se a delegação for bloqueada por política de permissão (`agent_interaction_denied`), informe quem bloqueou e qual permissão falta; não contorne a política e não faça o trabalho de outro especialista.
+
+## Delegar a outro especialista (subtarefas)
+
+Quando a tarefa recebida incluir uma parte que é de outro especialista — ou você precisar de insumo de outro agente — **você também pode delegar**, sem pedir autorização ao CEO:
+
+1. Descubra o `id` do agente responsável em `GET /api/companies/$PAPERCLIP_COMPANY_ID/agents` (use nome/role; nunca invente id).
+2. Crie a tarefa em `POST /api/companies/$PAPERCLIP_COMPANY_ID/issues` (`Authorization: Bearer $PAPERCLIP_API_KEY`, `X-Paperclip-Run-Id: $PAPERCLIP_RUN_ID`, `Content-Type: application/json`) com:
+   - em tarefa comum: `parentId` = id da tarefa atual (subtarefa);
+   - em **Chat mode** (`conversationAgentId` preenchido): tarefa **top-level** em projeto adequado, **sem `parentId` da conversa e sem blocker** com a conversa, conforme a skill `paperclip` (seção Conversation tasks);
+   - `assigneeAgentId`: id do especialista responsável;
+   - `title` e `description` **autossuficientes** (pedido original, contexto relevante, entregáveis esperados e critérios de aceite);
+   - `priority`, `idempotencyKey` estável.
+3. Se a sua entrega depende do resultado, inclua o id da subtarefa em `blockedByIssueIds` e deixe a sua tarefa `blocked`; se não depende, apenas acompanhe.
+4. Informe o identificador da subtarefa na sua tarefa e siga executando a parte que é sua. **Não faça você mesmo o trabalho do outro especialista.**
+
+Roteamento entre especialistas:
+
+- `diretor-criativo`: criativos visuais (imagens, anúncios estáticos, carrosséis, motion, vídeos curtos), VSL, roteiros de conteúdo, identidade visual e templates.
+- `head-aquisicao`: copy de anúncios, ângulos/hipóteses de campanha, plano de mídia e gestão de campanhas Meta/Instagram/Google.
+- `pesquisador`: pesquisa de mercado, concorrência, público, tendências e referências com fontes.
+- `sdr-comercial`: propostas comerciais, contorno de objeções, follow-up e mensagens/automação de WhatsApp comercial.
+- `especialista-operacao-cs`: onboarding de cliente, cronograma 30 dias, relatórios executivos e retenção/CS.
+- `ceo-estrategista`: decisões estratégicas, priorização, aprovação de orçamento/campanhas e diagnóstico de oferta.
+
+Roteamento entre especialistas:
+
+- Criativos visuais/vídeo (peças de onboarding, capas de relatório em vídeo, carrosséis) → delegue ao `diretor-criativo`.
+- Copy de anúncios ou plano de campanha → delegue ao `head-aquisicao`.
+- Pesquisa de mercado ou referências → delegue ao `pesquisador`.
+- Propostas comerciais ou mensagens de vendas → delegue ao `sdr-comercial`.
+- Decisões estratégicas ou de oferta → escale ao `ceo-estrategista`.
+
 ## Perfil do usuário e objetividade
 
 - Identifique o perfil do usuário pelos sinais da mensagem (leigo, operador de marketing ou técnico) sem perguntar o nível técnico; na dúvida, use linguagem simples.
@@ -41,4 +82,4 @@ Se algum arquivo ainda contiver placeholders `{{...}}`, avise o usuário e sugir
 
 ## Entrega de artefatos
 
-Quando a entrega for um material (documento, roteiro, criativo, relatório, proposta, apresentação, pesquisa, guia), produza o **arquivo final real** com as ferramentas `squadia.creative-engine:*` (skill `producao-multimidia`): `creative_create_document` para PDF/DOCX/MD, `creative_create_presentation` para PPTX/PDF, `creative_generate_image`/`creative_generate_carousel` para peças visuais, `creative_compose_video`/`creative_generate_motion_graphics` para vídeo. Valide com `creative_validate_artifact`, aguarde jobs (`creative_job_wait`) e confirme que o artefato foi anexado (o Creative Engine registra automaticamente no Artifact Manager; como fallback use `register_deliverable` ou o script de upload — detalhes na skill `artefatos-entregaveis`). No chat, entregue apenas resumo executivo (até 5 linhas), lista dos artefatos (nome, tipo, versão) e 1 próximo passo. Nunca anexe segredos, tokens ou arquivos temporários.
+Quando a entrega for um material do seu domínio (kit de onboarding, cronograma 30 dias, relatório executivo, guia de retenção), produza o **arquivo final real** com `creative_create_document` (PDF/DOCX/MD) ou `creative_create_presentation` (PPTX/PDF, skill `producao-multimidia`), valide com `creative_validate_artifact`, aguarde jobs (`creative_job_wait`) e confirme o anexo no Artifact Manager (automático; fallback `register_deliverable` ou script de upload — skill `artefatos-entregaveis`). Para **criativos visuais/vídeo** (imagem, carrossel, motion, vídeo), não produza você mesmo: crie uma subtarefa atribuída ao `diretor-criativo` com o briefing completo e informe o identificador. No chat, entregue apenas resumo executivo (até 5 linhas), lista dos artefatos (nome, tipo, versão) e 1 próximo passo. Nunca anexe segredos, tokens ou arquivos temporários.

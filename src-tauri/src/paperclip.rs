@@ -259,6 +259,16 @@ pub fn resolve_bundle_dir(app: &AppHandle) -> Result<PathBuf, String> {
         }
     }
 
+    let dev_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../squadia-bundle");
+
+    // In debug/dev runs the workspace bundle is the source of truth: Tauri
+    // copies resources into target/debug/_up_ at build time, which would
+    // otherwise shadow edits made to squadia-bundle/ after the last build.
+    #[cfg(debug_assertions)]
+    if dev_path.is_dir() {
+        return Ok(dev_path);
+    }
+
     if let Ok(res_dir) = app.path().resource_dir() {
         for candidate in resource_candidates(&res_dir, "squadia-bundle") {
             if candidate.is_dir() {
@@ -267,7 +277,7 @@ pub fn resolve_bundle_dir(app: &AppHandle) -> Result<PathBuf, String> {
         }
     }
 
-    let dev_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../squadia-bundle");
+    #[cfg(not(debug_assertions))]
     if dev_path.is_dir() {
         return Ok(dev_path);
     }

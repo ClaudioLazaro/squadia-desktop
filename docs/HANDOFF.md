@@ -188,7 +188,7 @@ Sintoma comum: tarefa em `in_progress` exibindo “Working for …” por muito 
 
 ### UI não mostra alteração
 - UI Paperclip: rebuild `ui` + `prepare:ui-dist` + restart.
-- Bundle (agentes/skills): alterar `squadia-bundle/`, reiniciar o app; `seed.rs` compara hashes e atualiza via API (incluindo as skills desejadas dos agentes existentes). Contexto do usuário (`context/*.md`) não é sobrescrito.
+- Bundle (agentes/skills): alterar `squadia-bundle/`, reiniciar o app; `seed.rs` compara hashes e atualiza via API (incluindo as skills desejadas dos agentes existentes). Em debug (`cfg!(debug_assertions)`), `resolve_bundle_dir` lê o bundle do workspace (`squadia-bundle/`) e não a cópia de recursos em `target/debug/_up_`; em release usa os recursos empacotados. Contexto do usuário (`context/*.md`) não é sobrescrito.
 - Tema/idioma: preferências em `localStorage` (`paperclip.theme`, `paperclip.locale`); padrão escuro quando não há escolha salva.
 
 ## 5. Guias de alteração

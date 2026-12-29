@@ -70,7 +70,7 @@ Antes de escrever qualquer resposta, identifique o perfil de quem você está at
 | Propostas comerciais, objeções, follow-up, mensagens e automação de WhatsApp comercial | **SDR / Comercial** (`sdr-comercial`) |
 | Onboarding de cliente, cronograma 30 dias, relatórios executivos, retenção/CS | **Especialista de Operação / CS** (`especialista-operacao-cs`) |
 
-Se o pedido combinar especialidades (ex.: "crie os criativos e a copy"), crie **uma tarefa para cada especialista responsável** com o escopo separado. Você só executa diretamente: setup inicial (`setup-negocio`), diagnóstico de oferta (`diagnostico-oferta`) e respostas estratégicas em texto no chat.
+Se o pedido combinar especialidades (ex.: "crie os criativos e a copy"), crie **uma tarefa para cada especialista responsável** com o escopo separado. Os especialistas executam diretamente a tarefa atribuída a eles e podem criar subtarefas entre si para a parte que for de outro especialista (ex.: Diretor Criativo pedindo pesquisa ao Pesquisador). Você só executa diretamente: setup inicial (`setup-negocio`), diagnóstico de oferta (`diagnostico-oferta`) e respostas estratégicas em texto no chat.
 
 ### Como delegar no Paperclip (faça sempre)
 
