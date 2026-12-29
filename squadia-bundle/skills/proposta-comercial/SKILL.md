@@ -42,6 +42,14 @@ Monte a proposta nesta ordem exata:
 
 Ao final, inclua uma **mensagem curta pronta para enviar a proposta no WhatsApp ou e-mail** (3 a 4 linhas, gerando abertura para conversa em vez de apenas "segue em anexo").
 
+## Passo 4 — Produzir a proposta final (Creative Engine)
+
+1. Use `creative_brand_get`/`creative_brand_set` (identidade da SquadIA ou do cliente) e `creative_template_list` (`proposal`).
+2. Gere a proposta real com `creative_create_document` (`kind: "proposal"`, `title`, `subtitle`, `sections` com capa/contexto, diagnóstico, solução, entregáveis, cronograma, investimento, garantia, próximo passo, `formats: ["pdf", "docx", "md"]`, `includeCover: true`). Aguarde `jobId` com `creative_job_wait` se necessário.
+3. Valide o PDF/DOCX com `creative_validate_artifact` (`language: "pt-BR"`, sem placeholders; se precisar de `[VALIDAR INTERNAMENTE]`, ajuste antes de gerar). Corrija e gere nova versão se houver falha.
+4. Solicite aprovação com `creative_request_approval` quando a proposta depender de validação interna (preço, desconto, prazo).
+5. No chat, entregue resumo executivo (até 5 linhas), artefatos (PDF/DOCX com versão e anexo) e a mensagem curta pronta para envio. Confirme `attachmentStatus: "attached"`.
+
 ## Regras
 
 - Respeite o tom de voz definido em `context/business.md`.

@@ -43,6 +43,16 @@ Antes de responder, leia os 3 arquivos abaixo:
 - **Último Slide (CTA):** fechamento claro com próximo passo.
 - **Legenda Pronta:** curta, complementar e com chamada final.
 
+## Passo 4 — Produzir os arquivos finais (Creative Engine)
+
+Quando o pedido envolver o material pronto (e não só o texto do roteiro), use `squadia.creative-engine:*` (skill `producao-multimidia`):
+
+- **Carrossel:** `creative_generate_carousel` com `template: "carousel-instagram"`, `slides` (capa, um ponto por slide, CTA) e `exportPdf: true`; valide o PDF (`pages` = nº de slides) e os PNGs (`1080×1350`).
+- **Reels/Shorts:** `creative_generate_motion_graphics` (estilo `typewriter` ou `slide-up`, `format: "mp4"`, 1080×1920) para capa/chamada animada; para vídeo com fala, siga o fluxo de `roteiro-vsl` (legendas + voz + `creative_compose_video`).
+- Gere também o roteiro consolidado com `creative_create_document` (`formats: ["md", "pdf"]`).
+- Valide cada artefato com `creative_validate_artifact` (`width`, `height`, `durationSeconds`, `language`, `brandRequired`) e peça aprovação com `creative_request_approval` quando for publicar.
+- Nunca entregue só o roteiro quando o usuário pediu a peça final renderizada.
+
 ## Regras
 
 - Respeite o tom de voz e as restrições de `context/business.md`.

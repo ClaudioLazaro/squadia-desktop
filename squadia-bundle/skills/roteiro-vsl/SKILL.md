@@ -39,11 +39,17 @@ Antes de escrever, escolha (sem interrogatório):
 
 Para cada bloco, inclua **storyboard**: o que aparece na tela (b-roll, texto na tela, gráfico, rosto/avatar), tom de voz e duração estimada em segundos.
 
-## Passo 4 — Arquivos e entrega
+## Passo 4 — Arquivos finais e produção (Creative Engine)
 
-- Gere `vsl-<oferta>-<AAAA-MM-DD>.md` com: Grande ideia, roteiro completo por blocos com timecodes, storyboard, 3 hooks, 2 CTAs, checklist de produção (gravação, avatar/IA, voz, edição, legendas) e orientações de adaptação para anúncio curto (cortes para 15/30s).
-- Se houver conector de vídeo/voz/imagem conectado (ex.: Replicate, OpenAI), use-o quando fizer sentido para gerar assets de apoio; sem conector, entregue o roteiro pronto para gravação.
-- Anexe os arquivos como artefatos da tarefa (skill `artefatos-entregaveis`).
+1. Gere o documento `vsl-<oferta>-<AAAA-MM-DD>` com `creative_create_document` (`kind: "brief"`, `formats: ["md", "pdf", "docx"]`) contendo: Grande ideia, roteiro completo por blocos com timecodes, storyboard, 3 hooks, 2 CTAs, checklist de produção e cortes para 15/30s.
+2. **Produza a VSL real quando o pedido for o vídeo** (skill `producao-multimidia`):
+   - `creative_brand_get`/`creative_brand_set` e `creative_template_list` (`vsl-frame`).
+   - Legendas: `creative_generate_subtitles` com o roteiro e `durationSeconds` alvo (ou `cues` exatos).
+   - Narração: `creative_generate_voiceover` (`provider: "local"` Piper ou provedor configurado). Na primeira vez, confirme com o usuário o download de Piper + voz (`authorizeDownloads: true`).
+   - Montagem: `creative_compose_video` com `scenes` (título/subtítulo/CTA por cena ou imagens do anexo), `audio.voice`, `audio.music` opcional, `subtitles.burnIn: true`, `quality: "standard"` (use `"draft"` para rascunho) e `width: 1920, height: 1080` (ou 1080×1920 para vertical). Aguarde `jobId` com `creative_job_wait`.
+3. **Valide** com `creative_validate_artifact` (`width`, `height`, `minDurationSeconds`, `maxDurationSeconds`, `audioRequired: true`, `videoCodec: "h264"` quando MP4). Se falhar, ajuste e gere nova versão.
+4. Se a gravação for humana, entregue o roteiro + storyboard em PDF/DOCX validados e as legendas SRT/VTT prontas.
+5. Use `creative_request_approval` antes de publicar. Confirme os anexos (`attachmentStatus: "attached"`).
 
 ## Passo 5 — Entrega no chat
 

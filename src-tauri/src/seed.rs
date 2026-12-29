@@ -774,30 +774,35 @@ fn apply_bundle_updates_to_company(
 
 const STACK_PLUGIN_KEY: &str = "squadia.meta-stack";
 const STACK_PLUGIN_RELATIVE_DIR: &str = "packages/plugins/plugin-squadia-stack";
+const CREATIVE_PLUGIN_KEY: &str = "squadia.creative-engine";
+const CREATIVE_PLUGIN_RELATIVE_DIR: &str = "packages/plugins/plugin-squadia-creative-engine";
 
-fn find_stack_plugin(port: u16) -> Result<Option<Value>, String> {
+fn find_plugin(port: u16, plugin_key: &str) -> Result<Option<Value>, String> {
     let (_, value) = ureq_json("GET", &format!("http://127.0.0.1:{port}/api/plugins"), None)?;
     let plugins = extract_list(&value, &["plugins"]);
     Ok(plugins
         .into_iter()
-        .find(|plugin| plugin.get("pluginKey").and_then(|v| v.as_str()) == Some(STACK_PLUGIN_KEY)))
+        .find(|plugin| plugin.get("pluginKey").and_then(|v| v.as_str()) == Some(plugin_key)))
 }
 
-/// Ensures the `squadia.meta-stack` connector plugin is installed (from the
-/// bundled local path) and its worker is ready. Returns true when it was
-/// installed or enabled by this call.
-pub fn ensure_stack_plugin(port: u16, paperclip_root: &Path) -> Result<bool, String> {
-    let plugin_dir = paperclip_root.join(STACK_PLUGIN_RELATIVE_DIR);
+fn ensure_plugin(
+    port: u16,
+    paperclip_root: &Path,
+    plugin_key: &str,
+    relative_dir: &str,
+    label: &str,
+) -> Result<bool, String> {
+    let plugin_dir = paperclip_root.join(relative_dir);
     if !plugin_dir.join("dist").join("manifest.js").is_file() {
         eprintln!(
-            "[SquadIA] Plugin de conectores não encontrado em {} (ignorando).",
+            "[SquadIA] {label} não encontrado em {} (ignorando).",
             plugin_dir.display()
         );
         return Ok(false);
     }
 
     let mut changed = false;
-    if let Some(existing) = find_stack_plugin(port)? {
+    if let Some(existing) = find_plugin(port, plugin_key)? {
         let status = existing.get("status").and_then(|v| v.as_str()).unwrap_or("");
         if status != "ready" {
             if let Some(id) = existing.get("id").and_then(|v| v.as_str()) {
@@ -818,8 +823,8 @@ pub fn ensure_stack_plugin(port: u16, paperclip_root: &Path) -> Result<bool, Str
         changed = true;
     }
 
-    for _ in 0..40 {
-        if let Some(found) = find_stack_plugin(port)? {
+    for _ in 0..60 {
+        if let Some(found) = find_plugin(port, plugin_key)? {
             match found.get("status").and_then(|v| v.as_str()).unwrap_or("") {
                 "ready" => return Ok(changed),
                 "error" => {
@@ -827,7 +832,7 @@ pub fn ensure_stack_plugin(port: u16, paperclip_root: &Path) -> Result<bool, Str
                         .get("lastError")
                         .and_then(|v| v.as_str())
                         .unwrap_or("erro desconhecido");
-                    return Err(format!("Plugin de conectores falhou ao iniciar: {message}"));
+                    return Err(format!("{label} falhou ao iniciar: {message}"));
                 }
                 _ => {}
             }
@@ -835,7 +840,32 @@ pub fn ensure_stack_plugin(port: u16, paperclip_root: &Path) -> Result<bool, Str
         std::thread::sleep(Duration::from_millis(500));
     }
 
-    Err("Tempo esgotado aguardando o plugin de conectores ficar pronto.".to_string())
+    Err(format!("Tempo esgotado aguardando {label} ficar pronto."))
+}
+
+/// Ensures the `squadia.meta-stack` connector plugin is installed (from the
+/// bundled local path) and its worker is ready. Returns true when it was
+/// installed or enabled by this call.
+pub fn ensure_stack_plugin(port: u16, paperclip_root: &Path) -> Result<bool, String> {
+    ensure_plugin(
+        port,
+        paperclip_root,
+        STACK_PLUGIN_KEY,
+        STACK_PLUGIN_RELATIVE_DIR,
+        "Plugin de conectores",
+    )
+}
+
+/// Ensures the `squadia.creative-engine` multimedia production plugin is
+/// installed (from the bundled local path) and its worker is ready.
+pub fn ensure_creative_plugin(port: u16, paperclip_root: &Path) -> Result<bool, String> {
+    ensure_plugin(
+        port,
+        paperclip_root,
+        CREATIVE_PLUGIN_KEY,
+        CREATIVE_PLUGIN_RELATIVE_DIR,
+        "Plugin Creative Engine",
+    )
 }
 
 /// Asks the SquadIA server to push the persisted Wizard/Connections settings

@@ -40,6 +40,14 @@ Entregue exatamente nesta ordem:
    - **WhatsApp:** texto curto (3 a 5 linhas) destacando 1–2 vitórias e convidando para uma conversa rápida de alinhamento.
    - **E-mail:** assunto direto + resumo curto acompanhando o relatório.
 
+## Passo 4 — Produzir o relatório final (Creative Engine)
+
+1. Monte o relatório com `creative_create_document` (`kind: "report"`, `title`, `subtitle`, `sections`: resumo executivo, principais números em tabela, entregas, aprendizados/ajustes, próximos passos, mensagens para WhatsApp/e-mail; `formats: ["pdf", "docx", "md"]`, `includeCover: true`). Use `language: "pt-BR"`.
+2. Para destacar indicadores, gere também um card visual com `creative_generate_image` (`template: "ad-square"`, `title` = principal resultado, `subtitle` = período) ou `creative_generate_carousel` (`exportPdf: true`) quando houver vários indicadores.
+3. Valide PDF/PNG com `creative_validate_artifact` (páginas, dimensões, `language`, sem placeholders). Corrija e gere nova versão se necessário.
+4. Use `creative_request_approval` se o relatório precisar de revisão interna antes do envio.
+5. Entregue no chat: resumo executivo (até 5 linhas), artefatos (nome, tipo, versão, anexo) e 1 próximo passo. Confirme `attachmentStatus: "attached"`.
+
 ## Regras
 
 - **Transparência total:** nunca invente, infle ou esconda números — se um resultado veio abaixo da meta, explique com clareza e mostre o plano de ajuste.

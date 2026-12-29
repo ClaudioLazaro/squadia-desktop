@@ -43,12 +43,14 @@ Entregue de forma objetiva e aplicável:
 5. **Do's e Don'ts** (o que preserva e o que desfigura a marca).
 6. **Templates prontos (HTML/CSS)**: post 1:1, story/reel 9:16, anúncio 4:5 e capa — com variáveis de cor e fonte.
 
-## Passo 4 — Produzir os arquivos e anexar como artefato
+## Passo 4 — Produzir os arquivos finais com o Creative Engine
 
-- Gere `identidade-visual-<marca>.md` (manual de marca completo) e `identidade-visual-<marca>.html` (guia visual com paleta, tipografia e templates renderizáveis no navegador).
-- Se houver um conector de renderização/imagem conectado (ex.: HTML/CSS to Image, Replicate, OpenAI ou Canva), gere também PNGs de exemplo do guia e dos templates. Se não houver, entregue o HTML pronto e explique em 1 linha qual conector conectar (em **Plugins/Apps**) para exportar imagens.
-- Anexe todos os arquivos como artefatos da tarefa usando a skill `artefatos-entregaveis`.
-- No chat, entregue apenas: resumo executivo (até 5 linhas), lista dos arquivos gerados e 1 próximo passo.
+1. **Salve o brand kit da marca** com `creative_brand_set` (palette com HEX, fonts, guidelines e logos via `logoBase64`/`logoFilePath`). Para a própria SquadIA, use a paleta oficial e os logos do `brand/SquadIA-Brand-Kit/logos/`.
+2. **Salve templates reutilizáveis** com `creative_template_save` (`image`, `carousel`, `story`, `video`, `document`, `presentation`) quando a marca tiver padrões próprios.
+3. **Gere o manual de marca** com `creative_create_document` (`kind: "manual"`, `formats: ["md", "html", "pdf", "docx"]`, seções: essência, paleta, tipografia, logo, elementos, do's/don'ts, templates) — o PDF/DOCX já sai com a marca aplicada.
+4. **Gere prévias visuais reais**: peças de exemplo com `creative_generate_image` (`template: "ad-square"`/`"ad-story"`, usando os textos da marca) e/ou `creative_generate_carousel` (`exportPdf: true`). Aguarde `jobId` com `creative_job_wait` quando necessário.
+5. **Valide** os arquivos principais com `creative_validate_artifact` (`width`, `height`, `aspectRatio`, `format`, `brandRequired: true`, `language`). Corrija falhas e gere nova versão.
+6. Confira que todos os artefatos foram anexados automaticamente (`attachmentId` presente) e entregue no chat: resumo executivo (até 5 linhas), lista dos artefatos (nome, tipo, versão) e 1 próximo passo.
 
 ## Regras
 

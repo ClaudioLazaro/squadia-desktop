@@ -406,7 +406,7 @@ fn bootstrap_runtime(app: AppHandle) {
 
     match seed::seed_company_via_api(port, &bundle_dest, &data_dir) {
         Ok(seed::SeedOutcome::Seeded) => {
-            emit_status(&app, "Time SquadIA (6 agentes e 16 skills) configurado.");
+            emit_status(&app, "Time SquadIA (6 agentes e 17 skills) configurado.");
         }
         Ok(seed::SeedOutcome::Updated) => {
             emit_status(&app, "Agentes e skills do SquadIA atualizados.");
@@ -423,6 +423,13 @@ fn bootstrap_runtime(app: AppHandle) {
 
     match paperclip::resolve_paperclip_root(&app, &data_dir) {
         Ok(paperclip_root) => {
+            match seed::ensure_creative_plugin(port, &paperclip_root) {
+                Ok(true) => emit_status(&app, "Creative Engine registrado no Paperclip."),
+                Ok(false) => {}
+                Err(e) => eprintln!(
+                    "[SquadIA] Plugin Creative Engine indisponível (seguindo sem ele): {e}"
+                ),
+            }
             match seed::ensure_stack_plugin(port, &paperclip_root) {
                 Ok(true) => emit_status(&app, "Conectores SquadIA registrados no Paperclip."),
                 Ok(false) => {}

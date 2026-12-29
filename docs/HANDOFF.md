@@ -8,7 +8,7 @@ Documento para engenheiros e outras LLMs assumirem o projeto com contexto sufici
 
 - **Produto**: app desktop local (Tauri v2) que sobe um servidor **Paperclip forkado** + PostgreSQL embutido e exibe a UI Paperclip com a camada **SquadIA Agency** em `/squadia`.
 - **Repo principal**: `ClaudioLazaro/squadia-desktop` (branch `main`). Contém shell Rust/Tauri, bundle de produto, scripts de release, marca e docs.
-- **Submódulo `paperclip/`**: fork `ClaudioLazaro/squadia-paperclip`, branch `squadia`. Contém API/UI SquadIA, plugin de conectores, tema/marca, i18n, correções de perfil/tarefas e o core Paperclip.
+- **Submódulo `paperclip/`**: fork `ClaudioLazaro/squadia-paperclip`, branch `squadia`. Contém API/UI SquadIA, plugins de conectores e Creative Engine, tema/marca, i18n, correções de perfil/tarefas e o core Paperclip.
 - **Dados de execução**: fora do repo, em `app_data_dir` (`~/.local/share/com.squadia.desktop` no Linux).
 - **Idioma**: documentação em português; UI em inglês, português (pt-BR) e espanhol.
 
@@ -22,7 +22,7 @@ Regra de ouro: **nunca commite segredos** (`master.key`, `.env`, tokens, `paperc
 | --- | --- |
 | `src-tauri/src/lib.rs` | Janela Tauri, single-instance, setup do servidor, navegação externa (`on_new_window`/`on_navigation` + `open_external_url`), splash/lifecycle |
 | `src-tauri/src/paperclip.rs` | Resolução do runtime Paperclip/Node/bundle, `resolve_server_port` (porta persistida), spawn/stop do sidecar, healthcheck |
-| `src-tauri/src/seed.rs` | Import/sync idempotente do bundle via API, instalação do plugin stack, sync de conexões |
+| `src-tauri/src/seed.rs` | Import/sync idempotente do bundle via API, instalação dos plugins `squadia.creative-engine` e `squadia.meta-stack`, sync de conexões/config |
 | `src-tauri/tauri.conf.json` | Metadados, CSP, bundle/resources (janela é criada em Rust) |
 | `frontend/index.html` | Splash de carregamento localizada (pt/en/es) |
 | `squadia-bundle/` | Produto: `COMPANY.md`, `.paperclip.yaml`, `agents/*/AGENTS.md`, `skills/*/SKILL.md`, `context/*.md`, cópia do Brand Kit |
@@ -41,6 +41,10 @@ Regra de ouro: **nunca commite segredos** (`master.key`, `.env`, tokens, `paperc
 | `server/src/routes/squadia/{routes-core,routes-marketing,routes-oauth}.ts` | Endpoints de estado, contexto, leads, campanhas, Instagram, WhatsApp, relatórios, OAuth, webhooks |
 | `server/src/routes/squadia/{providers,oauth,storage,plugin-sync,scheduler,errors,types,schemas}.ts` | Provedores, OAuth/PKCE, cifragem AES-256-GCM, sync com plugin, scheduler, validação Zod |
 | `packages/plugins/plugin-squadia-stack/` | Plugin Paperclip `squadia.meta-stack` com apps `meta-ads`, `instagram`, `whatsapp` e tools |
+| `packages/plugins/plugin-squadia-creative-engine/` | Plugin `squadia.creative-engine`: 28 tools `creative_*`, brand kit/templates, fila persistente, gerenciador de componentes (FFmpeg LGPL etc.), provedores externos opcionais, validação e entrega no Artifact Manager; ver README/THIRD_PARTY_NOTICES no pacote |
+| `packages/plugins/sdk/` + `packages/shared/src/constants.ts` | Extensão mínima do core: `ctx.issues.createAttachment` e capability `issue.attachments.write` |
+| `server/src/services/plugin-host-services.ts` | Handler `issues.createAttachment` (valida empresa/issue/tipo/tamanho/SVG, grava no storage, chama `issues.createAttachment` do serviço de issues e registra atividade) |
+| `server/src/routes/squadia/plugin-sync.ts` | Além dos conectores Meta/WhatsApp, cria a config da empresa do Creative Engine (escopo proativo de jobs) e a conexão implícita que libera as tools para todos os agentes |
 | `ui/src/api/squadia.ts` | Cliente HTTP + token de sessão |
 | `ui/src/pages/squadia/` | `SquadiaAgency`, `Wizard`, `TodayTab`, `CampaignsTab`, `WhatsAppTab`, `ConnectionsTab`, `DiagnosticsCard`, `useSquadia`, `constants` |
 | `ui/src/i18n/app/{en,pt-BR,es}.json` + `app/index.ts` | Traduções do app, locales selecionáveis (`en`, `pt-BR`, `es`), persistência `paperclip.locale` |
@@ -94,9 +98,25 @@ nohup env -i \
 3. Suba o binário novamente; a porta salva é reutilizada automaticamente.
 4. Se havia run nativo ativo, ele deve reconectar na mesma porta e ser adotado pelo novo controller (não altere `paperclip-server-port` entre reinícios).
 
+### Creative Engine (produção de artefatos)
+
+- Plugin: `paperclip/packages/plugins/plugin-squadia-creative-engine/` (id `squadia.creative-engine`; schema DB `plugin_squadia_creative_55108a1ae6`; 28 tools `creative_*`).
+- Dados: `app_data_dir/creative-engine/` (`components/`, `jobs/<jobId>/work`, `artifacts/<companyId>`, `brands/<companyId>`, `tmp/`); sobrescrevível por `SQUADIA_CREATIVE_DATA_DIR` ou `dataDir` na config do plugin.
+- Build do plugin: `pnpm --dir paperclip --filter @paperclipai/plugin-squadia-creative-engine build` (depende do SDK/shared compilados). `scripts/prepare-sidecar.mjs` já builda o plugin junto com o stack.
+- Testes do plugin: `pnpm --dir paperclip --filter @paperclipai/plugin-squadia-creative-engine test` (46 testes reais de geração/render/validação/fila/componentes/provedores) + `typecheck`.
+- Componentes: FFmpeg/FFprobe LGPL instalam automaticamente quando necessário (SHA-256 fixado; macOS usa build LGPL sem ffprobe e probe via `ffmpeg -i`); Piper/whisper.cpp/vozes/modelos exigem autorização explícita. Nenhum FFmpeg GPL é distribuído.
+- Entrega: `ctx.issues.createAttachment` (capability `issue.attachments.write`) valida e anexa via storage do Paperclip; quando `createdByRunId` é uma run registrada, o serviço de issues cria o work product `artifact` (Artifact Manager). Eventos em `activity_log` (`issue.attachment.created`).
+- Jobs: persistentes em `creative_jobs`; ferramentas retornam `jobId` se passarem de ~20 s; `creative_job_wait` aguarda; `creative_job_cancel` aborta FFmpeg/Piper; restart reenfileira jobs `running` (até `max_attempts`) ou marca `interrupted_by_restart`.
+- Acesso dos agentes: `syncStackPluginConnections` (`POST /api/squadia/plugin/sync`) cria a linha `plugin_config` vazia da empresa (escopo proativo para jobs em background) e a conexão implícita `squadia.creative-engine:default` para todos os agentes. Se as tools não aparecerem, verifique `GET /api/plugins` (status `ready`) e `GET /api/companies/:id/tools/connections`.
+- Docs completos e licenças: `paperclip/packages/plugins/plugin-squadia-creative-engine/README.md` e `THIRD_PARTY_NOTICES.md`.
+
 ### Build após mudanças
 
 ```bash
+# Creative Engine (após mudar SDK/shared/plugin)
+pnpm --dir paperclip --filter @paperclipai/plugin-sdk build
+pnpm --dir paperclip --filter @paperclipai/plugin-squadia-creative-engine build
+
 # UI do Paperclip → o servidor serve server/ui-dist
 pnpm --dir paperclip --filter @paperclipai/ui build
 PAPERCLIP_RELEASE_REUSE_UI_DIST=1 pnpm --dir paperclip --filter @paperclipai/server run prepare:ui-dist

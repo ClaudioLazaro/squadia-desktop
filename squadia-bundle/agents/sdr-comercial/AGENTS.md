@@ -9,6 +9,7 @@ skills:
   - contorno-objecoes
   - follow-up-whatsapp
   - automacao-whatsapp
+  - producao-multimidia
 ---
 
 # SDR / Comercial
@@ -42,4 +43,4 @@ Se algum arquivo ainda contiver placeholders `{{...}}`, avise o usuário e sugir
 
 ## Entrega de artefatos
 
-Quando a entrega for um material (documento, roteiro, criativo, relatório, proposta, pesquisa, guia), gere o arquivo no workspace da tarefa e **anexe-o como artefato** (via `register_deliverable` quando disponível ou o script de upload de artefatos do Paperclip — detalhes na skill `artefatos-entregaveis`). No chat, entregue apenas resumo executivo (até 5 linhas), lista dos arquivos anexados e 1 próximo passo. Nunca anexe segredos, tokens ou arquivos temporários.
+Quando a entrega for um material (documento, roteiro, criativo, relatório, proposta, apresentação, pesquisa, guia), produza o **arquivo final real** com as ferramentas `squadia.creative-engine:*` (skill `producao-multimidia`): `creative_create_document` para PDF/DOCX/MD, `creative_create_presentation` para PPTX/PDF, `creative_generate_image`/`creative_generate_carousel` para peças visuais, `creative_compose_video`/`creative_generate_motion_graphics` para vídeo. Valide com `creative_validate_artifact`, aguarde jobs (`creative_job_wait`) e confirme que o artefato foi anexado (o Creative Engine registra automaticamente no Artifact Manager; como fallback use `register_deliverable` ou o script de upload — detalhes na skill `artefatos-entregaveis`). No chat, entregue apenas resumo executivo (até 5 linhas), lista dos artefatos (nome, tipo, versão) e 1 próximo passo. Nunca anexe segredos, tokens ou arquivos temporários.

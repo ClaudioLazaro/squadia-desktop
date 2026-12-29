@@ -31,6 +31,8 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 npm run test:e2e                         # pare o app aberto antes (single-instance)
 
 # Paperclip
+pnpm --dir paperclip --filter @paperclipai/plugin-squadia-creative-engine test
+pnpm --dir paperclip --filter @paperclipai/plugin-squadia-creative-engine build
 pnpm --dir paperclip --filter @paperclipai/ui typecheck
 pnpm --dir paperclip --filter @paperclipai/ui build
 PAPERCLIP_RELEASE_REUSE_UI_DIST=1 pnpm --dir paperclip --filter @paperclipai/server run prepare:ui-dist
@@ -49,7 +51,8 @@ pnpm --dir paperclip --filter @paperclipai/shared build
 
 - **UI/Jornada SquadIA** (`/squadia`, Wizard, abas): `paperclip/ui/src/pages/squadia/` + `paperclip/ui/src/api/squadia.ts`.
 - **API SquadIA / integrações / OAuth / plugin sync**: `paperclip/server/src/routes/squadia/` (ver `HANDOFF.md` seção 5).
-- **Plugin de conectores**: `paperclip/packages/plugins/plugin-squadia-stack/`.
+- **Creative Engine (mídia, documentos, validação, fila, componentes)**: `paperclip/packages/plugins/plugin-squadia-creative-engine/` (28 tools `creative_*`; README e THIRD_PARTY_NOTICES no pacote). O sync em `routes/squadia/plugin-sync.ts` cria config + conexão implícita que libera as tools aos agentes.
+- **Plugins**: `paperclip/packages/plugins/plugin-squadia-stack/` (conectores) e `plugin-squadia-creative-engine/` (produção multimídia).
 - **Agentes, skills, contexto do produto**: `squadia-bundle/` (sync idempotente via `src-tauri/src/seed.rs`; edições pela UI podem ser sobrescritas quando o hash do bundle muda).
 - **Tema, marca, ícones**: `paperclip/ui/src/squadia-brand.css`, `ui/index.html`, `ui/public/`, `AgentAvatar.tsx`, `src/main.tsx`, `frontend/index.html`.
 - **Shell desktop, janela, links externos, porta, seed**: `src-tauri/src/{lib,paperclip,seed}.rs`.

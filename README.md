@@ -1,6 +1,6 @@
 # SquadIA Desktop
 
-Aplicativo desktop nativo do **SquadIA** — uma agência de IA completa que roda localmente no seu computador. Construído com **Tauri v2**, empacota um fork do **[Paperclip](https://github.com/paperclipai/paperclip)** como servidor/UI embutidos, com banco PostgreSQL embutido, 6 agentes especialistas, 16 skills e integrações nativas com Meta Ads, Instagram, WhatsApp, Google Ads, GA4 e CRM.
+Aplicativo desktop nativo do **SquadIA** — uma agência de IA completa que roda localmente no seu computador. Construído com **Tauri v2**, empacota um fork do **[Paperclip](https://github.com/paperclipai/paperclip)** como servidor/UI embutidos, com banco PostgreSQL embutido, 6 agentes especialistas, 17 skills, produção multimídia local-first (Creative Engine) e integrações nativas com Meta Ads, Instagram, WhatsApp, Google Ads, GA4 e CRM.
 
 O usuário abre o app e cai diretamente na jornada guiada **`/squadia`** (Wizard + abas Hoje, Campanhas, WhatsApp e Conexões) e continua com 100% do Paperclip (Chat, Tasks, Agents, Skills, Routines, Inbox, Artifacts e plugins) na mesma janela.
 
@@ -21,6 +21,7 @@ O usuário abre o app e cai diretamente na jornada guiada **`/squadia`** (Wizard
 - **Wizard em 3 passos** para configurar negócio, público, oferta e integrações sem conhecimento técnico.
 - **Abas**: Hoje (visão da agência), Campanhas (Meta/Instagram/Google), WhatsApp (Cloud API + Evolution API), Conexões (OAuth Meta/Google, CRM, diagnóstico), Relatórios e Leads/CRM.
 - **Plugin de conectores `squadia.meta-stack`**: apps nativos `meta-ads`, `instagram` e `whatsapp` disponíveis aos agentes via gateway de ferramentas; leitura liberada, escrita com aprovação "perguntar antes".
+- **Plugin Creative Engine `squadia.creative-engine`** (28 ferramentas `creative_*`): produção real de imagens/anúncios, carrosséis, vídeos, motion graphics, narração (Piper), transcrição (whisper.cpp), legendas SRT/VTT, mixagem, documentos PDF/DOCX/MD/HTML, apresentações PPTX, render SVG/HTML e conversão/compressão de arquivos. Tudo local-first, com brand kit por empresa, templates reutilizáveis, validação técnica/visual, fila persistente de jobs e entrega versionada no Artifact Manager (anexo + work product `artifact`).
 - **Sincronização Wizard → Paperclip**: salvar integrações cria/atualiza conexões nativas do Paperclip com segredo no cofre; o plugin recebe somente o necessário.
 - **Agenda e relatórios**: posts do Instagram agendados, snapshots de relatórios (Meta Ads + GA4) e webhook público de captação de leads.
 - **Auditoria e diagnóstico**: `/api/squadia/diagnostics` e trilha JSONL sem segredos.
@@ -36,9 +37,20 @@ O usuário abre o app e cai diretamente na jornada guiada **`/squadia`** (Wizard
 | **SDR / Comercial** | `general` | Propostas, objeções, follow-up e automação de WhatsApp |
 | **Especialista de Operação / CS** | `pm` | Onboarding, cronograma 30 dias, relatórios e retenção |
 
-**16 skills do bundle**: `setup-negocio`, `diagnostico-oferta`, `gestao-campanhas-meta`, `copy-anuncios`, `roteiro-conteudo`, `roteiro-vsl`, `criativos-anuncios`, `identidade-visual`, `artefatos-entregaveis`, `pesquisa-mercado`, `proposta-comercial`, `contorno-objecoes`, `follow-up-whatsapp`, `automacao-whatsapp`, `onboarding-cliente`, `relatorio-resultados`.
+**17 skills do bundle**: `setup-negocio`, `diagnostico-oferta`, `gestao-campanhas-meta`, `copy-anuncios`, `roteiro-conteudo`, `roteiro-vsl`, `criativos-anuncios`, `identidade-visual`, `artefatos-entregaveis`, `producao-multimidia`, `pesquisa-mercado`, `proposta-comercial`, `contorno-objecoes`, `follow-up-whatsapp`, `automacao-whatsapp`, `onboarding-cliente`, `relatorio-resultados`.
+
+A skill `producao-multimidia` conecta as skills de criativo/documento às ferramentas do Creative Engine: os agentes geram o arquivo final, aguardam jobs longos (`creative_job_wait`), validam (`creative_validate_artifact`) e só então entregam — não param em roteiro/prompt quando o artefato foi pedido.
 
 Os agentes leem `context/business.md`, `context/audience.md` e `context/offers.md`, adaptam a linguagem ao perfil implícito do usuário (leigo, operador ou técnico) e seguem a regra global de simplicidade, objetividade e fundamento (ver `squadia-bundle/COMPANY.md`).
+
+### Creative Engine e produção de artefatos
+
+- **Ferramentas reais, sem dependências manuais**: imagens e carrosséis (SVG + Resvg + Sharp), vídeo/motion/subtítulos (FFmpeg), narração (Piper TTS), transcrição (whisper.cpp), documentos (PDF/DOCX/MD/HTML via pdf-lib/docx), apresentações (PPTX via pptxgenjs) e render HTML/SVG (Chromium do sistema opcional para HTML; SVG/PDF nativos sem Chromium).
+- **Brand kit por empresa e templates parametrizados** (`creative_brand_get/set`, `creative_template_*`); validação técnica e visual (dimensões, proporção, duração, codecs, FPS, páginas, estrutura OOXML/PDF, placeholders, idioma, cores da marca, contraste, frame não vazio).
+- **Artifact Manager**: todo arquivo final é copiado, versionado e anexado à issue via `issues.createAttachment` (nova capability `issue.attachments.write` no fork do Paperclip), criando automaticamente o work product `artifact`; aprovações usam `request_confirmation` na issue.
+- **Confiabilidade**: fila persistente em PostgreSQL do plugin (`creative_jobs`/`creative_job_events`) com concorrência, progresso, timeout, cancelamento e recuperação após reinício; processos executados sem shell, com allowlist, ambiente mínimo e isolamento.
+- **Distribuição multiplataforma**: Linux/Windows/macOS x64/arm64. O FFmpeg/FFprobe **LGPL** (sem GPL) é instalado automaticamente pelo gerenciador de componentes na primeira necessidade (com SHA-256 fixado); Piper, whisper.cpp, vozes e modelos ggml são baixados sob demanda **com autorização explícita** do usuário (`authorizeDownloads`/`authorize=true`). Provedores externos opcionais (ComfyUI, OpenAI-compatível) usam segredos do Paperclip (`secret_ref`), limites de chamadas/custo por job e `authorizeSpend`; nenhum provedor é obrigatório.
+- **Documentação técnica do plugin**: [`paperclip/packages/plugins/plugin-squadia-creative-engine/README.md`](paperclip/packages/plugins/plugin-squadia-creative-engine/README.md) e licenças em `THIRD_PARTY_NOTICES.md`.
 
 ### Identidade visual, tema e idiomas
 - **SquadIA Brand Kit** (`SquadIA-Brand-Kit/`, copiado para `paperclip/ui/public/brands/squadia/`, `squadia-bundle/brand/SquadIA-Brand-Kit/` e ícones Tauri): tema dark-first (`#0B101C`), superfícies, gradiente Cyan → Blue → Violet, logos, ícones do app e dos agentes.
@@ -58,12 +70,13 @@ squadia-desktop/                          # repo principal (este)
 │   ├── server/src/routes/squadia.ts      # re-export do router
 │   ├── server/src/realtime/runner-prp-ws.ts # websocket do runner durável (usa a porta local)
 │   ├── packages/plugins/plugin-squadia-stack/ # plugin de conectores Meta/Instagram/WhatsApp
+│   ├── packages/plugins/plugin-squadia-creative-engine/ # plugin Creative Engine (mídia, docs, validação, fila, componentes)
 │   ├── ui/src/api/squadia.ts             # cliente HTTP + x-squadia-token
 │   ├── ui/src/pages/squadia/             # SquadiaAgency, Wizard, abas, DiagnosticsCard, useSquadia
 │   ├── ui/src/i18n/                      # i18n do app, textos SquadIA, dicionários automáticos, DOM translator
 │   ├── ui/src/squadia-brand.css          # tema da marca (dark/light)
 │   └── ui/src/main.tsx                   # instala o DOM translator antes do render
-├── squadia-bundle/                       # produto: COMPANY.md, .paperclip.yaml, 6 agentes, 16 skills, context/, brand/
+├── squadia-bundle/                       # produto: COMPANY.md, .paperclip.yaml, 6 agentes, 17 skills, context/, brand/
 ├── src-tauri/src/
 │   ├── lib.rs                            # janela, single-instance, navegação externa, setup do servidor
 │   ├── paperclip.rs                      # resolução de runtime, porta persistida, spawn/stop do servidor
@@ -89,7 +102,7 @@ squadia-desktop/                          # repo principal (este)
 1. O shell Rust resolve `app_data_dir`, chave mestra (keyring do SO ou `master.key` 0600), runtime Paperclip (extraído de `paperclip-runtime.tar.gz` em release ou checkout local em dev) e Node.js.
 2. Escolhe a porta loopback: reutiliza a salva em `app_data_dir/paperclip-server-port` quando disponível; senão aloca uma livre e persiste.
 3. Sobe o servidor Paperclip (`HOST=127.0.0.1`, `PORT`, `PAPERCLIP_DEPLOYMENT_MODE=local_trusted`, `PAPERCLIP_HOME`, `SQUADIA_MASTER_KEY`, `SQUADIA_SESSION_TOKEN`).
-4. Aguarda `/api/health`, importa/sincroniza o bundle SquadIA (idempotente, por hash/manifesto) e instala/sincroniza o plugin `squadia.meta-stack`.
+4. Aguarda `/api/health`, importa/sincroniza o bundle SquadIA (idempotente, por hash/manifesto) e instala/ativa os plugins `squadia.creative-engine` e `squadia.meta-stack`; o sync cria a configuração da empresa e a conexão que libera as ferramentas para todos os agentes.
 5. Navega o webview para `/squadia?__squadia_token=...`; a UI remove o token da URL e o usa em `x-squadia-token` nas chamadas `/api/squadia/*`.
 
 ## Começando

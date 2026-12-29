@@ -107,6 +107,15 @@ loopback persistida em `app_data_dir/paperclip-server-port` (reutilizada entre r
 - `tauri-plugin-updater` registrado; artefatos de atualização só são gerados
   quando o pubkey/endpoint são fornecidos no build (ver `docs/RELEASE.md`).
 
+### 7. Creative Engine (produção de artefatos)
+
+- **Capability mínima no core**: plugins só anexam arquivos com `issue.attachments.write`; o host valida empresa/issue/visibilidade, tipo permitido, limites de tamanho (100 MB geral / 200 MB vídeo), sanitiza SVG e grava no storage do Paperclip, registrando atividade.
+- **Origens de arquivo restritas**: `filePath` só é aceito dentro do diretório de dados do Creative Engine ou de `SQUADIA_CREATIVE_ALLOWED_ROOTS`; anexos e artefatos são resolvidos por id com escopo de empresa. Caminhos fora dos diretórios autorizados retornam `path_not_allowed`.
+- **Processos isolados**: FFmpeg, Piper, whisper.cpp e Chromium rodam via `spawn` sem shell, com allowlist do catálogo, ambiente mínimo (sem segredos herdados), timeout/abort e saída limitada. HTML é renderizado com JavaScript desativado, DNS externo bloqueado e perfil temporário; SVG é sanitizado antes do Resvg.
+- **Downloads verificados**: somente HTTPS; SHA-256 e tamanho são comparados antes de extrair; arquivos compactados têm proteção contra path traversal e limites de entradas/tamanho. FFmpeg distribuído é build LGPL (sem componentes GPL); Piper/whisper/vozes/modelos exigem autorização explícita. Nenhum segredo é gravado em logs, config ou artefatos.
+- **Provedores externos opcionais**: desativados por padrão (`externalProvidersEnabled`); credenciais apenas como `secret_ref` resolvido em tempo de chamada; provedores pagos exigem `allowPaidProviders`, `maxCostCentsPerJob` e `authorizeSpend: true`; chamadas e custos estimados ficam registrados em `creative_provider_usage`.
+- **Aprovação e publicação**: nenhuma ferramenta publica em redes ou ativa gasto; entregas finais podem criar cartão `request_confirmation` na issue via `creative_request_approval`.
+
 ## Recomendações futuras
 
 - Avaliar assinatura/verificação dos recursos empacotados no updater.
