@@ -14,6 +14,12 @@ sidecar, gera uma configuração de release temporária que inclui os recursos
 `../squadia-bundle`, `resources/paperclip-runtime.tar.gz` e `resources/node`, e
 chama `tauri build --config`.
 
+Em checkout limpo (CI), `prepare-sidecar.mjs` compila primeiro os pacotes de
+workspace que exportam apenas `dist` (`@paperclipai/shared` e
+`@paperclipai/plugin-sdk`, via `ensure-build-deps`) antes de buildar UI, server
+e os plugins SquadIA; sem isso o `tsc` do server falha em
+`Cannot find module '@paperclipai/plugin-sdk'`.
+
 ## Comandos
 
 ```bash

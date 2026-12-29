@@ -3,7 +3,20 @@ import { test } from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { removeDanglingSymlinks, shouldPruneLargeFile, shouldPrunePackageName } from "./prepare-sidecar.mjs";
+import { paperclipBuildSteps, removeDanglingSymlinks, shouldPruneLargeFile, shouldPrunePackageName } from "./prepare-sidecar.mjs";
+
+test("compiles workspace plugin SDK deps before building Paperclip server and plugins", () => {
+  const steps = paperclipBuildSteps("/repo/paperclip");
+  assert.equal(steps[0].command, "pnpm");
+  assert.deepEqual(steps[0].args, ["--dir", "/repo/paperclip", "--filter", "@paperclipai/plugin-sdk", "ensure-build-deps"]);
+  assert.equal(steps[0].options.cwd, "/repo/paperclip");
+  const uiDist = steps.findIndex((step) => step.args.at(-1) === "prepare:ui-dist");
+  const serverBuild = steps.findIndex((step) => step.args.at(-1) === "build");
+  assert.ok(uiDist > 0 && serverBuild > uiDist);
+  const skipped = paperclipBuildSteps("/repo/paperclip", { skipBuild: true });
+  assert.equal(skipped.length, 1);
+  assert.ok(skipped[0].args.includes("ensure-build-deps"));
+});
 
 test("prunes platform binary packages for agents SquadIA does not use", () => {
   for (const name of [

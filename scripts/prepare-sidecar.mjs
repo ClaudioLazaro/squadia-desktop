@@ -243,18 +243,46 @@ export function packRuntime(stageDir, archivePath) {
   }
 }
 
+/**
+ * Builds the workspace packages the server and plugins import from `dist`
+ * before compiling them. A fresh CI checkout has no `packages/plugins/sdk/dist`
+ * or `packages/shared/dist`, so building `@paperclipai/server` alone fails on
+ * `@paperclipai/plugin-sdk` types; the SDK script compiles shared + plugin-sdk
+ * in dependency order and reuses certified output when nothing changed.
+ */
+export function paperclipBuildSteps(paperclipDir, { skipBuild = false } = {}) {
+  const steps = [{
+    command: "pnpm",
+    args: ["--dir", paperclipDir, "--filter", "@paperclipai/plugin-sdk", "ensure-build-deps"],
+    options: { cwd: paperclipDir },
+  }];
+  if (!skipBuild) {
+    steps.push(
+      {
+        command: "pnpm",
+        args: ["--dir", paperclipDir, "--filter", "@paperclipai/server", "run", "prepare:ui-dist"],
+        options: {},
+      },
+      {
+        command: "pnpm",
+        args: ["--dir", paperclipDir, "--filter", "@paperclipai/server", "run", "build"],
+        options: { cwd: paperclipDir },
+      },
+    );
+  }
+  return steps;
+}
+
 function main() {
   const args = new Set(process.argv.slice(2));
   const skipBuild = args.has("--skip-build");
   const keepHeavyAgents = args.has("--keep-heavy-agents");
   const keepUnpacked = args.has("--keep-unpacked");
 
-  if (!skipBuild) {
-    run("pnpm", ["--dir", PAPERCLIP_DIR, "--filter", "@paperclipai/server", "run", "prepare:ui-dist"]);
-    run("pnpm", ["--dir", PAPERCLIP_DIR, "--filter", "@paperclipai/server", "run", "build"], {
-      cwd: PAPERCLIP_DIR,
-    });
-  } else if (!fs.existsSync(path.join(PAPERCLIP_DIR, "server", "dist", "index.js"))) {
+  for (const step of paperclipBuildSteps(PAPERCLIP_DIR, { skipBuild })) {
+    run(step.command, step.args, step.options);
+  }
+  if (skipBuild && !fs.existsSync(path.join(PAPERCLIP_DIR, "server", "dist", "index.js"))) {
     throw new Error("paperclip/server/dist/index.js not found; run without --skip-build first.");
   }
 
