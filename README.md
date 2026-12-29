@@ -45,7 +45,8 @@ O usuário escolhe o idioma no menu da conta (canto inferior esquerdo → **Idio
 - **Textos da interface**: `paperclip/ui/src/i18n/app/{en,pt-BR,es}.json` (navegação, conta, tema, chat, tarefas, etc.) — validação de paridade em `i18n/app-locales.test.ts`.
 - **Jornada SquadIA**: `paperclip/ui/src/i18n/squadia-text.ts` cobre Agência SquadIA, abas Hoje/Campanhas/WhatsApp/Conexões, Wizard e Diagnóstico nos três idiomas (com interpolação `{var}`).
 - **Splash**: `frontend/index.html` detecta o idioma do sistema (`navigator.language`) e traduz mensagens de status.
-- **Fora do escopo desta camada**: mensagens geradas pelo servidor/agentes (conteúdo de conversas, erros de API) e telas administrativas profundas do Paperclip que ainda não usam `useTranslation` continuam no idioma original.
+- **Fallback automático (telas administrativas do Paperclip)**: `paperclip/ui/src/i18n/auto/{pt-BR,es}.json` (~6.6 mil textos estáticos traduzidos em lote via Google Translate, revisáveis) aplicados por `i18n/dom-translator.ts` em nós de texto e atributos `placeholder`/`title`/`aria-label`, sem tocar em conteúdo de editor/código/agentes. Textos já traduzidos pelos hooks explícitos são preservados.
+- **Fora do escopo**: mensagens geradas pelo servidor/agentes (conteúdo de conversas, erros de API) e textos dinâmicos montados em runtime (contagens, datas) permanecem no idioma de origem.
 
 ## Funcionalidades da camada SquadIA (`/api/squadia`)
 
