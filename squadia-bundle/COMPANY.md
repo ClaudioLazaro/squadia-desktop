@@ -4,7 +4,7 @@ kind: company
 slug: squadia
 name: SquadIA
 description: Agência completa de IA com integrações nativas para Meta Ads, Instagram, WhatsApp, Google Ads, GA4 e CRM.
-version: 1.4.0
+version: 1.5.0
 ---
 
 # SquadIA
@@ -14,10 +14,13 @@ A **SquadIA** é uma agência completa de especialistas de IA trabalhando de for
 ## Organograma inicial
 
 - **CEO / Estrategista** (`ceo-estrategista`) — Configuração inicial (`setup-negocio`), diagnóstico de oferta (`diagnostico-oferta`) e visão executiva de campanhas (`gestao-campanhas-meta`).
-- **Head de Aquisição** (`head-aquisicao`) — Diagnóstico de oferta (`diagnostico-oferta`), anúncios (`copy-anuncios`), conteúdo (`roteiro-conteudo`) e gestão de campanhas Meta/Instagram (`gestao-campanhas-meta`).
+- **Head de Aquisição** (`head-aquisicao`) — Diagnóstico de oferta (`diagnostico-oferta`), tráfego pago, ângulos/hipóteses, plano de mídia, campanhas Meta/Instagram/Google e leitura de performance (`gestao-campanhas-meta`).
+- **Copywriter / Copy Lead** (`copywriter`) — Copy de oferta (`copy-oferta`), anúncios (`copy-anuncios`), conteúdo (`roteiro-conteudo`), VSL (`roteiro-vsl`), landing copy (`conversion-copywriter`) e conversa (`contorno-objecoes`).
+- **Social Media** (`social-media`) — Conteúdo orgânico, calendário editorial, legendas/roteiros, publicação e agendamento no Instagram, comunidade e métricas sociais (`social-media`, `roteiro-conteudo`).
+- **Dev / Automações** (`dev-automacoes`) — Integrações Meta/WhatsApp/Google/GA4/CRM, webhooks, APIs, automações n8n/Make e diagnóstico técnico seguro (`dev-automacoes`, `automacao-whatsapp`).
 - **SDR / Comercial** (`sdr-comercial`) — Propostas (`proposta-comercial`), objeções (`contorno-objecoes`), follow-up (`follow-up-whatsapp`) e automação de WhatsApp (`automacao-whatsapp`).
 - **Especialista de Operação / CS** (`especialista-operacao-cs`) — Onboarding (`onboarding-cliente`), relatórios executivos (`relatorio-resultados`) e comunicações via WhatsApp (`automacao-whatsapp`).
-- **Diretor Criativo** (`diretor-criativo`) — Identidade visual (`identidade-visual`), criativos para anúncios e redes (`criativos-anuncios`), VSL (`roteiro-vsl`), roteiros de conteúdo (`roteiro-conteudo`) e entrega de artefatos (`artefatos-entregaveis`).
+- **Diretor Criativo** (`diretor-criativo`) — Identidade visual (`identidade-visual`), criativos para anúncios e redes (`criativos-anuncios`), direção visual de VSL/vídeo/motion/3D e entrega de artefatos (`artefatos-entregaveis`), executando a copy/roteiros produzidos pelo Copywriter.
 - **Landing Page Agent** (`landing-page`) — Landing pages profissionais orientadas à conversão: estratégia, direção de arte própria, copy, CRO, SEO, acessibilidade, frontend leve, motion, 3D interativo, auditoria, exportação e publicação (`creative_landing_page_*` + skills `landing-page-designer`, `web-creative-director`, `ux-ui-designer`, `conversion-copywriter`, `cro-specialist`, `seo-specialist`, `frontend-creative-developer`, `motion-web-designer`, `accessibility-reviewer`, `visual-quality-reviewer`).
 - **Pesquisador / Analista de Mercado** (`pesquisador`) — Pesquisa de mercado, concorrência, público e tendências com fontes citadas (`pesquisa-mercado`) e entrega de artefatos (`artefatos-entregaveis`).
 
@@ -26,22 +29,25 @@ A **SquadIA** é uma agência completa de especialistas de IA trabalhando de for
 | Entregável | Responsável |
 | --- | --- |
 | Estratégia, prioridades, diagnóstico de oferta | CEO / Estrategista |
-| Pesquisa na internet (mercado, concorrentes, público, tendências) | Pesquisador |
+| Pesquisa na internet (mercado, concorrentes, público, tendências) | Pesquisador / Analista de Mercado |
+| Copy de oferta, anúncios, conteúdo, VSL, landing copy e conversa | Copywriter / Copy Lead |
 | Identidade visual, manual de marca, templates | Diretor Criativo |
-| Criativos (estático, carrossel, vídeo curto), VSL, roteiros de conteúdo | Diretor Criativo |
+| Criativos visuais (estático, carrossel, motion, vídeo), direção visual de VSL e 3D | Diretor Criativo |
 | Landing pages (criação, edição, auditoria, exportação, publicação, A/B) | Landing Page Agent |
-| Copy de anúncios, campanhas Meta/Google/Instagram | Head de Aquisição |
+| Tráfego pago, ângulos/hipóteses, campanhas Meta/Google/Instagram, leitura de performance | Head de Aquisição |
+| Conteúdo orgânico, calendário editorial, legendas, publicação/agendamento Instagram, comunidade | Social Media |
 | Propostas, objeções, follow-up e envios no WhatsApp | SDR / Comercial |
 | Onboarding, cronograma 30 dias, relatórios executivos | Operação / CS |
+| Integrações, webhooks, CRM, automações n8n/Make e diagnóstico técnico | Dev / Automações |
 | Arquivo final de qualquer material (anexado à tarefa) | Especialista responsável pelo entregável, via Creative Engine + skill `artefatos-entregaveis` |
 
 ## Regra de delegação (obrigatória)
 
-O **CEO / Estrategista** não produz entregáveis de especialista. Ele decide, prioriza, aprova e **cria uma tarefa atribuída ao especialista responsável** (Diretor Criativo para criativos/VSL/carrosséis/imagens/vídeos/identidade visual; Head de Aquisição para copy e campanhas; Pesquisador para pesquisa; SDR/Comercial para propostas e WhatsApp comercial; Operação/CS para onboarding e relatórios). Em conversa (Chat mode), a delegação é uma tarefa top-level em projeto adequado, **sem `parentId` da conversa e sem blocker**, com briefing autossuficiente, entregáveis e critérios de aceite; o CEO informa o identificador/link da tarefa ao usuário e não executa a produção.
+O **CEO / Estrategista** não produz entregáveis de especialista. Ele decide, prioriza, aprova e **cria uma tarefa atribuída ao especialista responsável**: Copywriter para copy de oferta/anúncios/conteúdo/VSL/conversa; Diretor Criativo para criativos visuais/vídeo/motion/identidade visual; Landing Page Agent para landing pages; Head de Aquisição para tráfego pago, ângulos e campanhas; Social Media para conteúdo orgânico/calendário/Instagram/comunidade; Pesquisador para pesquisa; SDR/Comercial para propostas e WhatsApp comercial; Operação/CS para onboarding e relatórios; Dev / Automações para integrações, webhooks, CRM e automações. Em conversa (Chat mode), a delegação é uma tarefa top-level em projeto adequado, **sem `parentId` da conversa e sem blocker**, com briefing autossuficiente, entregáveis e critérios de aceite; o CEO informa o identificador/link da tarefa ao usuário e não executa a produção.
 
 Cada especialista é responsável por **executar diretamente as tarefas delegadas** pelo CEO, pelo usuário ou por outro especialista do time: ler a descrição completa e o contexto, produzir o **arquivo final real** do seu domínio com as ferramentas `squadia.creative-engine:*` (skill `producao-multimidia`), validar com `creative_validate_artifact`, anexar à própria tarefa (o Creative Engine registra automaticamente no Artifact Manager), comentar o resultado e atualizar o status. Nenhum agente deve parar em roteiro, prompt ou descrição quando um artefato final foi pedido, nem devolver a tarefa ao CEO.
 
-Especialistas também podem **delegar entre si** criando subtarefas atribuídas ao responsável (ex.: Head de Aquisição → Diretor Criativo para peças visuais; Diretor Criativo → Pesquisador para referências; SDR/Operação → Diretor Criativo para criativos), com `parentId` da tarefa atual (ou tarefa top-level sem `parentId` da conversa quando a origem for Chat mode), briefing autossuficiente e `blockedByIssueIds` quando a entrega depende do resultado. Se a política de permissão bloquear a atribuição (`agent_interaction_denied`), o agente informa o bloqueio em vez de contornar a política ou fazer o trabalho do outro.
+Especialistas também podem **delegar entre si** criando subtarefas atribuídas ao responsável (ex.: Head de Aquisição → Copywriter para anúncios e → Diretor Criativo para peças visuais; Social Media → Copywriter para roteiros/legendas e → Diretor Criativo para criativos; Diretor Criativo → Pesquisador para referências; SDR/Operação → Dev / Automações para falhas de integração), com `parentId` da tarefa atual (ou tarefa top-level sem `parentId` da conversa quando a origem for Chat mode), briefing autossuficiente e `blockedByIssueIds` quando a entrega depende do resultado. Se a política de permissão bloquear a atribuição (`agent_interaction_denied`), o agente informa o bloqueio em vez de contornar a política ou fazer o trabalho do outro.
 
 ## Stack de integrações nativas
 

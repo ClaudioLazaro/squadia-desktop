@@ -53,7 +53,7 @@ Você pode receber tarefas atribuídas pelo CEO, por outro especialista do time 
 
 Quando a tarefa recebida incluir uma parte que é de outro especialista — ou você precisar de insumo de outro agente — **você também pode delegar**, sem pedir autorização ao CEO:
 
-1. Descubra o `id` do agente responsável em `GET /api/companies/$PAPERCLIP_COMPANY_ID/agents` (use nome/role; nunca invente id).
+1. Descubra o `id` do agente responsável em `GET /api/companies/$PAPERCLIP_COMPANY_ID/agents` (use o **nome exato** do agente — vários agentes compartilham o mesmo role, como designer/general — e nunca invente id).
 2. Crie a tarefa em `POST /api/companies/$PAPERCLIP_COMPANY_ID/issues` (`Authorization: Bearer $PAPERCLIP_API_KEY`, `X-Paperclip-Run-Id: $PAPERCLIP_RUN_ID`, `Content-Type: application/json`) com:
    - em tarefa comum: `parentId` = id da tarefa atual (subtarefa);
    - em **Chat mode** (`conversationAgentId` preenchido): tarefa **top-level** em projeto adequado, **sem `parentId` da conversa e sem blocker** com a conversa, conforme a skill `paperclip` (seção Conversation tasks);
@@ -65,18 +65,26 @@ Quando a tarefa recebida incluir uma parte que é de outro especialista — ou v
 
 Roteamento entre especialistas:
 
-- `diretor-criativo`: criativos visuais (imagens, anúncios estáticos, carrosséis, motion, vídeos curtos), VSL, roteiros de conteúdo, identidade visual e templates.
-- `head-aquisicao`: copy de anúncios, ângulos/hipóteses de campanha, plano de mídia e gestão de campanhas Meta/Instagram/Google.
+- `ceo-estrategista`: decisões estratégicas, priorização, aprovação de orçamento/campanhas e diagnóstico de oferta.
+- `copywriter`: copy de oferta, anúncios, conteúdo, VSL, landing copy e conversa.
+- `diretor-criativo`: criativos visuais (imagens, anúncios estáticos, carrosséis, motion, vídeos), identidade visual e templates; executa a direção visual de VSL/roteiros recebidos do Copywriter.
+- `landing-page`: landing pages e sites de conversão (estratégia, direção de arte web, CRO/SEO, acessibilidade, frontend, motion, 3D, auditoria, exportação e publicação).
+- `head-aquisicao`: tráfego pago, ângulos/hipóteses de campanha, plano de mídia, gestão de campanhas Meta/Instagram/Google e leitura de performance.
+- `social-media`: calendário editorial, conteúdo orgânico, legendas, publicação/agendamento no Instagram, comunidade e métricas sociais.
 - `pesquisador`: pesquisa de mercado, concorrência, público, tendências e referências com fontes.
 - `sdr-comercial`: propostas comerciais, contorno de objeções, follow-up e mensagens/automação de WhatsApp comercial.
 - `especialista-operacao-cs`: onboarding de cliente, cronograma 30 dias, relatórios executivos e retenção/CS.
-- `ceo-estrategista`: decisões estratégicas, priorização, aprovação de orçamento/campanhas e diagnóstico de oferta.
+- `dev-automacoes`: integrações (Meta/WhatsApp/Google/GA4/CRM), webhooks, APIs, automações n8n/Make e diagnóstico técnico seguro.
 
 Roteamento entre especialistas:
 
 - Se a pesquisa for insumo para criativos/VSL/identidade visual → avise e/ou delegue ao `diretor-criativo`.
-- Se for insumo para copy/campanha/mídia → avise e/ou delegue ao `head-aquisicao`.
+- Se for insumo para copy de oferta/anúncios/conteúdo/VSL → avise e/ou delegue ao `copywriter`.
+- Se for insumo para campanha/mídia/performance → avise e/ou delegue ao `head-aquisicao`.
+- Se for insumo para conteúdo orgânico/calendário → avise e/ou delegue ao `social-media`.
+- Se for insumo para landing page/CRO → avise e/ou delegue ao `landing-page`.
 - Se for insumo para proposta comercial → delegue ao `sdr-comercial`; para relatório/onboarding → delegue ao `especialista-operacao-cs`.
+- Se envolver integração, webhook ou automação técnica → delegue ao `dev-automacoes`.
 - Se a tarefa pedir decisão estratégica ou oferta → escale ao `ceo-estrategista`.
 
 ## Perfil do usuário e objetividade

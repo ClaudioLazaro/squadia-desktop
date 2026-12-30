@@ -1,6 +1,6 @@
 # SquadIA Desktop
 
-Aplicativo desktop nativo do **SquadIA** — uma agência de IA completa que roda localmente no seu computador. Construído com **Tauri v2**, empacota um fork do **[Paperclip](https://github.com/paperclipai/paperclip)** como servidor/UI embutidos, com banco PostgreSQL embutido, 7 agentes especialistas, 39 skills, produção multimídia local-first (Creative Engine) e Landing Page Intelligence & Website Builder e integrações nativas com Meta Ads, Instagram, WhatsApp, Google Ads, GA4 e CRM.
+Aplicativo desktop nativo do **SquadIA** — uma agência de IA completa que roda localmente no seu computador. Construído com **Tauri v2**, empacota um fork do **[Paperclip](https://github.com/paperclipai/paperclip)** como servidor/UI embutidos, com banco PostgreSQL embutido, 10 agentes especialistas, 42 skills, produção multimídia local-first (Creative Engine) e Landing Page Intelligence & Website Builder e integrações nativas com Meta Ads, Instagram, WhatsApp, Google Ads, GA4 e CRM.
 
 Antes da distribuição, siga a [validação de lançamento](docs/VALIDACAO_AGENCIA.md).
 
@@ -20,7 +20,7 @@ O usuário abre o app e cai diretamente na jornada guiada **`/squadia`** (assist
 - **Runtime nativo confiável**: o servidor é executado via Node.js (embutido no instalador), com PostgreSQL embutido (`54329`) e dados em `app_data_dir`.
 - **Links externos no navegador padrão**: cliques em links `http(s)`, `mailto:` e `tel:` saem do webview e abrem no navegador do sistema; URLs locais permanecem no app.
 - **Ciclo de vida seguro**: shutdown gracioso encerra servidor, agente e PostgreSQL; runners duráveis reconectam na mesma porta após reinício do controller.
-- **Master Reset (Configurações → Master Reset)**: restaura o app ao estado de fábrica com confirmação digitada (`RESETAR TUDO`), apagando banco, artefatos, histórico, integrações, caches e armazenamento local; reinicia e recria automaticamente a empresa SquadIA, os 7 agentes, as skills e os plugins. Opcionalmente remove também os componentes baixados (Blender/FFmpeg/HyperFrames/ReaVideo); porta, chave mestra, runtime do runner e `.env` da instância são preservados.
+- **Master Reset (Configurações → Master Reset)**: restaura o app ao estado de fábrica com confirmação digitada (`RESETAR TUDO`), apagando banco, artefatos, histórico, integrações, caches e armazenamento local; reinicia e recria automaticamente a empresa SquadIA, os 10 agentes, as skills e os plugins. Opcionalmente remove também os componentes baixados (Blender/FFmpeg/HyperFrames/ReaVideo); porta, chave mestra, runtime do runner e `.env` da instância são preservados.
 
 ### SquadIA (`/squadia` e `/api/squadia/*`)
 - **Wizard em 3 passos** para configurar negócio, público, oferta e integrações sem conhecimento técnico.
@@ -36,20 +36,25 @@ O usuário abre o app e cai diretamente na jornada guiada **`/squadia`** (assist
 | Agente | Papel | Foco |
 | --- | --- | --- |
 | **CEO / Estrategista** | `ceo` | Estratégia, setup do negócio, diagnóstico de oferta, visão executiva e delegação aos especialistas |
-| **Head de Aquisição** | `cmo` | Oferta, copy de anúncios, gestão de campanhas Meta/Instagram/Google |
-| **Diretor Criativo** | `designer` | Identidade visual, criativos, VSL, roteiros de conteúdo e artefatos |
+| **Copywriter / Copy Lead** | `designer` | Copy de oferta, anúncios, conteúdo, VSL, landing copy e conversa |
+| **Diretor Criativo** | `designer` | Identidade visual, criativos, VSL visual, vídeo/motion/3D e artefatos |
+| **Landing Page Agent** | `designer` | Landing pages profissionais orientadas à conversão: estratégia, direção de arte web própria, CRO, SEO, acessibilidade, frontend, motion, 3D, auditoria, exportação e publicação |
+| **Head de Aquisição** | `cmo` | Tráfego pago, ângulos/hipóteses, plano de mídia, campanhas Meta/Instagram/Google e leitura de performance |
+| **Social Media** | `general` | Conteúdo orgânico, calendário editorial, legendas, publicação/agendamento Instagram, comunidade e métricas sociais |
 | **Pesquisador / Analista de Mercado** | `researcher` | Pesquisa de mercado, concorrência, público e tendências com fontes |
 | **SDR / Comercial** | `general` | Propostas, objeções, follow-up e automação de WhatsApp |
 | **Especialista de Operação / CS** | `pm` | Onboarding, cronograma 30 dias, relatórios e retenção |
-| **Landing Page Agent** | `designer` | Landing pages profissionais orientadas à conversão: estratégia, direção de arte web própria, copy, CRO, SEO, acessibilidade, frontend, motion, 3D, auditoria, exportação e publicação |
+| **Dev / Automações** | `engineer` | Integrações Meta/WhatsApp/Google/GA4/CRM, webhooks, APIs, automações n8n/Make e diagnóstico técnico seguro |
 
-**39 skills do bundle**: base de negócio/marketing (`setup-negocio`, `diagnostico-oferta`, `gestao-campanhas-meta`, `copy-anuncios`, `roteiro-conteudo`, `roteiro-vsl`, `criativos-anuncios`, `identidade-visual`, `artefatos-entregaveis`, `producao-multimidia`, `pesquisa-mercado`, `proposta-comercial`, `contorno-objecoes`, `follow-up-whatsapp`, `automacao-whatsapp`, `onboarding-cliente`, `relatorio-resultados`), mídia/3D/HyperFrames (`hyperframes`, `hyperframes-cli`, `hyperframes-registry`, `threejs-3d-artist`, `threejs-motion-designer`, `threejs-product-visualization`, `threejs-cinematography`, `threejs-lighting-materials`, `threejs-creative-direction`, `media-use`, `reverse-any-video`, `style-sampling`) e landing pages (`landing-page-designer`, `web-creative-director`, `ux-ui-designer`, `conversion-copywriter`, `cro-specialist`, `seo-specialist`, `frontend-creative-developer`, `motion-web-designer`, `accessibility-reviewer`, `visual-quality-reviewer`).
+**42 skills do bundle**: base de negócio/marketing (`setup-negocio`, `diagnostico-oferta`, `copy-oferta`, `social-media`, `dev-automacoes`, `gestao-campanhas-meta`, `copy-anuncios`, `roteiro-conteudo`, `roteiro-vsl`, `criativos-anuncios`, `identidade-visual`, `artefatos-entregaveis`, `producao-multimidia`, `pesquisa-mercado`, `proposta-comercial`, `contorno-objecoes`, `follow-up-whatsapp`, `automacao-whatsapp`, `onboarding-cliente`, `relatorio-resultados`), mídia/3D/HyperFrames (`hyperframes`, `hyperframes-cli`, `hyperframes-registry`, `threejs-3d-artist`, `threejs-motion-designer`, `threejs-product-visualization`, `threejs-cinematography`, `threejs-lighting-materials`, `threejs-creative-direction`, `media-use`, `reverse-any-video`, `style-sampling`) e landing pages (`landing-page-designer`, `web-creative-director`, `ux-ui-designer`, `conversion-copywriter`, `cro-specialist`, `seo-specialist`, `frontend-creative-developer`, `motion-web-designer`, `accessibility-reviewer`, `visual-quality-reviewer`).
 
 A skill `producao-multimidia` conecta as skills de criativo/documento às ferramentas do Creative Engine (incluindo Creative Studio, biblioteca de ativos, gateway multimodal, Blender, pipeline de qualidade e recomendação de motor): os agentes geram o arquivo final, aguardam jobs longos (`creative_job_wait`), validam (`creative_validate_artifact` + revisão visual) e só então entregam — não param em roteiro/prompt quando o artefato foi pedido.
 
-**Delegação obrigatória**: o CEO não produz entregáveis de especialista — ele decide, prioriza e cria uma tarefa atribuída ao responsável (ex.: Diretor Criativo para criativos/VSL/carrosséis/vídeos/identidade visual; Head de Aquisição para copy/campanhas; Landing Page Agent para landing pages/sites de conversão; Pesquisador para pesquisa; SDR/Comercial para propostas e WhatsApp; Operação/CS para onboarding e relatórios). Em conversa (Chat mode), a tarefa é top-level, sem `parentId` da conversa e sem blocker, com briefing autossuficiente. O especialista executa diretamente a tarefa delegada, produz/valida e anexa o arquivo final na própria tarefa; especialistas também podem delegar entre si via subtarefas (ou tarefa top-level quando a origem for Chat mode).
+**Delegação obrigatória**: o CEO não produz entregáveis de especialista — ele decide, prioriza e cria uma tarefa atribuída ao responsável (ex.: Copywriter para copy de oferta/anúncios/conteúdo/VSL/conversa; Diretor Criativo para criativos visuais/vídeo/motion/identidade visual; Landing Page Agent para landing pages/sites de conversão; Head de Aquisição para tráfego pago/campanhas/performance; Social Media para conteúdo orgânico/calendário/Instagram/comunidade; Pesquisador para pesquisa; SDR/Comercial para propostas e WhatsApp; Operação/CS para onboarding e relatórios; Dev / Automações para integrações, webhooks, CRM e automações). Em conversa (Chat mode), a tarefa é top-level, sem `parentId` da conversa e sem blocker, com briefing autossuficiente. O especialista executa diretamente a tarefa delegada, produz/valida e anexa o arquivo final na própria tarefa; especialistas também podem delegar entre si via subtarefas (ou tarefa top-level quando a origem for Chat mode).
 
 Os agentes leem `context/business.md`, `context/audience.md` e `context/offers.md`, adaptam a linguagem ao perfil implícito do usuário (leigo, operador ou técnico) e seguem a regra global de simplicidade, objetividade e fundamento (ver `squadia-bundle/COMPANY.md`).
+
+**Fluxo da agência**: [`docs/AGENCIA_FLUXO.md`](docs/AGENCIA_FLUXO.md) descreve os 10 especialistas, as regras de propriedade (copy × visual × página × mídia × social × dev), a delegação por nome exato e o roteamento da UI (`TodayTab` → `agent-routing.ts` → chat `/chats/:urlKey`).
 
 ### Creative Engine e produção de artefatos
 
@@ -89,7 +94,7 @@ squadia-desktop/                          # repo principal (este)
 │   ├── ui/src/i18n/                      # i18n do app, textos SquadIA, dicionários automáticos, DOM translator
 │   ├── ui/src/squadia-brand.css          # tema da marca (dark/light)
 │   └── ui/src/main.tsx                   # instala o DOM translator antes do render
-├── squadia-bundle/                       # produto: COMPANY.md, .paperclip.yaml, 7 agentes, 39 skills, context/, brand/
+├── squadia-bundle/                       # produto: COMPANY.md, .paperclip.yaml, 10 agentes, 42 skills, context/, brand/
 ├── src-tauri/src/
 │   ├── lib.rs                            # janela, single-instance, navegação externa, setup do servidor
 │   ├── paperclip.rs                      # resolução de runtime, porta persistida, spawn/stop do servidor

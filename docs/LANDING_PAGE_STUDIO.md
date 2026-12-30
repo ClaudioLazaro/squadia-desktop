@@ -148,7 +148,7 @@ Os adaptadores externos foram verificados contra um servidor HTTP local de teste
 
 - **Agente** `landing-page` (“Landing Page Agent — Landing Page Designer & Web Creative Director”, reportsTo `diretor-criativo`) em `squadia-bundle/agents/landing-page/AGENTS.md`.
 - **10 skills** em `squadia-bundle/skills/`: `landing-page-designer`, `web-creative-director`, `ux-ui-designer`, `conversion-copywriter`, `cro-specialist`, `seo-specialist`, `frontend-creative-developer`, `motion-web-designer`, `accessibility-reviewer`, `visual-quality-reviewer`.
-- Roteamento atualizado em `COMPANY.md`, `.paperclip.yaml`, CEO e Diretor Criativo: pedidos de landing page são delegados ao `landing-page`, que executa diretamente com as 10 tools e colabora com Head de Aquisição (ângulos/UTMs), SDR (leads), Operação/CS (relatórios) e Pesquisador (mercado).
+- Roteamento atualizado em `COMPANY.md`, `.paperclip.yaml`, CEO e Diretor Criativo: pedidos de landing page são delegados ao `landing-page`, que executa diretamente com as 10 tools e colabora com Copywriter (copy/headlines), Head de Aquisição (ângulos/UTMs), Social Media (divulgação), Dev / Automações (DNS/hospedagem/webhooks), SDR (leads), Operação/CS (relatórios) e Pesquisador (mercado). Ver `docs/AGENCIA_FLUXO.md`.
 - A correção de sincronização do bundle (`seed.rs`) passou a casar agentes por **nome** antes de role e só usar role como fallback quando ele é único no bundle, evitando que dois agentes com role `designer` (Diretor Criativo e Landing Page Agent) se sobrescrevam.
 
 ## 9. Demonstração real (7 casos)

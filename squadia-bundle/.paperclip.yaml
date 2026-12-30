@@ -5,12 +5,15 @@ company:
 sidebar:
   agents:
     - ceo-estrategista
-    - head-aquisicao
+    - copywriter
     - diretor-criativo
+    - landing-page
+    - head-aquisicao
+    - social-media
     - pesquisador
     - sdr-comercial
     - especialista-operacao-cs
-    - landing-page
+    - dev-automacoes
 agents:
   ceo-estrategista:
     role: ceo
@@ -25,7 +28,25 @@ agents:
     adapter:
       type: claude_local
       config: {}
-    capabilities: "Diagnóstico de oferta, criação de anúncios (Meta/Google Ads), roteiros de conteúdo e operação nativa de campanhas Meta/Instagram."
+    capabilities: "Diagnóstico de oferta, tráfego pago, ângulos/hipóteses de campanha, plano de mídia, operação nativa de campanhas Meta/Instagram/Google e leitura de performance."
+  copywriter:
+    role: designer
+    adapter:
+      type: claude_local
+      config: {}
+    capabilities: "Copy de oferta, anúncios, conteúdo, VSL, landing copy e conversa: promessa, mecanismo, objeções, provas reais e CTAs prontos para cada canal."
+  social-media:
+    role: general
+    adapter:
+      type: claude_local
+      config: {}
+    capabilities: "Estratégia orgânica, calendário editorial, roteiros e legendas para redes, publicação/agendamento no Instagram, comunidade e leitura de métricas sociais."
+  dev-automacoes:
+    role: engineer
+    adapter:
+      type: claude_local
+      config: {}
+    capabilities: "Diagnóstico e configuração de integrações, webhooks, APIs, CRM e automações (n8n/Make), validação de payloads e documentação técnica segura."
   sdr-comercial:
     role: general
     adapter:
@@ -43,7 +64,7 @@ agents:
     adapter:
       type: claude_local
       config: {}
-    capabilities: "Identidade visual e manual de marca, criativos para anúncios e redes, VSL, roteiros de conteúdo e produção de artefatos visuais."
+    capabilities: "Identidade visual e manual de marca, criativos para anúncios e redes, direção visual de VSL/vídeo/motion/3D e produção de artefatos visuais."
   landing-page:
     role: designer
     adapter:
