@@ -1,6 +1,6 @@
 # Three.js no SquadIA Creative Engine e HyperFrames (fb28)
 
-Documento de referência da integração do **Three.js 0.188.0** como camada 3D em tempo real compartilhada entre o HyperFrames, o Creative Studio e as ferramentas dos agentes (12 ferramentas `creative_3d_*`, total **99 tools** `creative_*`).
+Documento de referência da integração do **Three.js 0.188.0** como camada 3D em tempo real compartilhada entre o HyperFrames, o Creative Studio e as ferramentas dos agentes (12 ferramentas `creative_3d_*`; total atual **109 tools** `creative_*` com o Landing Page Engine).
 
 ## 1. Diagnóstico inicial da arquitetura
 

@@ -78,6 +78,7 @@ Quando a tarefa recebida incluir uma parte que é de outro especialista — ou v
 Roteamento entre especialistas:
 
 - `diretor-criativo`: criativos visuais (imagens, anúncios estáticos, carrosséis, motion, vídeos curtos), VSL, roteiros de conteúdo, identidade visual e templates.
+- `landing-page`: landing pages e sites de conversão (estratégia, direção de arte web própria, copy, CRO, SEO, acessibilidade, frontend leve, motion web, 3D interativo, auditoria, exportação e publicação). Delegue ao Landing Page Agent em vez de produzir landing pages você mesmo; colabore com brand kit, identidade visual e ativos quando ele solicitar.
 - `head-aquisicao`: copy de anúncios, ângulos/hipóteses de campanha, plano de mídia e gestão de campanhas Meta/Instagram/Google.
 - `pesquisador`: pesquisa de mercado, concorrência, público, tendências e referências com fontes.
 - `sdr-comercial`: propostas comerciais, contorno de objeções, follow-up e mensagens/automação de WhatsApp comercial.

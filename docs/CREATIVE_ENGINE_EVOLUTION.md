@@ -1,5 +1,13 @@
 # Creative Engine — Evolução (fb28)
 
+## 3.6 — Landing Page Intelligence & Website Builder (fb28)
+
+- 10 novas tools `creative_landing_page_*` (create, edit, preview, render, audit, optimize, export, publish, ab_test, analyze_reference) e jobs `landing.*`.
+- Schema `squadia.landing.v1` com 7+ arquétipos (SaaS, restaurante/delivery, lançamento, captação de leads, agência, produto digital, 3D interativo) e direções de arte próprias; renderer HTML/CSS/JS estático sem frameworks; auditoria estática + Chromium headless real; otimizador determinístico; export ZIP/HTML/React/Astro/JSON; publicação local e 5 adaptadores externos autorizados.
+- UI: aba **Landing Pages** no `/studio`; rotas de estúdio e rotas públicas de sites/leads/eventos; agente `landing-page` e 10 skills no bundle.
+- Runtime Three.js ganhou `setMaterial` para overrides persistentes de material (troca de acabamentos do palco 3D) e o gerenciador de componentes readota runtime HyperFrames preservado em disco sem novo download.
+- Detalhes completos e evidências dos 7 casos: [`LANDING_PAGE_STUDIO.md`](LANDING_PAGE_STUDIO.md).
+
 Diagnóstico técnico, plano priorizado e registro de implementação da evolução do Creative Engine para produção criativa autônoma, extensível, local-first e multiplataforma.
 
 ## 1. Diagnóstico inicial

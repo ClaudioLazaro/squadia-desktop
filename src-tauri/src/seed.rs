@@ -503,6 +503,32 @@ fn fetch_company_skills(
     Ok(map)
 }
 
+/// Matches a bundle agent to an existing company agent.
+///
+/// Matching by name is always preferred. Role matching is only used as a
+/// fallback when the role is unique inside the bundle: several bundle agents
+/// may legitimately share a role (e.g. Creative Director and Landing Page
+/// Agent are both `designer`), and matching by role alone would overwrite the
+/// wrong agent's instructions and skills.
+fn match_existing_agent_id(
+    frontmatter_name: Option<&str>,
+    frontmatter_role: Option<&str>,
+    bundle_role_count: &std::collections::HashMap<String, usize>,
+    agents_by_name: &std::collections::HashMap<String, String>,
+    agents_by_role: &std::collections::HashMap<String, String>,
+) -> Option<String> {
+    if let Some(name) = frontmatter_name {
+        if let Some(id) = agents_by_name.get(name) {
+            return Some(id.clone());
+        }
+    }
+    let role = frontmatter_role?;
+    if bundle_role_count.get(role).copied().unwrap_or(0) > 1 {
+        return None;
+    }
+    agents_by_role.get(role).cloned()
+}
+
 const VALID_AGENT_ROLES: [&str; 12] = [
     "ceo", "cto", "cmo", "cfo", "security", "engineer", "designer", "pm", "qa", "devops",
     "researcher", "general",
@@ -684,6 +710,7 @@ fn apply_bundle_updates_to_company(
     }
 
     let mut bundle_role_by_slug: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut bundle_role_count: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for (key, value) in files {
         let Some(rest) = key.strip_prefix("agents/") else { continue };
         let Some(slug) = rest.strip_suffix("/AGENTS.md") else { continue };
@@ -691,6 +718,7 @@ fn apply_bundle_updates_to_company(
         let (frontmatter, _) = split_frontmatter(raw);
         if let Some(role) = frontmatter.get("role") {
             bundle_role_by_slug.insert(slug.to_string(), role.clone());
+            *bundle_role_count.entry(role.clone()).or_insert(0) += 1;
         }
     }
 
@@ -700,11 +728,13 @@ fn apply_bundle_updates_to_company(
         let Some(Value::String(raw)) = Some(value) else { continue };
         let (frontmatter, body) = split_frontmatter(raw);
 
-        let existing_id = frontmatter
-            .get("role")
-            .and_then(|role| agents_by_role.get(role))
-            .or_else(|| frontmatter.get("name").and_then(|name| agents_by_name.get(name)))
-            .cloned();
+        let existing_id = match_existing_agent_id(
+            frontmatter.get("name").map(String::as_str),
+            frontmatter.get("role").map(String::as_str),
+            &bundle_role_count,
+            &agents_by_name,
+            &agents_by_role,
+        );
 
         if let Some(agent_id) = existing_id {
             let file_url = format!("{base}/agents/{agent_id}/instructions-bundle/file?path=AGENTS.md");
@@ -831,7 +861,7 @@ fn apply_bundle_updates_to_company(
                     created.to_string().chars().take(200).collect::<String>()
                 ));
             }
-            agents_by_role.insert(role, new_id.clone());
+            agents_by_role.entry(role).or_insert_with(|| new_id.clone());
             agents_by_name.insert(name, new_id);
             updated += 1;
         }
@@ -1198,6 +1228,35 @@ mod tests {
         ];
         assert!(skill_sets_equal(&a, &b));
         assert!(!skill_sets_equal(&a, &["company/c1/a".to_string()]));
+    }
+
+    #[test]
+    fn match_existing_agent_prefers_name_and_ignores_ambiguous_role() {
+        let mut roles = std::collections::HashMap::new();
+        roles.insert("designer".to_string(), "director-id".to_string());
+        roles.insert("ceo".to_string(), "ceo-id".to_string());
+        let names = std::collections::HashMap::new();
+        // Landing Page Agent (designer) must not overwrite the Creative Director
+        // when the bundle has two agents sharing the designer role.
+        let mut bundle_roles = std::collections::HashMap::new();
+        bundle_roles.insert("designer".to_string(), 2usize);
+        bundle_roles.insert("ceo".to_string(), 1usize);
+        assert_eq!(
+            match_existing_agent_id(Some("Landing Page Agent"), Some("designer"), &bundle_roles, &names, &roles),
+            None
+        );
+        // Unique role fallback still works for a renamed agent (e.g. CEO).
+        assert_eq!(
+            match_existing_agent_id(None, Some("ceo"), &bundle_roles, &names, &roles),
+            Some("ceo-id".to_string())
+        );
+        // Name match wins regardless of role ambiguity.
+        let mut names_with_director = std::collections::HashMap::new();
+        names_with_director.insert("Diretor Criativo".to_string(), "director-id".to_string());
+        assert_eq!(
+            match_existing_agent_id(Some("Diretor Criativo"), Some("designer"), &bundle_roles, &names_with_director, &roles),
+            Some("director-id".to_string())
+        );
     }
 
 }

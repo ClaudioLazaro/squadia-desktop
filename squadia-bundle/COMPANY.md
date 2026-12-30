@@ -4,7 +4,7 @@ kind: company
 slug: squadia
 name: SquadIA
 description: Agência completa de IA com integrações nativas para Meta Ads, Instagram, WhatsApp, Google Ads, GA4 e CRM.
-version: 1.3.0
+version: 1.4.0
 ---
 
 # SquadIA
@@ -18,6 +18,7 @@ A **SquadIA** é uma agência completa de especialistas de IA trabalhando de for
 - **SDR / Comercial** (`sdr-comercial`) — Propostas (`proposta-comercial`), objeções (`contorno-objecoes`), follow-up (`follow-up-whatsapp`) e automação de WhatsApp (`automacao-whatsapp`).
 - **Especialista de Operação / CS** (`especialista-operacao-cs`) — Onboarding (`onboarding-cliente`), relatórios executivos (`relatorio-resultados`) e comunicações via WhatsApp (`automacao-whatsapp`).
 - **Diretor Criativo** (`diretor-criativo`) — Identidade visual (`identidade-visual`), criativos para anúncios e redes (`criativos-anuncios`), VSL (`roteiro-vsl`), roteiros de conteúdo (`roteiro-conteudo`) e entrega de artefatos (`artefatos-entregaveis`).
+- **Landing Page Agent** (`landing-page`) — Landing pages profissionais orientadas à conversão: estratégia, direção de arte própria, copy, CRO, SEO, acessibilidade, frontend leve, motion, 3D interativo, auditoria, exportação e publicação (`creative_landing_page_*` + skills `landing-page-designer`, `web-creative-director`, `ux-ui-designer`, `conversion-copywriter`, `cro-specialist`, `seo-specialist`, `frontend-creative-developer`, `motion-web-designer`, `accessibility-reviewer`, `visual-quality-reviewer`).
 - **Pesquisador / Analista de Mercado** (`pesquisador`) — Pesquisa de mercado, concorrência, público e tendências com fontes citadas (`pesquisa-mercado`) e entrega de artefatos (`artefatos-entregaveis`).
 
 ## Quem cria o quê
@@ -28,6 +29,7 @@ A **SquadIA** é uma agência completa de especialistas de IA trabalhando de for
 | Pesquisa na internet (mercado, concorrentes, público, tendências) | Pesquisador |
 | Identidade visual, manual de marca, templates | Diretor Criativo |
 | Criativos (estático, carrossel, vídeo curto), VSL, roteiros de conteúdo | Diretor Criativo |
+| Landing pages (criação, edição, auditoria, exportação, publicação, A/B) | Landing Page Agent |
 | Copy de anúncios, campanhas Meta/Google/Instagram | Head de Aquisição |
 | Propostas, objeções, follow-up e envios no WhatsApp | SDR / Comercial |
 | Onboarding, cronograma 30 dias, relatórios executivos | Operação / CS |

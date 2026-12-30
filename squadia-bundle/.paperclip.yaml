@@ -10,6 +10,7 @@ sidebar:
     - pesquisador
     - sdr-comercial
     - especialista-operacao-cs
+    - landing-page
 agents:
   ceo-estrategista:
     role: ceo
@@ -43,6 +44,12 @@ agents:
       type: claude_local
       config: {}
     capabilities: "Identidade visual e manual de marca, criativos para anúncios e redes, VSL, roteiros de conteúdo e produção de artefatos visuais."
+  landing-page:
+    role: designer
+    adapter:
+      type: claude_local
+      config: {}
+    capabilities: "Landing pages profissionais orientadas à conversão: estratégia, arquitetura de informação, direção de arte própria, copy, CRO, SEO técnico/semântico, acessibilidade WCAG 2.2 AA, frontend leve, motion, 3D interativo, auditoria automatizada, exportação e publicação."
   pesquisador:
     role: researcher
     adapter:
