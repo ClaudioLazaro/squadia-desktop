@@ -92,6 +92,7 @@ O gate roda no create, na edição, na materialização, na validação, no expo
 - CLI/Chromium/FFmpeg rodam em workspace por job, com `HOME`, `TMPDIR`, config/cache/histórico isolados, sem segredos no ambiente, rede bloqueada por padrão (`PRODUCER_RESTRICT_PAGE_NETWORK=1`), telemetria/update check desligados e `--factory-startup` não aplicável (Chromium headless-shell gerenciado).
 - Preview: rota `/api/squadia/creative/hyperframes/projects/:projectId/view/:companyId/index.html`; token de sessão pode ser enviado por query apenas na carga inicial, que define cookie `squadia_hf_preview` **HttpOnly; Path=/api/squadia/creative/hyperframes; SameSite=Strict**. O guard só aceita esse cookie em caminhos `/creative/hyperframes/`. Sem token/cookie → 401; empresa errada → 404.
 - CSP da resposta de preview: `default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`.
+- O player embarcado (`ui/public/hyperframes-player.js` + chunks locais + `hyperframe.runtime.iife.js`) é servido localmente, sem CDN. Para funcionar sob `connect-src 'none'`, a rota de preview injeta no `index.html` (somente na resposta HTTP; os arquivos-fonte do projeto não são alterados) o runtime local e um shim de `fetch` em memória com os arquivos de texto do próprio projeto, usado pelo runtime para montar subcomposições via `data-composition-src`. Nenhuma requisição de rede é feita pelo preview; o lint/render continuam sobre os arquivos-fonte originais (sem runtime vendorizado no projeto, preservando o lint determinístico do HyperFrames).
 - `assets/vendor/gsap.min.js` é servido do componente instalado; subcomposições e ativos da biblioteca só são servidos após checagem de empresa/cliente/campanha.
 - O render usa o mesmo material e o mesmo seek determinístico do preview (permitindo comparar pixels snapshot × frame do MP4). A composição não recebe credenciais nem acesso à bridge Tauri.
 
@@ -123,6 +124,7 @@ Tipos de cena suportados pelo gerador: `title`, `statement`, `feature`, `product
 
 - `creative_hyperframes_edit` aceita operações estruturadas (`set_text`, `set_style`, `set_timing`, `set_attribute`, `set_variable`, `set_background`, `add_scene`, `remove_scene`, `set_transition`, `replace_asset`) e instruções em linguagem natural (parser determinístico PT/EN). A edição usa `@hyperframes/sdk`, preserva elementos não envolvidos (`changed`/`preserved`), cria nova versão no Studio e permite rollback pela rota existente.
 - `creative_hyperframes_export` gera ZIP com `source/` (HTML/CSS/JS original, subcomposições, GSAP local e ativos autorizados), `hyperframes.json`, `meta.json`, `README.md` e `THIRD_PARTY_NOTICES.md`. O ZIP foi extraído e validado/snapshotado de forma independente pela CLI gerenciada, offline.
+- A aba Motion HTML exibe o **preview animado embarcado** (`@hyperframes/player` lendo o HTML original) e, após o render, também um **player `<video>` inline** do artefato MP4/WebM/MOV com controles e download; o card de render preserva o resultado e a consistência preview × render.
 
 ## 6. Ferramentas nativas (9)
 
@@ -199,6 +201,7 @@ Notas honestas sobre achados de qualidade:
 - Projeto inexistente: HTTP 404.
 - Preview sem token: 401; com token/cookie: 200 com CSP contendo `connect-src 'none'`, `frame-src 'none'`, `object-src 'none'`; subcomposição e GSAP com cookie: 200; empresa errada: 404.
 - Export editável (ZIP de 86 KB do anúncio e 1,0 MB do multi-engine) extraído e validado com a CLI gerenciada em ambiente isolado: `lint ok=true, errorCount=0, warningCount=0`; snapshot offline gerou frames e contact sheet.
+- Preview embarcado validado em Chrome headless real contra o app em execução: `hyperframes-player` definido, iframe do projeto com `data-composition-id="main"` e timelines `main`, `scene-1`, `scene-2`, `scene-3`, conteúdo das cenas renderizado e **zero erros de console/CSP**; render pela UI exibiu `<video>` inline com `readyState=4`, duração 6s, 1080×1080, controles e consistência 99,61%.
 
 ## 11. Licenças e conformidade
 
