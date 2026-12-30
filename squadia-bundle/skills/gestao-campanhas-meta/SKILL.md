@@ -30,7 +30,7 @@ Se alguma estiver ausente, oriente o usuário a abrir a aba **Conexões** no Squ
 ## Passo 3 — Protocolo de segurança obrigatório
 
 1. **Sempre crie novas campanhas em `PAUSED`** — nunca ative gasto real sem confirmação explícita do usuário.
-2. **Antes de alterar orçamento ou pausar/ativar campanhas existentes**, analise os últimos 7 e 30 dias (Gasto, Impressões, Cliques, CTR, CPC, Leads/Conversas e CPL).
+2. **Antes de alterar orçamento ou pausar/ativar campanhas existentes**, analise os últimos 7 e 30 dias (Gasto, Impressões, Cliques, CTR, CPC, leads, conversas, compras e CPL).
 3. **Objetivo recomendado por meta:**
    - Conversas no WhatsApp / Geração de Leads → `OUTCOME_LEADS`
    - Tráfego para site ou landing page → `OUTCOME_TRAFFIC`
@@ -44,4 +44,11 @@ Se alguma estiver ausente, oriente o usuário a abrir a aba **Conexões** no Squ
 1. **Resumo Executivo:** status atual das campanhas em linguagem simples.
 2. **Diagnóstico de Performance:** o que está gerando resultado, o que está desperdiçando verba e qual o CPL real.
 3. **Plano de Ação Prático:** lista numerada do que criar, pausar, escalar ou testar agora (com sugestões de copy alinhadas à skill `copy-anuncios`).
-4. **Confirmação:** antes de ativar qualquer campanha ou aumentar orçamento, faça **1 única confirmação objetiva (sim/não)** com a ação e o custo estimado — nunca um questionário. Sem confirmação explícita, mantenha tudo em `PAUSED`.
+4. **Confirmação.** Apresente a proposta e direcione o cliente a Campanhas. O cliente confirma a ativação e o valor na interface. O conector de orçamento devolve uma proposta sem alterar a verba. Não contorne a aprovação por API ou script.
+
+
+## Campanha guiada
+
+A criação guiada cobre tráfego para site no Brasil, conta BRL e uma ou duas imagens públicas. Para vendas otimizadas por compra, remarketing, regiões específicas e categorias especiais, solicite uma configuração compatível antes de enviar. A criação de uma campanha isolada exige conjunto, peças e anúncios antes de veicular.
+
+Confira página do Facebook, destino público, captura de teste, consentimento, link de atendimento e identificadores de campanha, conjunto e anúncio. Se a preparação falhar, peça a revisão dos objetos pausados na Meta antes de repetir. Diferencie criação, ativação solicitada, revisão e entrega observada.
