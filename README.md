@@ -2,7 +2,9 @@
 
 Aplicativo desktop nativo do **SquadIA** — uma agência de IA completa que roda localmente no seu computador. Construído com **Tauri v2**, empacota um fork do **[Paperclip](https://github.com/paperclipai/paperclip)** como servidor/UI embutidos, com banco PostgreSQL embutido, 7 agentes especialistas, 39 skills, produção multimídia local-first (Creative Engine) e Landing Page Intelligence & Website Builder e integrações nativas com Meta Ads, Instagram, WhatsApp, Google Ads, GA4 e CRM.
 
-O usuário abre o app e cai diretamente na jornada guiada **`/squadia`** (Wizard + abas Hoje, Campanhas, WhatsApp e Conexões) e continua com 100% do Paperclip (Chat, Tasks, Agents, Skills, Routines, Inbox, Artifacts e plugins) na mesma janela.
+Consulte o [guia de campanhas, atribuição e limites](docs/CAMPANHAS.md) antes de autorizar mídia paga.
+
+O usuário abre o app e cai diretamente na jornada guiada **`/squadia`** (assistente, Início, Minha agência, Campanhas, Clientes, Resultados, Conexões e acesso a Materiais) e continua com 100% do Paperclip (Chat, Tasks, Agents, Skills, Routines, Inbox, Artifacts e plugins) na mesma janela.
 
 - Repositório do app: `https://github.com/ClaudioLazaro/squadia-desktop`
 - Fork do Paperclip (submódulo `paperclip/`, branch `squadia`): `https://github.com/ClaudioLazaro/squadia-paperclip`

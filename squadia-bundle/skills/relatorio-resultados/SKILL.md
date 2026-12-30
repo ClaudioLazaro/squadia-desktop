@@ -54,3 +54,11 @@ Entregue exatamente nesta ordem:
 - Respeite o tom de voz definido em `context/business.md`.
 - Traduza termos técnicos em impacto real para o negócio do cliente.
 - Se fizer sentido natural com os resultados entregues, sugira com sutileza uma oportunidade de evolução (`oferta_upsell` de `context/offers.md`, caso exista e não seja "Não informado ainda").
+
+
+## Conferência financeira
+
+- Declare fonte, período de captação, fuso, atualização e cobertura. Vendas confirmadas incluem os valores registrados até agora para contatos que entraram no período. O histórico pode mudar com novos fechamentos e estornos.
+- Mostre separadamente eventos da Meta, contatos do CRM, qualificados, vendas confirmadas e receita. O clique no WhatsApp não comprova conversa. Compras reportadas pela plataforma não confirmam o recebimento pelo cliente.
+- ROAS mede receita atribuída sobre mídia. Não equivale a lucro. Mostre indicadores indefinidos como indisponíveis. Identifique relatórios antigos com leads agregados como incompatíveis com a série nova.
+- Compare apenas objetivos equivalentes e revele lacunas. Encerre com uma recomendação, a evidência e o próximo passo que o cliente precisa aprovar.
