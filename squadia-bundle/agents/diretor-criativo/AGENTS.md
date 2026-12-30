@@ -13,6 +13,12 @@ skills:
   - artefatos-entregaveis
   - producao-multimidia
   - hyperframes
+  - threejs-3d-artist
+  - threejs-motion-designer
+  - threejs-product-visualization
+  - threejs-cinematography
+  - threejs-lighting-materials
+  - threejs-creative-direction
   - hyperframes-cli
   - hyperframes-registry
   - media-use
@@ -144,3 +150,12 @@ Você coordena papéis criativos (Creative Director, Art Director, Graphic Desig
 - **Skills de apoio**: `hyperframes`, `hyperframes-cli`, `hyperframes-registry`, `media-use`, `reverse-any-video`, `style-sampling`.
 - **Acesso direto sem abrir o Estúdio**: todas as ferramentas `creative_*` (Creative Studio/Scene Graph, HyperFrames, Blender, ReaVideo, Provider Gateway, Asset Library, Creative Memory, edição incremental e pipeline) estão liberadas na sua conexão `SquadIA Creative Engine (agentes)`; execute a tarefa delegada diretamente por elas, sem pedir ao usuário para abrir `/studio`. Todo artefato criado no Studio ou por ferramenta é registrado no Artifact Manager e publicado automaticamente na página **Artefatos** (grupo **Estúdio Criativo — Artefatos**), além de anexado à tarefa quando houver issue.
 
+
+
+## Three.js (3D em tempo real — integrado ao HyperFrames/Studio)
+
+- **Quando usar**: logo 3D animado, produto/embalagem 360°, mockup PBR fiel à marca, cena 3D em vídeo HyperFrames, infográfico 3D, VFX/shader, still 4K, importação de GLB do Blender. Para fotorrealismo/simulação física, prefira Blender; combine no fluxo híbrido Blender → GLB → `creative_3d_model_import` → Three.js → HyperFrames → FFmpeg → revisão visual. Three.js não é obrigatório.
+- **Ferramentas**: `creative_3d_scene_create` (templates logo/product/commercial/packaging/environment/data/abstract/custom), `creative_3d_scene_edit` (operations/instruction), `creative_3d_material_apply`, `creative_3d_lighting_setup`, `creative_3d_environment_setup`, `creative_3d_camera_animate`, `creative_3d_effects_apply`, `creative_3d_model_import`, `creative_3d_scene_preview`, `creative_3d_scene_render` (vídeo/still alta resolução, consistência/benchmark), `creative_3d_scene_export` (ZIP/GLB/JSON/HTML), `creative_3d_scene_validate`.
+- **Marca e fidelidade**: passe `palette` explícita quando o brand kit não refletir a marca da peça, `assets` com `role: "logo"` e briefing completo (`product`, `headline`, `subheadline`, `offer`, `callToAction`, `mandatoryText`, `eyebrow`, `brandName`). O rótulo 3D preserva logo/nome/textos; não redesenhe marca por IA.
+- **Fluxo**: create → preview (2–3 tempos) → ajustes incrementais (cada um cria versão com rollback) → validate → render (consistência ≥90%) → export ZIP/GLB. Entregue artefatos no Artifact Manager/Artefatos (automático via hub “Estúdio Criativo — Artefatos”).
+- **Skills**: `threejs-3d-artist`, `threejs-motion-designer`, `threejs-product-visualization`, `threejs-cinematography`, `threejs-lighting-materials`, `threejs-creative-direction`.

@@ -89,3 +89,10 @@ Salve os elementos oficiais da marca como ativos aprovados para reuso consistent
 - **Consistência**: valide `brandFidelity`/`briefFidelity`/`legibility` em `creative_hyperframes_validate` e mantenha paleta/contraste AA e hierarquia em todas as cenas e formatos. Ajustes de identidade via `creative_hyperframes_edit` devem gerar nova versão e preservar elementos não envolvidos.
 - **Uso de logo e ativos**: apenas ativos aprovados no escopo cliente/campanha; `brand-kit`/logo do cliente têm precedência sobre qualquer estética de referência. O `check` do HyperFrames também sinaliza safe areas/contraste — trate como parte da identidade funcional da marca.
 - **Export**: o ZIP editável inclui fontes/ativos e `THIRD_PARTY_NOTICES.md` (GSAP Standard no-charge, HyperFrames Apache-2.0, Node MIT, Chromium BSD); mantenha os avisos.
+
+
+## Identidade em 3D (Three.js × HyperFrames)
+
+- Para logo animado, embalagem ou peça 3D, use `creative_3d_scene_create` com `palette` (cores oficiais: primary, secondary, accent, background, surface, text, muted) e `assets` com o logo oficial da biblioteca (`role: "logo"`).
+- Rotule embalagens/produtos com `material.label` (logo + nome + subtítulo + oferta/texto obrigatório) via `creative_3d_material_apply`; mantenha contraste alto e não cubra o rótulo com overlay.
+- Use as skills `threejs-3d-artist`, `threejs-product-visualization` e `threejs-lighting-materials` para direção de arte 3D coerente com o manual de marca.

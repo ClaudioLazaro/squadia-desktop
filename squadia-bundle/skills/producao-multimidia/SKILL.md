@@ -1,6 +1,6 @@
 ---
 name: producao-multimidia
-description: Produz artefatos finais com qualidade de agência usando o SquadIA Creative Studio & Advanced Media Engine 3.4 (estúdio em camadas/OTIO, biblioteca de ativos aprovados, gateway multimodal, referência audiovisual nativa ReaVideo/VIDEO.md, HyperFrames para composição programática HTML/CSS/JS/GSAP, Blender headless, pipeline de qualidade com revisão real e refinamento limitado, scene graph, vídeo, documentos, áudio e validação) e entrega versionada no Artifact Manager.
+description: Produz artefatos finais com qualidade de agência usando o SquadIA Creative Studio & Advanced Media Engine 3.4 (estúdio em camadas/OTIO, biblioteca de ativos aprovados, gateway multimodal, referência audiovisual nativa ReaVideo/VIDEO.md, HyperFrames para composição programática HTML/CSS/JS/GSAP, Three.js para 3D em tempo real, Blender headless, pipeline de qualidade com revisão real e refinamento limitado, scene graph, vídeo, documentos, áudio e validação) e entrega versionada no Artifact Manager.
 ---
 
 # Produção Multimídia — Creative Studio & Advanced Media Engine 3.0
@@ -213,4 +213,15 @@ O ReaVideo é uma **camada de inteligência audiovisual** (análise, decomposiç
 ## Artefatos visíveis e delegação sem Estúdio
 
 - **Publicação automática em Artefatos**: todo artefato registrado pelo Artifact Manager (render, imagem, vídeo, ZIP editável, relatório, snapshot, análise ReaVideo) é publicado automaticamente na página **Artefatos** da empresa no grupo **Estúdio Criativo — Artefatos** (issue de origem `plugin:squadia.creative-engine`), mesmo sem issue/tarefa associada; quando há tarefa, também é anexado à própria tarefa. O usuário não precisa abrir `/studio` para ver as criações.
-- **Agentes executam direto**: as 87 ferramentas `creative_*` estão liberadas para todos os agentes pela conexão `SquadIA Creative Engine (agentes)`; o CEO delega criativos/motion/vídeo/3D/identidade ao Diretor Criativo, que produz, valida e entrega pelas ferramentas.
+- **Agentes executam direto**: as 99 ferramentas `creative_*` estão liberadas para todos os agentes pela conexão `SquadIA Creative Engine (agentes)`; o CEO delega criativos/motion/vídeo/3D/identidade ao Diretor Criativo, que produz, valida e entrega pelas ferramentas.
+
+
+## Three.js — 3D em tempo real integrado ao HyperFrames e ao Studio (fb28)
+
+- **Quando escolher**: logo 3D, produto/embalagem 360°, mockup PBR, cena 3D dentro de composição HyperFrames, infográfico/dados 3D, VFX/shader, still publicitário de alta resolução, ou modelo GLB vindo do Blender. Three.js é opcional — não force em produções 2D; o orquestrador decide com base em objetivo, fotorrealismo, tempo real, hardware e interatividade.
+- **Ferramentas (12)**: `creative_3d_scene_create`, `creative_3d_scene_edit`, `creative_3d_model_import`, `creative_3d_material_apply`, `creative_3d_environment_setup`, `creative_3d_lighting_setup`, `creative_3d_camera_animate`, `creative_3d_effects_apply`, `creative_3d_scene_preview`, `creative_3d_scene_render`, `creative_3d_scene_export`, `creative_3d_scene_validate`.
+- **Fonte de verdade**: `squadia.3d.scene.v1` em `metadata.three.scene3d` (versionada no Creative Studio, com rollback) + composição HTML/CSS/GSAP derivada, compatível com HyperFrames (canvas WebGL2 sincronizado a `window.__timelines["main"]` por seek determinístico, overlay HTML/CSS e fontes/ativos locais embutidos).
+- **Fluxo**: create → preview (frames reais) → edits incrementais (material/luz/ambiente/câmera/efeitos/instrução) → validate (segurança, lint/check, visual, consistência preview × render, benchmark) → render (MP4/WebM/MOV/GIF ou still PNG/WebP/JPG até 7680 px) → export (ZIP editável, GLB via GLTFExporter, JSON/HTML).
+- **Interoperabilidade**: Blender → GLB → `creative_3d_model_import` → Three.js → HyperFrames → FFmpeg → revisão visual. Documente perdas: Blender perde modificadores/shaders/simulação no glTF; Three → GLB perde GLSL/pós-processamento/HDRI/partículas/overlay.
+- **Skills especializadas**: `threejs-3d-artist`, `threejs-motion-designer`, `threejs-product-visualization`, `threejs-cinematography`, `threejs-lighting-materials`, `threejs-creative-direction`.
+- **Segurança/limites**: runtime local sem CDN/rede (`connect-src 'none'` no preview), shaders GLSL puros validados, sem APIs privilegiadas/Tauri, limites de objetos/luzes/efeitos/texturas, GLB sem recursos remotos. Render final requer o componente HyperFrames (Chromium headless WebGL2 + FFmpeg).

@@ -1,6 +1,6 @@
 ---
 name: media-use
-description: Uso governado de mídia nas produções SquadIA (biblioteca de ativos aprovados, brand kit, Provider Gateway local/remoto, Blender, ReaVideo, HyperFrames, licenças e proveniência). Use antes de reutilizar imagem/vídeo/áudio/logo ou antes de gerar/importar mídia para uma composição.
+description: Uso governado de mídia nas produções SquadIA (biblioteca de ativos aprovados, brand kit, Provider Gateway local/remoto, Blender, Three.js, ReaVideo, HyperFrames, licenças e proveniência). Use antes de reutilizar imagem/vídeo/áudio/logo ou antes de gerar/importar mídia para uma composição.
 ---
 
 # Media Use — mídia aprovada, licenciada e rastreável
@@ -43,3 +43,10 @@ Toda mídia usada numa produção SquadIA (imagem, vídeo, áudio, fonte, logo, 
 - [ ] Texto/logo do cliente vêm do brand kit (não recriados)?
 - [ ] Provedor pago autorizado e custo dentro do teto?
 - [ ] Direitos de referência audiovisual respeitados (técnica, não cópia)?
+
+
+## GLB/HDRI no Three.js
+
+- Modelos GLB/glTF 2.0 e HDRI `.hdr` equirretangulares entram como ativos locais da biblioteca (`creative_3d_model_import` / `assets` com `assetId`); recursos remotos/externos são rejeitados e o preview roda sem rede (`connect-src 'none'`).
+- Preserve proveniência e licença: modelos importados mantêm a licença de origem (confirme direitos antes de uso comercial); o tool registra SHA-256, metadados e limitações de fidelidade Blender ⇄ GLB ⇄ Three.
+- GLBs comprimidos (Draco/KTX2) exigem decoders locais WASM e podem não funcionar em preview com CSP estrita; prefira GLB sem compressão no fluxo local.

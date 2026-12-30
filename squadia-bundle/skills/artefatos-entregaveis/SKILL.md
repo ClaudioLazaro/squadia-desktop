@@ -86,3 +86,9 @@ Entregas do pipeline `creative_production_run` chegam ao Artifact Manager com `p
 
 - **Tudo que é criado no Estúdio Criativo aparece em Artefatos**: o plugin publica automaticamente cada artefato registrado no Artifact Manager (imagens, vídeos MP4/WebM/MOV, ZIPs editáveis, relatórios JSON/MD, snapshots, análises ReaVideo, assets gerados) no grupo **Estúdio Criativo — Artefatos** (issue de origem `plugin:squadia.creative-engine`, status backlog) da página **Artefatos** (`/artifacts`), com download/visualização. Quando há uma issue/tarefa (ex.: delegação do CEO), o artefato também é anexado à própria tarefa.
 - **Sem ida manual ao Studio**: as 87 ferramentas `creative_*` estão liberadas para todos os agentes na conexão `SquadIA Creative Engine (agentes)`, incluindo HyperFrames, Blender, ReaVideo, Gateway, biblioteca e memória. O especialista deve executar a tarefa delegada diretamente por ferramentas e entregar o arquivo real; o usuário não precisa abrir `/studio`.
+
+
+## Artefatos 3D
+
+- Renders 3D (`creative_3d_scene_render`), frames de prévia (`creative_3d_scene_preview`), relatórios (`creative_3d_scene_validate`) e exports ZIP/GLB/JSON/HTML (`creative_3d_scene_export`) são registrados automaticamente no Artifact Manager e publicados no hub "Estúdio Criativo — Artefatos" (visível em Artefatos).
+- Salve também na biblioteca (`saveToLibrary`/`registerArtifact` padrão true) para reutilização e proveniência (SHA-256, versão do projeto, engine `threejs`, runtime Three.js).

@@ -88,3 +88,10 @@ Para criativos finais, prefira o pipeline `creative_production_run` (ou `creativ
 - **Copy e ritmo**: use 3–5 cenas (hook/marca → produto/benefício → prova/dado → CTA), tipografia grande legível, contraste alto, CTA claro e um foco por cena. Se houver referência ReaVideo autorizada, importe técnicas de ritmo/transição/câmera via `referenceAnalysisId` sem copiar conteúdo.
 - **Validação e iteração**: valide com `creative_hyperframes_validate` (score ≥ 85, check 0 erros; declare avisos residuais), ajuste com `creative_hyperframes_edit` preservando aprovados (`changed`/`preserved`), renderize com `previewConsistency` e entregue MP4 + ZIP editável + relatório. Para variações de formato (1:1 → 9:16), recrie/edite a composição mantendo a marca e os textos legais.
 - **Custo e governança**: o render HyperFrames é local e offline depois de instalado (~650 MB, autorização explícita); não há cobrança por chamada. Provedores de imagem/LLM são opcionais e seguem as regras de custo/autorização. Nunca alegue revisão multimodal sem provedor de visão.
+
+
+## Anúncios com 3D (Three.js + HyperFrames)
+
+- Produto/embalagem em destaque: `creative_3d_scene_create` (`template: "packaging"`/`"product"`/`"commercial"`) com briefing e `palette` da marca; preview com `creative_3d_scene_preview`; render de vídeo MP4 ou still de alta resolução (`creative_3d_scene_render`, ex.: 4096×4096 para feed).
+- Logos animados e VFX: `template: "logo"`/`"abstract"`; dados de campanha: `template: "data"` com `data: [{label, value}]`.
+- Sempre valide (`creative_3d_scene_validate`) e exporte o projeto editável (`creative_3d_scene_export`, ZIP/GLB) antes de entregar; os artefatos aparecem automaticamente em Artefatos.
