@@ -227,6 +227,10 @@ Sintoma comum: tarefa em `in_progress` exibindo “Working for …” por muito 
 - `server/src/services/user-display-name.ts` e fallbacks do servidor/UI usam “SquadIA”.
 - `packages/shared/src/validators/access.ts` aceita `/brands/...` (extensões de imagem) como imagem de perfil, mantendo bloqueados paths inseguros.
 
+### Sessão SquadIA (token do shell Tauri)
+- O shell abre `/squadia?__squadia_token=<token>` a cada launch; o servidor grava um cookie `squadia_session` **HttpOnly; Path=/api/squadia; SameSite=Strict** ao servir `/squadia` com token válido, e o `sessionTokenGuard` aceita header `x-squadia-token`, query `token` ou esse cookie. Assim reloads/navegações do webview não perdem a sessão.
+- A UI (`ui/src/api/squadia.ts`) recaptura o token da URL a cada requisição (não só uma vez), persiste em `sessionStorage` e `localStorage` e remove o token da URL. Se aparecer “Sessão SquadIA inválida ou expirada”, verifique se o webview foi recarregado com token antigo ou se o servidor foi reiniciado sem recarregar o app.
+
 ### Sidebar, chat e tarefas
 - `CoordinatorSidebar.tsx`: páginas do workspace inline (sem menu “More”); `NavigationPinButton` para pinar; labels via i18n.
 - `AgentAvatar.tsx`: `squadiaAgentIconUrl(name)` mapeia especialistas SquadIA para `/brands/squadia/agents/*.svg`; `AgentCharacter.tsx` desativa o personagem padrão quando há ícone de marca; `IssueDetail.tsx` usa AvatarGroup com espaçamento adequado para ícone de marca.
