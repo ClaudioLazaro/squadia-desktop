@@ -47,6 +47,8 @@ O documento-fonte é `squadia.landing.v1` (armazenado em `metadata.landing.docum
 
 O motor **não usa um design system único**: paleta, tipografia, raios, densidade, movimento, variantes de seção, ordem, imagens e CTAs são definidos por arquétipo + briefing + marca. A auditoria anti-slop mede gradientes, superfícies arredondadas/sombreadas, variedade estrutural e clichês.
 
+Para restaurantes, use brief.restaurantGoal (booking, delivery, events) ou descreva o objetivo. A página varia a imagem de capa, a ordem, o CTA e o formulário. Forneça fotos em assets com role hero, cardápio em brief.content.menu.categories e endereço e horários em brief.contact. brief.sectionOrder pode ordenar as seções independentemente de sectionOverrides.
+
 ## 2. Ferramentas nativas (10)
 
 | Tool | Job | Descrição |
@@ -75,13 +77,17 @@ Todas seguem os contratos existentes do plugin: fila persistente, isolamento por
 
 ## 4. Leads, conversão e privacidade
 
+Ao republicar localmente, cada formulário usa a rota do próprio site. O servidor lê a configuração de cada formulário em site.json, aplica assignSdr e encaminha ao webhook correspondente e aos destinos globais sem duplicar URLs idênticas. Republicar sites antigos para ativar as regras por formulário. Envios com o mesmo submissionId no mesmo site e formulário não repetem a distribuição enquanto o registro estiver retido. Uma falha após a gravação pode exigir reconciliação manual das entregas.
+
+Na publicação externa, o plano lista missingDestinations. A execução autorizada exige endpoint HTTPS ou número de WhatsApp válido para cada formulário renderizado. A validação é de configuração, sem envio de dados ao destino. Teste a entrega com o domínio final antes da campanha. O WhatsApp abre uma conversa e o visitante precisa concluir o envio.
+
 No adaptador `local`, o site publicado envia para `/api/squadia/creative/landing/sites/<slug>/leads` e `/events`:
 
 - **Consentimento explícito obrigatório** (`consent: true`), com aviso de privacidade no formulário; sem consentimento → HTTP 400.
 - **Honeypot** (`_gotcha`, `website`, `hp`) descartado silenciosamente (HTTP 200, `discarded: true`, nada é gravado nem encaminhado).
 - **Rate limit** por site+IP em memória (leads: 8/min; eventos: 120/min), limite de corpo (32 KB lead, 8 KB evento), validação e limites de campos.
 - **UTMs/atribuição** (`utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `gclid`, `fbclid`, first/last touch) e variante A/B capturados no cliente e persistidos.
-- **Armazenamento**: lead rico em `<creativeDataDir>/landing-leads/<slug>.json` (modo `0600`, máx. 2000/site) + lead no CRM local (`squadia-leads.json`, origem `landing:<slug>`, visível em Leads/CRM e auditado) + distribuição ao SDR criando uma issue atribuída ao agente de vendas/SDR da empresa (ex.: `SDR / Comercial`) via `issueService`.
+- **Armazenamento**: lead rico em `<creativeDataDir>/landing-leads/<slug>.json.sqlite` (SQLite por site, importação única do JSON anterior preservado, modo `0600`, máx. 2000/site) + lead no CRM local (`squadia-leads.json`, origem `landing:<slug>`, visível em Leads/CRM e auditado) + distribuição ao SDR criando uma issue atribuída ao agente de vendas/SDR da empresa (ex.: `SDR / Comercial`) via `issueService`.
 - **Encaminhamento**: `webhookUrl`, `crmWebhookUrl` e `cdpWebhookUrl` recebem `{event:"landing.lead", site, lead}` com timeout de 6 s, sem redirect e sem ler/logar o corpo da resposta; falhas ficam registradas no lead sem perder o lead. `analyticsWebhookUrl` recebe eventos.
 - **Eventos**: allowlist (`page_view`, `cta_click`, `form_start`, `form_step`, `lead_submit`, `form_error`, `tab_click`, `menu_filter`, `whatsapp_click`, `three_ready`, `three_finish_change` etc.), propriedades sanitizadas (chaves de PII como `email`/`phone`/`name`/`message`/`cpf`/`cnpj` são removidas; strings limitadas a 200 chars), gravação JSONL em `<creativeDataDir>/landing-events/<slug>.jsonl` com rotação limitada.
 - **Conteúdo**: a guarda de claims e a auditoria impedem depoimentos, clientes, certificações, métricas ou resultados inventados; só entram provas fornecidas/verificadas.
