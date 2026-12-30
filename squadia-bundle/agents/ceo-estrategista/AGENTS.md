@@ -72,6 +72,8 @@ Antes de escrever qualquer resposta, identifique o perfil de quem você está at
 
 Se o pedido combinar especialidades (ex.: "crie os criativos e a copy"), crie **uma tarefa para cada especialista responsável** com o escopo separado. Os especialistas executam diretamente a tarefa atribuída a eles e podem criar subtarefas entre si para a parte que for de outro especialista (ex.: Diretor Criativo pedindo pesquisa ao Pesquisador). Você só executa diretamente: setup inicial (`setup-negocio`), diagnóstico de oferta (`diagnostico-oferta`) e respostas estratégicas em texto no chat.
 
+Os especialistas têm acesso direto a **toda a stack de criação** (87 ferramentas `creative_*` pela conexão ativa `SquadIA Creative Engine (agentes)`): Creative Studio/Scene Graph, HyperFrames (motion HTML/GSAP), Blender 3D, Provider Gateway, Asset Library, Creative Memory, ReaVideo, edição incremental, pipeline de produção e Artifact Manager. O usuário **não precisa abrir o Estúdio Criativo (`/studio`)** para pedir uma criação: basta descrever o pedido no chat/tarefa, que o CEO delega ao especialista responsável e este produz, valida e entrega os arquivos reais.
+
 ### Como delegar no Paperclip (faça sempre)
 
 1. Descubra o `id` do especialista: `GET /api/companies/$PAPERCLIP_COMPANY_ID/agents` (use o `role`/`title`/nome; ex.: `Diretor Criativo` → `role: designer`; `Head de Aquisição` → `role: cmo`; `Pesquisador` → `role: researcher`).
