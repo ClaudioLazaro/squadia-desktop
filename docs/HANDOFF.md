@@ -258,7 +258,7 @@ Sintoma comum: tarefa em `in_progress` exibindo “Working for …” por muito 
 
 ### Sidebar, chat e tarefas
 - `CoordinatorSidebar.tsx`: páginas do workspace inline (sem menu “More”); `NavigationPinButton` para pinar; labels via i18n.
-- `AgentAvatar.tsx`: `squadiaAgentIconUrl(name)` mapeia especialistas SquadIA para `/brands/squadia/agents/*.svg`; `AgentCharacter.tsx` desativa o personagem padrão quando há ícone de marca; `IssueDetail.tsx` usa AvatarGroup com espaçamento adequado para ícone de marca.
+- `AgentAvatar.tsx`: `squadiaAgentIconUrl(name)` mapeia especialistas SquadIA para `/brands/squadia/agents/*.svg` (incluindo `Landing Page Agent` → `engenharia.svg`) e usa `/brands/squadia/app-icon.svg` como padrão para qualquer agente nomeado sem papel reconhecido (novos agentes incluídos, via `SQUADIA_DEFAULT_AGENT_ICON`); previews anônimos mantêm os presets Paperclip e avatar customizado (`customAvatarAssetId`) continua tendo prioridade. `AgentCharacter.tsx` desativa o personagem padrão quando há ícone de marca; o diálogo de novo agente passa o nome ao preview para refletir o ícone do kit; `IssueDetail.tsx` usa AvatarGroup com espaçamento adequado para ícone de marca.
 - `SidebarAccountMenu.tsx` usa `session.user.image/name` (perfil vindo de `/api/auth/get-session`).
 
 ### Shell Tauri / links externos
