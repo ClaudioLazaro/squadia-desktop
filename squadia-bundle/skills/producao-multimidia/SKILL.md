@@ -1,6 +1,6 @@
 ---
 name: producao-multimidia
-description: Produz artefatos finais com qualidade de agência usando o SquadIA Creative Studio & Advanced Media Engine 3.3 (estúdio em camadas/OTIO, biblioteca de ativos aprovados, gateway multimodal, referência audiovisual nativa ReaVideo/VIDEO.md, Blender headless, pipeline de qualidade com revisão real e refinamento limitado, scene graph, vídeo, documentos, áudio e validação) e entrega versionada no Artifact Manager.
+description: Produz artefatos finais com qualidade de agência usando o SquadIA Creative Studio & Advanced Media Engine 3.4 (estúdio em camadas/OTIO, biblioteca de ativos aprovados, gateway multimodal, referência audiovisual nativa ReaVideo/VIDEO.md, HyperFrames para composição programática HTML/CSS/JS/GSAP, Blender headless, pipeline de qualidade com revisão real e refinamento limitado, scene graph, vídeo, documentos, áudio e validação) e entrega versionada no Artifact Manager.
 ---
 
 # Produção Multimídia — Creative Studio & Advanced Media Engine 3.0
@@ -200,3 +200,13 @@ O ReaVideo é uma **camada de inteligência audiovisual** (análise, decomposiç
 4. A revisão visual passou no gate correto (threshold/quality) e as dimensões/limitações estão registradas; nada foi aprovado “só porque renderizou”.
 5. Ajustes foram incrementais preservando camadas aprovadas com lineage/versão; se algo não pôde ser atendido, está explícito em `limitations`/`unresolvedIssues` com próximo passo.
 6. Se usei referência audiovisual, ela tinha autorização explícita, a análise está persistida (`VIDEO.md`/`breakdown.json`/artefatos/memória no escopo correto), a produção é original (técnicas, não conteúdo protegido) e a comparação/revisão audiovisual foi anexada.
+
+## HyperFrames — motion graphics e vídeo programático (3.4)
+
+- **Quando escolher**: peças de motion design, anúncio animado, institucional multicena, apresentação de produto com motion, tipografia cinética, explicador, dados animados, lower-thirds e legendas animadas. Para 3D use Blender; para peça estática com tipografia medida use Scene Graph/Skia; para vídeo generativo use provedor de vídeo autorizado. Combine motores por cena (ex.: render 3D do Blender como ativo de cena HyperFrames; headline por LLM via Provider Gateway; referência ReaVideo como técnica).
+- **Fluxo obrigatório**: criar com `creative_hyperframes_create` → validar com `creative_hyperframes_validate` (sandbox + lint + check Chromium + snapshots + revisão visual; `ok=true`, score ≥ 85, 0 erros de check) → ajustar com `creative_hyperframes_edit`/nova versão → renderizar com `creative_hyperframes_render` (confirme `previewConsistency.passed`, `probeMedia` e artefato/ativo) → exportar/editar com `creative_hyperframes_export` e `creative_hyperframes_timeline`. Use `creative_hyperframes_snapshot`/`_preview` para inspeção e `creative_hyperframes_catalog_search` para blocos visuais curados.
+- **Qualidade e honestidade**: avisos de check (`line_unread`, `outside_safe_zone`, `audio_none`) devem ser reduzidos ou declarados; se `methods.multimodal === "unavailable"`, a revisão é determinística + scene graph/pixels, não multimodal. Revise texto cortado, contraste, safe areas, hierarquia e legibilidade em todos os formatos (1:1, 16:9, 9:16).
+- **ReaVideo + HyperFrames**: `referenceAnalysisId` valida escopo/status e orienta ritmo/transições/câmera/luz como técnica; conteúdo/copy/ativos são originais. Nunca copie cenas/música/marca protegidas.
+- **Segurança e runtime**: componente `hyperframes` é opcional (~650 MB, autorização explícita; Node 22.19.0 + pacotes 0.10.82 + GSAP 3.15.0 + Chromium headless-shell 158.0.8127.107 + Registry curado; sem Windows ARM64). Nunca burle o sandbox estático (sem CDN/fetch/eval/require/Tauri/iframe/storage/parent) nem tente executar HTML fora do engine. Render offline com rede restrita e telemetria desligada; segredos nunca entram em HTML/ZIP.
+- **Entrega**: MP4/WebM/MOV/GIF/PNG-sequence + ZIP editável (HTML/CSS/JS/GSAP/ativos/avisos de licença) + relatório de validação/consistência + versão do projeto no Studio. A fonte de verdade da timeline é o HTML/CSS/JS; OTIO é derivado e não faz round-trip de tweens GSAP. Skills de apoio: `hyperframes`, `hyperframes-cli`, `hyperframes-registry`, `media-use`, `reverse-any-video`, `style-sampling`.
+

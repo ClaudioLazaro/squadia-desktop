@@ -82,3 +82,10 @@ Salve os elementos oficiais da marca como ativos aprovados para reuso consistent
 - **Memória de estilo de câmera**: salve `kind: "camera-style"` (e `"video-reference"`/`"video-analysis"`) em `creative_memory_save` com escopo `client`/`campaign`, tokens de câmera/luz/ritmo e ativos aprovados vinculados (`assetId`/`referenceAssetIds`). Nunca misture referência de outro cliente sem compartilhamento explícito.
 - **Evidência × inferência**: ao traduzir referência em diretrizes de marca, separe o que foi observado (medições de câmera/luz/cor/ritmo) do que foi inferido (intenção/estilo) com `confidence` e limitações; não afirme análise multimodal se `methods.multimodal !== "vision"`.
 - **Planejamento original**: ao criar nova peça guiada por referência, `creative_production_run`/`creative_video_plan` com `referenceAnalysisId` mantém o brand kit/paleta/tipografia do cliente e reescreve conceito/copy/ativos do zero; valide a identidade com `creative_visual_review` (dimensões `brandFidelity`/`visualConsistency`).
+
+## Identidade visual em HyperFrames (3.4)
+
+- **Marca no motion**: passe `palette`, `fonts`, `assets` (logo oficial aprovado) e `motion` para `creative_hyperframes_create`; para materiais SquadIA use `SquadIA-Brand-Kit/` sem recriar logo. Mapeie fontes para famílias OFL/licenciadas (Inter, Poppins, Playfair Display, League Gothic, Open Sans etc.); nunca use fonte proprietária desconhecida.
+- **Consistência**: valide `brandFidelity`/`briefFidelity`/`legibility` em `creative_hyperframes_validate` e mantenha paleta/contraste AA e hierarquia em todas as cenas e formatos. Ajustes de identidade via `creative_hyperframes_edit` devem gerar nova versão e preservar elementos não envolvidos.
+- **Uso de logo e ativos**: apenas ativos aprovados no escopo cliente/campanha; `brand-kit`/logo do cliente têm precedência sobre qualquer estética de referência. O `check` do HyperFrames também sinaliza safe areas/contraste — trate como parte da identidade funcional da marca.
+- **Export**: o ZIP editável inclui fontes/ativos e `THIRD_PARTY_NOTICES.md` (GSAP Standard no-charge, HyperFrames Apache-2.0, Node MIT, Chromium BSD); mantenha os avisos.

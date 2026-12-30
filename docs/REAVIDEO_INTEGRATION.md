@@ -124,7 +124,7 @@ O agente/skill deve tratar `inferred` como hipótese e nunca apresentá-la como 
 ## 4. Ferramentas nativas (8)
 
 Todas estão no manifesto (`src/manifest.ts`), constantes (`src/constants.ts`),
-worker e engine; total do plugin: **78 tools**. Execuções longas usam a fila
+worker e engine; total do plugin: **87 tools** (78 na entrega ReaVideo + 9 HyperFrames). Execuções longas usam a fila
 persistente (`creative_jobs`) com progresso, timeout, cancelamento e artefatos.
 
 | Ferramenta | Quando usar / o que faz |
