@@ -21,7 +21,7 @@ Nenhuma dependência npm nova foi adicionada (o BLAKE3 exigido pelo upload diret
 | Exportação / publicação | `src/landing-publish.ts` | ZIP estático, HTML único, projeto React/Vite, projeto Astro, JSON canônico; adaptadores Cloudflare Pages (upload direto com BLAKE3 + manifest), Vercel v13, Netlify (ZIP), S3-compatível (SigV4), servidor próprio (ZIP via POST) e publicação local. |
 | Orquestração | `src/engine.ts` (+ `studio.ts`, `constants.ts`, `worker.ts`, `manifest.ts`) | 10 tools `creative_landing_page_*`, jobs `landing.*`, geração e biblioteca de ativos, cena Three.js do palco 3D, sessões Chromium, registro de artefatos, distribuição/metadados no Studio. |
 | API Paperclip | `server/src/routes/squadia/routes-studio.ts`, `landing-public.ts`, `index.ts` | Rotas de criação/edição/auditoria/otimização/render/export/publicação/A-B/referência, preview CSP-estrita com injeção de assets e cookie de preview, e rotas públicas de site publicado, leads e eventos (registradas antes do `sessionTokenGuard`). |
-| UI | `ui/src/pages/squadia/LandingStudio.tsx`, `CreativeStudio.tsx`, `api/squadia.ts`, `i18n/squadia-text.ts` | Aba **Landing Pages** no Creative Studio: criação por linguagem natural, preview responsivo, editor de seções/tema/SEO/integrações, edição por IA, qualidade, versões/rollback/comparação, A/B, exportação e publicação. |
+| UI | `ui/src/pages/squadia/LandingStudio.tsx`, `CreativeStudio.tsx`, `api/squadia.ts`, `i18n/squadia-text.ts`, `components/artifacts/LandingPagesArtifactsSection.tsx`, `lib/open-external.ts` | Aba **Landing Pages** no Creative Studio: criação por linguagem natural, preview responsivo, editor de seções/tema/SEO/integrações, edição por IA, qualidade, versões/rollback/comparação, A/B, exportação e publicação; seção **Landing pages** na página **Artifacts** e abertura no navegador padrão. |
 | Componentes | `src/components.ts` | Readoção de runtime HyperFrames preservado em disco (ex.: após Master Reset, arquivos mantidos sem estado no banco) sem novo download, verificando binários e versões dos pacotes. |
 
 ### Modelo de dados
@@ -120,7 +120,7 @@ Os adaptadores externos foram verificados contra um servidor HTTP local de teste
 
 - **Criar com IA**: prompt livre, arquétipo/direção, nome, objetivo, logo/imagem principal da biblioteca, referência visual (análise de princípios).
 - **Projetos**: lista de landing pages com versão e data; abrir recarrega o projeto e o preview.
-- **Preview real**: iframe CSP-estrita com viewports desktop/tablet/mobile, seletor de variante A/B, abrir em nova aba, atualizar preview.
+- **Preview real**: iframe CSP-estrita com viewports desktop/tablet/mobile, seletor de variante A/B, **Abrir no navegador** (navegador padrão do sistema), atualizar preview.
 - **Conteúdo**: editar hero (eyebrow, headline, subheadline, CTA, âncora), lista de seções com reordenar/subir/descer/remover/adicionar, edição de campos de texto por seção.
 - **Marca**: paleta (color pickers + tokens), fontes de título/corpo, movimento, tema claro/escuro.
 - **Formulário e SEO**: title, meta description, canonical; WhatsApp, checkout, endpoints de lead/eventos, webhooks (geral/CRM/CDP/analytics); rótulos de formulário (submit/sucesso).
@@ -129,6 +129,12 @@ Os adaptadores externos foram verificados contra um servidor HTTP local de teste
 - **Versões**: histórico, comparação campo a campo com a versão atual (headline, CTA, cores, fontes, SEO, seções) e restauração.
 - **Teste A/B**: criar/atualizar variante B (headline/CTA), listar testes, informar resultados reais observados (visitantes/conversões por variante) e avaliar significância.
 - **Exportar e publicar**: escolher formato e baixar o artefato; publicar localmente ou configurar provedor externo com referências de segredo e confirmação explícita de autorização; exibe URL publicada e endpoints.
+
+### Artifacts e abertura no navegador padrão
+
+- A página **Artifacts** (`paperclip/ui/src/pages/Artifacts.tsx`) exibe a seção **Landing pages** (`ui/src/components/artifacts/LandingPagesArtifactsSection.tsx`), alimentada pela rota autenticada `GET /api/squadia/creative/landing/projects?companyId=...` em `routes-studio.ts`, com nome/marca, arquétipo, versão, número de seções, data de atualização, paleta, status de publicação e último score de auditoria.
+- Cada item oferece **Open in browser** (Abrir no navegador) e **Open in Studio**. Páginas publicadas abrem a URL pública (`openUrl` local/externo); páginas ainda não publicadas abrem o preview autenticado com token de sessão quando disponível.
+- Tanto na seção de Artifacts quanto no **Landing Page Studio** (botão **Abrir no navegador**, links de publicação e URL do resultado de publicação), a abertura usa `openUrlInDefaultBrowser` (`ui/src/lib/open-external.ts`) → `POST /api/squadia/system/open-url` (shell `xdg-open`/`open`/`cmd /c start`), em vez de uma nova aba/janela do webview. URLs relativas são resolvidas contra a origem local; o fallback `window.open` só é usado se o endpoint falhar. No Studio, **Abrir no navegador** abre o preview atual da página no navegador padrão (URL local autenticada com o token da sessão, a mesma usada no iframe); os links de publicação e o resultado da publicação abrem a URL pública/externa escolhida.
 
 ## 8. Agente e skills
 
@@ -145,6 +151,7 @@ Evidências duráveis em `~/.local/share/com.squadia.desktop/creative-engine/dem
 - `screens/<case>/` — screenshots reais desktop/tablet/mobile, folha de contato e relatório de auditoria JSON.
 - `exports/<case>/` — cópias dos artefatos ZIP estático, React, Astro e JSON.
 - `ui/landing-studio.png` e `ui/landing-studio-project.png` — Landing Page Studio com projetos e preview do projeto aberto.
+- `ui/artifacts-landing-section.png` e `ui/landing-studio-open-browser.png` — seção **Landing pages** na página Artifacts e botão **Abrir no navegador** no Studio; `ui/artifacts-open-browser-check.json` registra a verificação real em Chromium headless de que ambos disparam `POST /api/squadia/system/open-url` com a URL pública absoluta da página.
 - `functional-checks.json` — checagens HTTP/funcionais (sites 200, CSP, assets, `site.json` 404, consentimento 400, honeypot descartado, lead real com UTM+variant, CRM + SDR issue, webhooks reais recebidos, eventos com PII removida, conteúdo dos ZIPs, preview CSP e injeção de assets).
 - `browser-checks.json` — A/B variante B aplicada no site publicado, palco 3D com WebGL real e troca de acabamento mudando o material, e UI do Studio carregando projetos e preview.
 - `benchmark.json` — matriz de singularidade estrutural.
@@ -175,6 +182,7 @@ pnpm --dir paperclip --filter @paperclipai/plugin-squadia-creative-engine build
 
 # Servidor (unit test das rotas públicas)
 cd paperclip && pnpm exec vitest run server/src/__tests__/landing-public.test.ts
+cd paperclip && pnpm exec vitest run ui/src/pages/Artifacts.stability.test.tsx
 pnpm --dir paperclip --filter @paperclipai/server typecheck
 pnpm --dir paperclip --filter @paperclipai/server build
 
