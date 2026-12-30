@@ -53,3 +53,11 @@ pnpm --filter @paperclipai/ui build
 ```
 
 No boot do app, `src-tauri/src/seed.rs` sincroniza o bundle: cria as novas skills e os novos agentes, atualiza instruções/skills dos existentes e mantém os ícones do kit via `AgentAvatar.tsx`. Ao adicionar novos agentes, atualize `squadia-bundle/agents/<slug>/AGENTS.md`, skills em `squadia-bundle/skills/`, `.paperclip.yaml`, `COMPANY.md`, `constants.ts`, `squadia-text.ts` e os mapeamentos/testes de ícone.
+
+## Harness / Runtime padrão (Resposta rápida)
+
+Quando um agente não tem Harness/Runtime configurado (adapter Claude padrão, modelo padrão `claude-opus-5-5` ou vazio, sem `runtimeConfig.aiConnection` e sem credenciais de provedor em `env`), ele herda automaticamente a conexão compartilhada e o modelo definidos em **Configurações → Conexões → Resposta rápida** (ex.: `Company DeepSeek` / `deepseek-flash`), recebendo o binding `shared` da empresa.
+
+- Implementação: `paperclip/server/src/services/company-default-ai-runtime.ts` (`resolveCompanyDefaultAiRuntime`, `applyCompanyDefaultAiRuntime`, `reconcileCompanyDefaultAiRuntimes`). Só considera grant `organization` ativo, conexão `ai` saudável/ativa com `method: api_key`, instalação `company` da conexão e modelo definido na resposta rápida; o harness precisa ser compatível com a conexão (claude_local/paperclip_runner acpx claude para DeepSeek/OpenRouter etc.).
+- A herança roda na criação/hire de agentes (`normalizeCreatedAgentRuntimeConfig` em `routes/agents.ts`), na importação de empresa (`company-portability.ts`), ao salvar a resposta rápida (`PUT /api/companies/:companyId/fast-response`) e no startup (`server/src/index.ts`).
+- Agentes que herdam recebem o marcador `metadata.companyDefaultAiRuntime`; se a configuração da resposta rápida mudar, eles acompanham a nova conexão/modelo. Agentes com modelo, `env` de provedor ou `aiConnection` explícitos nunca são sobrescritos, e edições posteriores no agente encerram o acompanhamento.

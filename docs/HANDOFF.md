@@ -233,6 +233,7 @@ Sintoma comum: tarefa em `in_progress` exibindo “Working for …” por muito 
 ### Bundle / agentes / skills
 - Fonte: `squadia-bundle/`. `seed.rs` importa company/agentes/skills e atualiza por hash. Também sincroniza `desiredSkills` de agentes existentes a partir do frontmatter `skills:` via `POST /api/agents/:id/skills/sync` (`mode: replace`, preservando chaves de conector fora de `company/<companyId>/`). Edições feitas pela UI podem ser sobrescritas quando o hash do bundle muda; para permanente, edite o bundle.
 - `.paperclip.yaml` é o metadado de import; em runtime os agentes usam o adapter configurado pela instância (`paperclip_runner`/ACPX Claude + AI connection). Teste qualquer mudança de adapter em uma instância nova.
+- Agentes sem Harness/Runtime configurado herdam automaticamente a conexão compartilhada e o modelo de **Configurações → Conexões → Resposta rápida** (`server/src/services/company-default-ai-runtime.ts`; reconciliação na criação/hire, importação, `PUT /fast-response` e startup). O marcador `metadata.companyDefaultAiRuntime` permite acompanhar mudanças do padrão sem sobrescrever configurações explícitas; ver `docs/AGENCIA_FLUXO.md`.
 
 ### Marca / tema
 - Fonte: `SquadIA-Brand-Kit/`. Atualize também:
