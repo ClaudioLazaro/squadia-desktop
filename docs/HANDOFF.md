@@ -20,9 +20,11 @@ Regra de ouro: **nunca commite segredos** (`master.key`, `.env`, tokens, `paperc
 
 | Caminho | Responsabilidade |
 | --- | --- |
-| `src-tauri/src/lib.rs` | Janela Tauri, single-instance, setup do servidor, navegação externa (`on_new_window`/`on_navigation` + `open_external_url`), splash/lifecycle |
+| `src-tauri/src/lib.rs` | Janela Tauri, single-instance, setup do servidor, navegação externa (`on_new_window`/`on_navigation` + `open_external_url`), comando `master_reset`, aplicação do reset pendente antes da janela, splash/lifecycle |
 | `src-tauri/src/paperclip.rs` | Resolução do runtime Paperclip/Node/bundle, `resolve_server_port` (porta persistida), spawn/stop do sidecar, healthcheck |
 | `src-tauri/src/seed.rs` | Import/sync idempotente do bundle via API, instalação dos plugins `squadia.creative-engine` e `squadia.meta-stack`, sync de conexões/config |
+| `src-tauri/src/reset.rs` | Master Reset em duas fases: validação da frase, marker `master-reset.pending.json`, allowlist de remoção (banco, artefatos, histórico, integrações, caches) e preservação de porta/chave/runtime/`.env`/componentes |
+| `src-tauri/capabilities/{default,remote-local}.json` + `build.rs` | Permissões Tauri: capability `remote-local-ipc` libera a UI local (`http://127.0.0.1:*`) apenas `allow-open-external-url` e `allow-master-reset` via `AppManifest::commands` |
 | `src-tauri/tauri.conf.json` | Metadados, CSP, bundle/resources (janela é criada em Rust) |
 | `frontend/index.html` | Splash de carregamento localizada (pt/en/es) |
 | `squadia-bundle/` | Produto: `COMPANY.md`, `.paperclip.yaml`, `agents/*/AGENTS.md`, `skills/*/SKILL.md`, `context/*.md`, cópia do Brand Kit |
@@ -68,6 +70,9 @@ Regra de ouro: **nunca commite segredos** (`master.key`, `.env`, tokens, `paperc
 - `paperclip/instances/squadia/runtime/paperclip-runner/durable-sessions/` — estado durável do runner.
 - `paperclip/instances/squadia/isolated-workspace-attempts/...` — arquivos produzidos pelos agentes por tentativa.
 - `squadia-integrations.json`, `squadia-context.json`, `squadia-leads.json`, `squadia-instagram-schedules.json`, `squadia-reports.json`, `squadia-audit.log`.
+- `creative-engine/` — dados do plugin Creative Engine (`components/` baixados, `artifacts/`, `assets/`, `jobs/`, `studio/`, `brands/`, `tmp/`).
+- `localstorage/`, `CacheStorage/`, `WebKitCache/`, `databases/`, `serviceworkers/`, `cookies/`, `storage/`, `hsts-storage.sqlite` — armazenamento/caches do webview.
+- `master-reset.pending.json` — marker temporário (0600) escrito pelo comando `master_reset` e consumido/apagado no boot seguinte.
 
 ### Subir o app em desenvolvimento
 
@@ -194,6 +199,14 @@ Sintoma comum: tarefa em `in_progress` exibindo “Working for …” por muito 
 
 ### UI não mostra alteração
 - UI Paperclip: rebuild `ui` + `prepare:ui-dist` + restart.
+
+### Master Reset (Configurações → Master Reset)
+- **Fluxo**: a página `/company/settings/reset` (`paperclip/ui/src/pages/MasterResetSettings.tsx`, item “Master Reset” na sidebar de Configurações) exige digitar exatamente `RESETAR TUDO` e chama o comando Tauri `master_reset({ confirmation, removeComponents })`.
+- **Fase 1 (processo atual)**: `lib.rs::master_reset` valida a frase, grava `master-reset.pending.json` (0600) em `app_data_dir`, para o servidor Paperclip/PostgreSQL (`shutdown_server`), agenda `app.restart()` e responde `{ ok, restarting }`; a UI mostra overlay bloqueante até o novo processo carregar.
+- **Fase 2 (novo processo, antes da janela)**: `reset::apply_pending_master_reset` aguarda as portas `54329`/Paperclip fecharem, remove a allowlist (arquivos SquadIA em `app_data_dir`, caches/webview, conteúdo de `paperclip/instances/*` exceto `.env` e `runtime/`, conteúdo de `creative-engine/` exceto `components/` quando `removeComponents=false`) e apaga o marker. Diretórios somente leitura (ex.: `runtime-context-assets/bundles/*` `dr-xr-xr-x`) são tornados graváveis antes de remover. Em falha o marker é mantido para retry no próximo boot e o app não inicia (mostra o erro no stderr).
+- **Boot seguinte**: o bootstrap normal encontra `is_first_boot=true`, re-sincroniza o bundle de `squadia-bundle/`, roda migrações do PostgreSQL zerado, reimporta a empresa **SquadIA**, 6 agentes, skills e plugins (`squadia.creative-engine`, `squadia.meta-stack`) e reconecta as tools implícitas.
+- **Preservado**: `paperclip-server-port` (porta estável), chave mestra (keyring ou `master.key`), `.env` gerado da instância, `runtime/` (runner), `creative-engine/components/` (salvo opt-in para remover). `removeComponents=true` apaga `creative-engine/components/` e força novo download quando os engines forem usados.
+- **Cuidado**: operação destrutiva e irreversível; só deve ser executada a pedido explícito do usuário (ou por invocação real da UI/command). Para diagnóstico pós-reset, verifique `companies=1`, `agents=6`, `issues=0`, `plugins=2`, 99 tools registradas e `creative-engine/{artifacts,assets,jobs,studio,tmp}` vazios.
 - **Tasks e delegação entre agentes (fork SquadIA)**: no workspace coordinator, `Tasks` (`/issues`) abre por padrão na view **Active** (`todo`, `in_progress`, `monitoring`, `in_review`, `blocked`), não em Mine; a preferência usa a chave `paperclip:coordinator-task-view:v3` (as chaves v2/v1 antigas que guardavam `mine`/`inbox` são ignoradas para não prender usuários existentes em Mine). Tarefas criadas por agentes (`createdByAgentId`) aparecem por padrão em todas as listas/projeto (`showAgentCreatedTasks` default `true`, desligável no filtro; `countActiveIssueFilters` conta o opt-out). Chat de um agente só mostra conversas (`conversationAgentId`): tarefas delegadas pelo CEO em Chat mode são tarefas comuns (top-level, em projeto), não mensagens no chat do especialista.
 - Bundle (agentes/skills): alterar `squadia-bundle/`, reiniciar o app; `seed.rs` compara hashes e atualiza via API (incluindo as skills desejadas dos agentes existentes). Em debug (`cfg!(debug_assertions)`), `resolve_bundle_dir` lê o bundle do workspace (`squadia-bundle/`) e não a cópia de recursos em `target/debug/_up_`; em release usa os recursos empacotados. Contexto do usuário (`context/*.md`) não é sobrescrito.
 - Tema/idioma: preferências em `localStorage` (`paperclip.theme`, `paperclip.locale`); padrão escuro quando não há escolha salva.
@@ -240,7 +253,9 @@ Sintoma comum: tarefa em `in_progress` exibindo “Working for …” por muito 
 
 ### Shell Tauri / links externos
 - `src-tauri/src/lib.rs`: `EXTERNAL_LINKS_INIT_SCRIPT` intercepta cliques e `window.open`; links externos (`http/https/mailto/tel`) chamam o comando Rust `open_external_url`, que abre no navegador padrão (`xdg-open`/`open`/`rundll32`); `127.0.0.1`/`localhost`/`tauri.localhost` e `about:blank` permanecem no webview.
+- **IPC nativo a partir da UI local**: a janela navega para `http://127.0.0.1:<porta>/squadia`, então o invoke só funciona com capability remota. `build.rs` declara `AppManifest::commands(&["open_external_url", "master_reset"])` (permissões `allow-open-external-url`, `allow-master-reset` em `src-tauri/permissions/autogenerated/`). `capabilities/default.json` concede essas permissões à janela local; `capabilities/remote-local.json` (`local: false`, `remote.urls: ["http://127.0.0.1:*"]`) concede somente esses dois comandos à UI local, sem `core:default`/updater. Ao adicionar um novo comando Rust chamável pelo webview, registre-o em `build.rs`, gere as permissões, adicione ao `invoke_handler` e às capabilities corretas.
 - Não use `r#"..."#` em script JS que contenha `"#`; o init script usa `r##"..."##`.
+- **Master Reset**: `master_reset` só grava o marker após validar a frase exata; a remoção efetiva acontece em `reset.rs` no boot seguinte antes da janela. Qualquer novo diretório de dados do app deve ser adicionado à allowlist em `reset.rs` e coberto por testes (`reset::tests`).
 
 ## 6. Testes e validação
 

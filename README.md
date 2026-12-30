@@ -16,6 +16,7 @@ O usuário abre o app e cai diretamente na jornada guiada **`/squadia`** (Wizard
 - **Runtime nativo confiável**: o servidor é executado via Node.js (embutido no instalador), com PostgreSQL embutido (`54329`) e dados em `app_data_dir`.
 - **Links externos no navegador padrão**: cliques em links `http(s)`, `mailto:` e `tel:` saem do webview e abrem no navegador do sistema; URLs locais permanecem no app.
 - **Ciclo de vida seguro**: shutdown gracioso encerra servidor, agente e PostgreSQL; runners duráveis reconectam na mesma porta após reinício do controller.
+- **Master Reset (Configurações → Master Reset)**: restaura o app ao estado de fábrica com confirmação digitada (`RESETAR TUDO`), apagando banco, artefatos, histórico, integrações, caches e armazenamento local; reinicia e recria automaticamente a empresa SquadIA, os 6 agentes, as skills e os plugins. Opcionalmente remove também os componentes baixados (Blender/FFmpeg/HyperFrames/ReaVideo); porta, chave mestra, runtime do runner e `.env` da instância são preservados.
 
 ### SquadIA (`/squadia` e `/api/squadia/*`)
 - **Wizard em 3 passos** para configurar negócio, público, oferta e integrações sem conhecimento técnico.
@@ -189,6 +190,8 @@ Arquivos/pastas relevantes:
 - `.squadia-bundle-manifest.json` / `.squadia-bundle-sync.json` — hashes para atualização segura do bundle e sincronização com o banco.
 - `runtime/paperclip/` — runtime extraído no primeiro boot/release.
 - `paperclip/` — instância Paperclip: banco PostgreSQL embutido (`paperclip/instances/squadia/db`, porta `54329`), empresas, agentes, skills, plugins, logs de runs (`data/run-logs/`) e sessões duráveis do runner (`runtime/paperclip-runner/`).
+- `creative-engine/` — dados do Creative Engine: `components/` (Blender, FFmpeg, HyperFrames, ReaVideo e demais componentes baixados), `artifacts/`, `assets/`, `jobs/`, `studio/`, `brands/` e `tmp/`.
+- `localstorage/`, `CacheStorage/`, `WebKitCache/`, `databases/`, `serviceworkers/`, `cookies/`, `storage/` — armazenamento e caches do webview (sessões locais, preferências e caches offline).
 
 ## Segurança (resumo)
 
@@ -197,6 +200,7 @@ Arquivos/pastas relevantes:
 - Integrações expostas aos agentes apenas em memória (`process.env`); `.env` em texto plano não é mais gravado por padrão.
 - Plugin de conectores usa o cofre de segredos do Paperclip; escrita exige aprovação "perguntar antes".
 - CSP restritiva no webview Tauri; links externos abertos no navegador do sistema via comando Rust.
+- IPC nativo a partir da UI local (`http://127.0.0.1:*`) limitado por capability aos comandos `open_external_url` e `master_reset`; o Master Reset exige a frase exata digitada e só remove caminhos de uma allowlist.
 - Detalhes completos: [`docs/SECURITY.md`](docs/SECURITY.md).
 
 ## Resolução de problemas
@@ -210,8 +214,8 @@ O Paperclip mantém um hold de segurança quando um reinício do controller inte
 ### Tradução parcial
 Textos dinâmicos de servidor/agentes e mensagens montadas em runtime permanecem no idioma de origem. Para novos textos da UI, adicione chaves em `i18n/app/{en,pt-BR,es}.json` e mantenha paridade (teste `i18n/app-locales.test.ts`); textos SquadIA vão em `i18n/squadia-text.ts`.
 
-### Reset local completo (desenvolvimento)
-Pare o app e remova `~/.local/share/com.squadia.desktop/paperclip/` (e opcionalmente `paperclip-server-port`). O bundle será reimportado no próximo boot. **Não faça isso sem backup** se quiser preservar tarefas, agentes e credenciais.
+### Master Reset (app como novo)
+Abra **Configurações → Master Reset**, digite exatamente `RESETAR TUDO` e clique em **Executar Master Reset**. O app encerra o servidor local, reinicia, aplica a limpeza antes de abrir a janela e recria banco, empresa SquadIA, 6 agentes, skills e plugins no boot seguinte. A operação é irreversível; a opção “Remover também os componentes baixados” apaga também Blender/FFmpeg/HyperFrames/ReaVideo (caso contrário eles são mantidos e reutilizados). Para limpeza manual em desenvolvimento, pare o app e remova apenas caminhos específicos de `~/.local/share/com.squadia.desktop/` — nunca sem backup se quiser preservar dados.
 
 ## Limitações conhecidas
 

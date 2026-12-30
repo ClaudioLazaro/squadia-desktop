@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "remote-local-ipc",
+  "description": "Permite que a UI local do Paperclip em 127.0.0.1 invoque apenas os comandos nativos do SquadIA (links externos e Master Reset), sem expor APIs de plugins a origens remotas.",
+  "local": false,
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*"
+    ]
+  },
+  "permissions": [
+    "allow-open-external-url",
+    "allow-master-reset"
+  ]
+}
