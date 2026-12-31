@@ -1,0 +1,760 @@
+{
+  "schema": "squadia.performance-baseline.v1",
+  "capturedAt": "2026-12-31T21:04:05.792Z",
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "release": "7.3.8-zen1-1-zen",
+    "cpuCount": 28,
+    "cpuModel": "Intel(R) Core(TM) i7-14700HX",
+    "totalMemoryBytes": 33326907392,
+    "freeMemoryBytes": 12152029184,
+    "node": "v26.7.0"
+  },
+  "paths": {
+    "repoTrackedSizeNotMeasuredInScript": null,
+    "paperclipWorkspace": 12508045312,
+    "paperclipNodeModules": 4036538368,
+    "runtimeArchive": null,
+    "stagedNode": null,
+    "debugAppBinary": 297312416,
+    "releaseBundleDirs": {
+      "appimage": 1879945216,
+      "deb": 2086662144
+    },
+    "appData": 8198631424,
+    "appDataChildren": {
+      ".squadia-bundle-manifest.json": 12288,
+      ".squadia-bundle-sync.json": 4096,
+      ".squadia-seeded-v1": 16384,
+      "CacheStorage": 33652736,
+      "WebKitCache": 105988096,
+      "cookies": 4096,
+      "creative-engine": 3982761984,
+      "hsts-storage.sqlite": 12288,
+      "localstorage": 1015095296,
+      "mediakeys": 4096,
+      "paperclip": 3056742400,
+      "paperclip-server-port": 4096,
+      "serviceworkers": 94208,
+      "squadia": 20480,
+      "squadia-bundle": 4198400,
+      "squadia-integrations.json": 4096,
+      "storage": 16384
+    }
+  },
+  "dependencies": {
+    "serverDependencyCount": 77,
+    "serverDevDependencyCount": 20,
+    "pnpmStoreBytes": 4036423680,
+    "providerAssetsBytes": 342360064
+  },
+  "processes": {
+    "available": true,
+    "note": "Snapshot includes the currently open app; not an idle/resting measurement.",
+    "totalProcesses": 811,
+    "matchedProcessCount": 97,
+    "matchedRssBytes": 2786729984,
+    "matchedCpuPercent": 7.9,
+    "processes": [
+      {
+        "pid": 2794,
+        "ppid": 2315,
+        "rssBytes": 48336896,
+        "cpuPercent": 0,
+        "command": "postgres: checkpointer"
+      },
+      {
+        "pid": 2795,
+        "ppid": 2315,
+        "rssBytes": 3829760,
+        "cpuPercent": 0,
+        "command": "postgres: background writer"
+      },
+      {
+        "pid": 2797,
+        "ppid": 2315,
+        "rssBytes": 5328896,
+        "cpuPercent": 0,
+        "command": "postgres: walwriter"
+      },
+      {
+        "pid": 2798,
+        "ppid": 2315,
+        "rssBytes": 2052096,
+        "cpuPercent": 0,
+        "command": "postgres: autovacuum launcher"
+      },
+      {
+        "pid": 2799,
+        "ppid": 2315,
+        "rssBytes": 1593344,
+        "cpuPercent": 0,
+        "command": "postgres: logical replication launcher"
+      },
+      {
+        "pid": 2800,
+        "ppid": 2324,
+        "rssBytes": 638976,
+        "cpuPercent": 0,
+        "command": "postgres: checkpointer"
+      },
+      {
+        "pid": 2801,
+        "ppid": 2324,
+        "rssBytes": 671744,
+        "cpuPercent": 0,
+        "command": "postgres: background writer"
+      },
+      {
+        "pid": 2803,
+        "ppid": 2324,
+        "rssBytes": 282624,
+        "cpuPercent": 0,
+        "command": "postgres: walwriter"
+      },
+      {
+        "pid": 2804,
+        "ppid": 2324,
+        "rssBytes": 1748992,
+        "cpuPercent": 0,
+        "command": "postgres: autovacuum launcher"
+      },
+      {
+        "pid": 2805,
+        "ppid": 2324,
+        "rssBytes": 1286144,
+        "cpuPercent": 0,
+        "command": "postgres: logical replication launcher"
+      },
+      {
+        "pid": 12971,
+        "ppid": 12935,
+        "rssBytes": 9015296,
+        "cpuPercent": 0,
+        "command": "postgres: checkpointer"
+      },
+      {
+        "pid": 12972,
+        "ppid": 12935,
+        "rssBytes": 5681152,
+        "cpuPercent": 0,
+        "command": "postgres: background writer"
+      },
+      {
+        "pid": 12974,
+        "ppid": 12935,
+        "rssBytes": 7417856,
+        "cpuPercent": 0,
+        "command": "postgres: walwriter"
+      },
+      {
+        "pid": 12975,
+        "ppid": 12935,
+        "rssBytes": 5324800,
+        "cpuPercent": 0,
+        "command": "postgres: autovacuum launcher"
+      },
+      {
+        "pid": 12976,
+        "ppid": 12935,
+        "rssBytes": 4739072,
+        "cpuPercent": 0,
+        "command": "postgres: logical replication launcher"
+      },
+      {
+        "pid": 15422,
+        "ppid": 12935,
+        "rssBytes": 7725056,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.52(42840) idle"
+      },
+      {
+        "pid": 15423,
+        "ppid": 12935,
+        "rssBytes": 7798784,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_ai 10.42.0.52(42850) idle"
+      },
+      {
+        "pid": 15666,
+        "ppid": 12935,
+        "rssBytes": 11030528,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_ai 10.42.0.51(58056) idle"
+      },
+      {
+        "pid": 15667,
+        "ppid": 12935,
+        "rssBytes": 7868416,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_ai 10.42.0.53(40912) idle"
+      },
+      {
+        "pid": 120988,
+        "ppid": 4068973,
+        "rssBytes": 101330944,
+        "cpuPercent": 0,
+        "command": "/home/clazar/.hermes/node/bin/node --import /home/clazar/Projects/squadia/squadia-desktop/paperclip/cli/node_modules/tsx/dist/loader.mjs /home/clazar/Projects/squadia/squadia-desktop/paperclip/packages/plugins/plugin-squadia-stack/dist/work"
+      },
+      {
+        "pid": 121003,
+        "ppid": 4068973,
+        "rssBytes": 318021632,
+        "cpuPercent": 0,
+        "command": "/home/clazar/.hermes/node/bin/node --import /home/clazar/Projects/squadia/squadia-desktop/paperclip/cli/node_modules/tsx/dist/loader.mjs /home/clazar/Projects/squadia/squadia-desktop/paperclip/packages/plugins/plugin-squadia-creative-engine"
+      },
+      {
+        "pid": 356678,
+        "ppid": 12935,
+        "rssBytes": 22556672,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.41(56260) idle"
+      },
+      {
+        "pid": 366480,
+        "ppid": 12935,
+        "rssBytes": 22654976,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.41(54982) idle"
+      },
+      {
+        "pid": 370122,
+        "ppid": 2315,
+        "rssBytes": 18788352,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(58846) idle"
+      },
+      {
+        "pid": 370965,
+        "ppid": 2315,
+        "rssBytes": 19705856,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(58496) idle"
+      },
+      {
+        "pid": 373886,
+        "ppid": 2315,
+        "rssBytes": 18497536,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(46116) idle"
+      },
+      {
+        "pid": 376242,
+        "ppid": 2315,
+        "rssBytes": 37842944,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(54148) idle"
+      },
+      {
+        "pid": 377046,
+        "ppid": 12935,
+        "rssBytes": 23281664,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.50(55146) idle"
+      },
+      {
+        "pid": 377047,
+        "ppid": 12935,
+        "rssBytes": 23273472,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.50(55162) idle"
+      },
+      {
+        "pid": 379024,
+        "ppid": 2315,
+        "rssBytes": 19664896,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(55180) idle"
+      },
+      {
+        "pid": 379794,
+        "ppid": 2315,
+        "rssBytes": 18939904,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(33420) idle"
+      },
+      {
+        "pid": 379795,
+        "ppid": 2315,
+        "rssBytes": 18759680,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(33440) idle"
+      },
+      {
+        "pid": 379796,
+        "ppid": 2315,
+        "rssBytes": 17960960,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(33414) idle"
+      },
+      {
+        "pid": 379797,
+        "ppid": 2315,
+        "rssBytes": 18239488,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(33422) idle"
+      },
+      {
+        "pid": 379798,
+        "ppid": 2315,
+        "rssBytes": 18653184,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(33418) idle"
+      },
+      {
+        "pid": 379799,
+        "ppid": 2315,
+        "rssBytes": 22065152,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(33416) idle"
+      },
+      {
+        "pid": 379800,
+        "ppid": 2315,
+        "rssBytes": 21962752,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(33444) idle"
+      },
+      {
+        "pid": 379801,
+        "ppid": 2315,
+        "rssBytes": 19406848,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(33456) idle"
+      },
+      {
+        "pid": 383691,
+        "ppid": 2315,
+        "rssBytes": 18866176,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(48192) idle"
+      },
+      {
+        "pid": 385605,
+        "ppid": 2315,
+        "rssBytes": 21573632,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(44592) idle"
+      },
+      {
+        "pid": 385606,
+        "ppid": 2315,
+        "rssBytes": 18419712,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(44608) idle"
+      },
+      {
+        "pid": 385981,
+        "ppid": 12935,
+        "rssBytes": 22495232,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.41(55998) idle"
+      },
+      {
+        "pid": 387491,
+        "ppid": 2315,
+        "rssBytes": 17719296,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(56478) idle"
+      },
+      {
+        "pid": 391384,
+        "ppid": 2315,
+        "rssBytes": 18259968,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(58452) idle"
+      },
+      {
+        "pid": 391385,
+        "ppid": 2315,
+        "rssBytes": 18505728,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(58468) idle"
+      },
+      {
+        "pid": 399224,
+        "ppid": 2315,
+        "rssBytes": 17780736,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(49946) idle"
+      },
+      {
+        "pid": 412280,
+        "ppid": 2315,
+        "rssBytes": 30494720,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(34158) idle"
+      },
+      {
+        "pid": 412281,
+        "ppid": 2315,
+        "rssBytes": 29937664,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal_visibility 172.20.0.3(34174) idle"
+      },
+      {
+        "pid": 412787,
+        "ppid": 2315,
+        "rssBytes": 18341888,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(34922) idle"
+      },
+      {
+        "pid": 413104,
+        "ppid": 12935,
+        "rssBytes": 21524480,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.45(38706) idle"
+      },
+      {
+        "pid": 413146,
+        "ppid": 12935,
+        "rssBytes": 15151104,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.45(38722) idle"
+      },
+      {
+        "pid": 413174,
+        "ppid": 12935,
+        "rssBytes": 15241216,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.45(38734) idle"
+      },
+      {
+        "pid": 413180,
+        "ppid": 12935,
+        "rssBytes": 15147008,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.45(38740) idle"
+      },
+      {
+        "pid": 413208,
+        "ppid": 12935,
+        "rssBytes": 15212544,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.45(38746) idle"
+      },
+      {
+        "pid": 413232,
+        "ppid": 12935,
+        "rssBytes": 15147008,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.45(38750) idle"
+      },
+      {
+        "pid": 413251,
+        "ppid": 12935,
+        "rssBytes": 15081472,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.45(38764) idle"
+      },
+      {
+        "pid": 413273,
+        "ppid": 12935,
+        "rssBytes": 21520384,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.45(38768) idle"
+      },
+      {
+        "pid": 413275,
+        "ppid": 12935,
+        "rssBytes": 21458944,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.45(38776) idle"
+      },
+      {
+        "pid": 414704,
+        "ppid": 12935,
+        "rssBytes": 33857536,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.46(33034) idle"
+      },
+      {
+        "pid": 424363,
+        "ppid": 2315,
+        "rssBytes": 18255872,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(57060) idle"
+      },
+      {
+        "pid": 424547,
+        "ppid": 12935,
+        "rssBytes": 26046464,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.38(39944) idle"
+      },
+      {
+        "pid": 428115,
+        "ppid": 12935,
+        "rssBytes": 33583104,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.46(54972) idle"
+      },
+      {
+        "pid": 428118,
+        "ppid": 12935,
+        "rssBytes": 34066432,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.46(54980) idle"
+      },
+      {
+        "pid": 431929,
+        "ppid": 4069468,
+        "rssBytes": 30445568,
+        "cpuPercent": 0.1,
+        "command": "postgres: paperclip paperclip 127.0.0.1(41178) idle"
+      },
+      {
+        "pid": 432115,
+        "ppid": 2315,
+        "rssBytes": 17207296,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal 172.20.0.3(58110) idle"
+      },
+      {
+        "pid": 434410,
+        "ppid": 12935,
+        "rssBytes": 22556672,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.41(37444) idle"
+      },
+      {
+        "pid": 437982,
+        "ppid": 12935,
+        "rssBytes": 33419264,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.46(55274) idle"
+      },
+      {
+        "pid": 437986,
+        "ppid": 12935,
+        "rssBytes": 33353728,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.46(55290) idle"
+      },
+      {
+        "pid": 438008,
+        "ppid": 12935,
+        "rssBytes": 33087488,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.46(55306) idle"
+      },
+      {
+        "pid": 438049,
+        "ppid": 12935,
+        "rssBytes": 32669696,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.46(55322) idle"
+      },
+      {
+        "pid": 438050,
+        "ppid": 12935,
+        "rssBytes": 34041856,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.46(55324) idle"
+      },
+      {
+        "pid": 438051,
+        "ppid": 12935,
+        "rssBytes": 33648640,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.46(55340) idle"
+      },
+      {
+        "pid": 438052,
+        "ppid": 12935,
+        "rssBytes": 33054720,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.46(55344) idle"
+      },
+      {
+        "pid": 444798,
+        "ppid": 12935,
+        "rssBytes": 22999040,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.55(56604) idle"
+      },
+      {
+        "pid": 446013,
+        "ppid": 12935,
+        "rssBytes": 21458944,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.45(38154) idle"
+      },
+      {
+        "pid": 447042,
+        "ppid": 12935,
+        "rssBytes": 23015424,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_v2 10.42.0.55(37946) idle"
+      },
+      {
+        "pid": 462370,
+        "ppid": 4069468,
+        "rssBytes": 30494720,
+        "cpuPercent": 0,
+        "command": "postgres: paperclip paperclip 127.0.0.1(59734) idle"
+      },
+      {
+        "pid": 475409,
+        "ppid": 2315,
+        "rssBytes": 19525632,
+        "cpuPercent": 0.1,
+        "command": "postgres: idelivery temporal 172.20.0.3(40760) idle"
+      },
+      {
+        "pid": 475410,
+        "ppid": 2315,
+        "rssBytes": 20545536,
+        "cpuPercent": 0.1,
+        "command": "postgres: idelivery temporal 172.20.0.3(40762) idle"
+      },
+      {
+        "pid": 475412,
+        "ppid": 2315,
+        "rssBytes": 19492864,
+        "cpuPercent": 0,
+        "command": "postgres: idelivery temporal_visibility 172.20.0.3(40764) idle"
+      },
+      {
+        "pid": 3516698,
+        "ppid": 12935,
+        "rssBytes": 7938048,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_ai 10.42.0.40(54488) idle"
+      },
+      {
+        "pid": 3516699,
+        "ppid": 12935,
+        "rssBytes": 8077312,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_ai 10.42.0.40(54492) idle"
+      },
+      {
+        "pid": 3516700,
+        "ppid": 12935,
+        "rssBytes": 7942144,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_ai 10.42.0.40(54498) idle"
+      },
+      {
+        "pid": 3516701,
+        "ppid": 12935,
+        "rssBytes": 9256960,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_ai 10.42.0.40(54504) idle"
+      },
+      {
+        "pid": 3516702,
+        "ppid": 12935,
+        "rssBytes": 7999488,
+        "cpuPercent": 0,
+        "command": "postgres: deliverydata deliverydata_ai 10.42.0.40(54514) idle"
+      },
+      {
+        "pid": 4068880,
+        "ppid": 1052,
+        "rssBytes": 93851648,
+        "cpuPercent": 4,
+        "command": "./src-tauri/target/debug/squadia-desktop"
+      },
+      {
+        "pid": 4068910,
+        "ppid": 4068880,
+        "rssBytes": 503500800,
+        "cpuPercent": 3.6,
+        "command": "/usr/lib/webkit2gtk-4.1/WebKitWebProcess 4 46"
+      },
+      {
+        "pid": 4069468,
+        "ppid": 4068973,
+        "rssBytes": 9801728,
+        "cpuPercent": 0,
+        "command": "/home/clazar/Projects/squadia/squadia-desktop/paperclip/node_modules/.pnpm/@embedded-postgres+linux-x64@18.1.0-beta.16/node_modules/@embedded-postgres/linux-x64/native/bin/postgres -D /home/clazar/.local/share/com.squadia.desktop/paperclip/"
+      },
+      {
+        "pid": 4069470,
+        "ppid": 4069468,
+        "rssBytes": 26775552,
+        "cpuPercent": 0,
+        "command": "postgres: io worker 0"
+      },
+      {
+        "pid": 4069471,
+        "ppid": 4069468,
+        "rssBytes": 12439552,
+        "cpuPercent": 0,
+        "command": "postgres: io worker 1"
+      },
+      {
+        "pid": 4069472,
+        "ppid": 4069468,
+        "rssBytes": 10866688,
+        "cpuPercent": 0,
+        "command": "postgres: io worker 2"
+      },
+      {
+        "pid": 4069473,
+        "ppid": 4069468,
+        "rssBytes": 126349312,
+        "cpuPercent": 0,
+        "command": "postgres: checkpointer"
+      },
+      {
+        "pid": 4069474,
+        "ppid": 4069468,
+        "rssBytes": 10743808,
+        "cpuPercent": 0,
+        "command": "postgres: background writer"
+      },
+      {
+        "pid": 4069476,
+        "ppid": 4069468,
+        "rssBytes": 3604480,
+        "cpuPercent": 0,
+        "command": "postgres: walwriter"
+      },
+      {
+        "pid": 4069477,
+        "ppid": 4069468,
+        "rssBytes": 4313088,
+        "cpuPercent": 0,
+        "command": "postgres: autovacuum launcher"
+      },
+      {
+        "pid": 4069478,
+        "ppid": 4069468,
+        "rssBytes": 3530752,
+        "cpuPercent": 0,
+        "command": "postgres: logical replication launcher"
+      },
+      {
+        "pid": 4069744,
+        "ppid": 4068880,
+        "rssBytes": 31055872,
+        "cpuPercent": 0,
+        "command": "/usr/lib/webkit2gtk-4.1/WebKitWebProcess 5 58"
+      }
+    ]
+  },
+  "database": {
+    "available": true,
+    "readOnly": true,
+    "values": {
+      "runs": 30,
+      "run_events": 413982,
+      "run_events_bytes": 871366656,
+      "runs_bytes": 4292608,
+      "issues": 7,
+      "run_log_bytes": 68706428
+    }
+  },
+  "unavailable": [
+    "runtimeArchive (not produced on this machine yet; reference value in docs/RELEASE.md is ~574 MB)",
+    "cold/warm startup timings (requires a controlled isolated app launch; not measured in this read-only snapshot)",
+    "idle RSS/CPU after 30s without UI (app currently open; snapshot is live)",
+    "Windows/macOS/ARM64 installer sizes and startup (not available on this Linux x64 host)",
+    "GPU/VRAM load, disk-full, suspend/resume stress (not executed)"
+  ]
+}
