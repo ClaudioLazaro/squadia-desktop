@@ -1,0 +1,123 @@
+{
+  "capturedAt": "2026-12-31",
+  "captureMode": "read-only inspection before code changes",
+  "environment": {
+    "app": "squadia-desktop (Tauri v2 debug build)",
+    "server": "paperclip/server/dist/index.js",
+    "serverPort": 40939,
+    "postgresPort": 54329,
+    "dataDir": "~/.local/share/com.squadia.desktop",
+    "companyId": "1042c9d1-3684-4812-a2db-5ad1b154ddfa",
+    "runtime": "paperclip_runner / provider=acpx / acpxAgent=claude / model=deepseek-flash"
+  },
+  "database": {
+    "issuesTotal": 7,
+    "issuesBlocked": 4,
+    "issuesDone": 2,
+    "issuesInReview": 1,
+    "issueRelations": 0,
+    "heartbeatRunsTotal": 27,
+    "heartbeatRunsSucceeded": 6,
+    "heartbeatRunsFailed": 21,
+    "failureErrorCode": "native_provider_terminal_failed",
+    "failureMessageClass": "ACPX sidecar exited at event.poll or tool.resolve: exitCode=Some(1) signal=None stderrTail=\"[REDACTED]...\"",
+    "heartbeatRunEventsRows": 364692,
+    "heartbeatRunEventsSize": "733 MB",
+    "runEventsIngestObserved": "~20-25 events/s over the failed run (1000 events per 35-60 s bucket)",
+    "runRowContextSnapshotBytes": 40918,
+    "runRowContextSnapshotChars": 75308
+  },
+  "representativeFailedRun": {
+    "runId": "4af873cc-258c-485b-84fd-d197d283cfe6",
+    "issue": "SQU-6 45c3e25e-274e-40c7-a654-70b969a80248",
+    "agent": "Copywriter / Copy Lead 18543538-f1da-4b0e-9bf2-c4a8e70c5f71",
+    "status": "failed",
+    "createdAt": "2026-12-30T20:11:16.425-03:00",
+    "startedAt": "2026-12-30T20:11:16.564-03:00",
+    "finishedAt": "2026-12-30T20:27:47.750-03:00",
+    "durationSeconds": 991,
+    "errorCode": "native_provider_terminal_failed",
+    "error": "ACPX sidecar exited at event.poll: exitCode=Some(1) signal=None stderrTail=\"[REDACTED]\\n[REDACTED]\\n[REDACTED]\"",
+    "nativePhase": "terminal_failure",
+    "livenessState": "failed",
+    "continuationAttempt": 0,
+    "processLossRetryCount": 0,
+    "scheduledRetryAttempt": 0,
+    "triggerDetail": "system",
+    "invocationSource": "automation",
+    "wakeupReason": "issue_recovery_action_restored",
+    "retryOfRunId": "bbcdb55f-b3d8-4b71-a17a-2aafe6fdbd3e",
+    "acpxSession": {
+      "normalizedSessionId": "8a993471-874c-42ca-8e41-b84ea65f2ce0",
+      "createdAt": "2026-12-30T23:11:19.010Z",
+      "closedAt": "2026-12-30T23:13:37.528Z",
+      "agentExitSignal": "SIGKILL",
+      "agentExitAt": "2026-12-30T23:13:38.538Z",
+      "cumulativeTokenUsage": {
+        "inputTokens": 65390,
+        "outputTokens": 20279,
+        "cacheReadInputTokens": 876800,
+        "totalTokens": 962469
+      },
+      "cumulativeCostUsd": 1.320019
+    },
+    "transcriptEvidence": {
+      "thinkingBlockChars": 49251,
+      "thinkingBlockTimestamp": "2026-12-30T23:13:31.592Z",
+      "interruptTimestamp": "2026-12-30T23:13:37.527Z"
+    },
+    "runLog": {
+      "stdoutLines": 15779,
+      "stderrLines": 10,
+      "prpEventTotal": 15789,
+      "itemDeltaEvents": 15577,
+      "reasoningDeltasForThinkingBlock": 13558,
+      "reasoningDeltaDeliverySpan": "2026-12-30T23:12:48.214Z..2026-12-30T23:27:23.759Z",
+      "bytesAfterProviderClose": 16183087,
+      "bytesBeforeProviderClose": 3612134
+    },
+    "controllerCleanup": {
+      "runnerDrainCommandsCompleted": 48,
+      "runnerSuspendAttemptsFailed": 3,
+      "runnerReconnects": 3,
+      "ranDiagnostics": [
+        "provider suffix did not prove durable drain before bounded runner suspension",
+        "runner did not prove durable suspension before checkpoint",
+        "runner shutdown failed: Error: Durable recovery runner timed out.",
+        "native_session_settlement_incomplete",
+        "lifecycle=ready diagnostics=malformed or unsupported control frame closed the connection | runner.suspend command failed: ACPX provider lifetime cleanup is not yet proven"
+      ]
+    }
+  },
+  "representativeSucceededRun": {
+    "runId": "67b2a948-e2d3-4462-99ed-6396bf564c9b",
+    "issue": "ee0505d8-269a-4b1c-8cda-dc7fc891d8a8",
+    "agent": "CEO / Estrategista 62031dca-1172-426b-94b4-3dde4e383560",
+    "status": "succeeded",
+    "createdAt": "2026-12-31T01:25:17.218-03:00",
+    "startedAt": "2026-12-31T01:25:17.430-03:00",
+    "finishedAt": "2026-12-31T01:27:30.656-03:00",
+    "durationSeconds": 133,
+    "nativePhase": "committed",
+    "usage": { "inputTokens": 90194, "outputTokens": 7746, "cachedInputTokens": 585600 }
+  },
+  "recoveryEvidence": {
+    "blockedIssues": ["SQU-1", "SQU-2", "SQU-5", "SQU-6"],
+    "recoveryActions": [
+      "active_run_watchdog resolved/cancelled: provider_effect_inventory_unavailable / native_provider_terminal_failed",
+      "stranded_assigned_issue active: fresh_continuation_limit_reached; next_action='Automatic recovery stopped after repeated failures without progress. Review the failure and retry when ready.'"
+    ],
+    "agentsErrorStatus": ["Copywriter / Copy Lead", "Diretor Criativo", "Landing Page Agent"],
+    "agentsErrorReasonClass": "ACPX sidecar exited at event.poll: exitCode=Some(1) ..."
+  },
+  "postFixControlledRegression": {
+    "scenario": "ACPX sidecar synthetic reasoning burst matching observed failed-run shape",
+    "rawDeltas": 13558,
+    "rawTextChars": 49251,
+    "coalescedRuntimeEventFrames": 7,
+    "frameReductionPercent": 99.95,
+    "textIntegrity": "concatenated coalesced text equals original 49,251 characters",
+    "providerShutdownDuringBurst": false,
+    "turnTerminalStatus": "completed"
+  }
+}
