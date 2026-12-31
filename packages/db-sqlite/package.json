@@ -1,0 +1,9 @@
+{
+  "name": "@squadia/db-sqlite",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "SQLite adapter (node:sqlite) behind the SquadIA DatabaseProvider/UnitOfWork contract.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts"
+}

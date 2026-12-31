@@ -1,0 +1,9 @@
+{
+  "name": "@squadia/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Use-case contracts shared by SquadIA adapters (runtime, queue, persistence, profiles).",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts"
+}

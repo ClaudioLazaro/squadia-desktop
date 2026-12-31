@@ -42,3 +42,21 @@ A estrutura é referência; a migração é incremental e preserva caminhos/coma
 - Core boota sem componentes opcionais; nenhuma dependência opcional impede o boot.
 - Cancelamento/cleanup são limitados e fail-closed; watchdog não cria loops infinitos de retry.
 - Não declarar tarefa concluída sem entregável validado; sem progresso/percentual fictício.
+
+
+## Inventário implementado no monorepo (2026-12-31)
+
+| Pacote/script | Conteúdo | Testes |
+| --- | --- | --- |
+| `packages/resource-manager` | `ResourceManager`, limites por perfil, leases FIFO; integrado ao `JobQueue` do Creative Engine | `test/resource-manager.test.ts` |
+| `packages/contracts` | Portas de caso de uso + `normalizeLegacyJobState` | `test/contracts.test.ts` |
+| `packages/observability` | `LocalTelemetry` (contadores/gauges/histogramas P50/P95/P99) + redaction | `test/observability.test.ts` |
+| `packages/runtime-profile` | Perfis `desktop/self-hosted/cloud`, validação e `assertTenantAccess` | `test/runtime-profile.test.ts` |
+| `packages/db-sqlite` | Provider SQLite (`node:sqlite`), UoW, migrations, journal, leases com fencing, repositório por empresa, importador JSON legado | `test/db-sqlite.test.ts` |
+| `packages/queue` | `SqliteJobQueue` durável (lease/fencing/retry/DLQ/deps/outbox) | `test/queue.test.ts` |
+| `scripts/packaging/runtime-manifest.mjs` | Manifesto SHA-256/allowlist | `scripts/runtime-manifest.test.mjs` |
+| `scripts/audit-pg-features.mjs` | Auditoria PG somente leitura | `scripts/audit-pg-features.test.mjs` |
+| `scripts/sqlite-benchmark.mjs` | Micro-benchmark SQLite/fila | evidência JSON |
+| `paperclip/.../component-packs.ts` | Packs lógicos + status via `engine.componentsStatus().packs` | `tests/component-packs.test.ts` |
+
+Comandos: `npm test` (scripts), `npm run test:architecture` (pacotes acima), `npm run audit:pg`, `npm run benchmark:sqlite`. O restante das fases está detalhado em `docs/MIGRATION_PROGRESS.md`.

@@ -1,6 +1,6 @@
 # Migração de persistência e SQLite no Desktop
 
-Status: **planejamento/contratos (Fases 6–7)**. PostgreSQL permanece o adaptador padrão até paridade comprovada; nenhuma migração destrutiva será executada sem backup/validação.
+Status: **Fases 6–7 iniciadas** — auditoria PG gerada, adaptador SQLite (`node:sqlite`) implementado atrás de contrato, importador JSON legado com quarentena; PostgreSQL continua adaptador padrão no app e nenhuma migração destrutiva foi executada.
 
 ## Inventário inicial
 
@@ -28,3 +28,33 @@ Status: **planejamento/contratos (Fases 6–7)**. PostgreSQL permanece o adaptad
 
 - Volume de SQL específico de PG pode exigir adaptação ampla de plugins/migrations; se SQLite causar regressão relevante, manter Postgres no Desktop e documentar evidências.
 - Garantias de lease/ownership/recovery não podem ser substituídas por mecanismos em memória.
+
+
+## Evidência de auditoria (2026-12-31)
+
+Script: `scripts/audit-pg-features.mjs` (`npm run audit:pg`), somente leitura, saída `docs/evidence/pg-feature-audit-2026-12-31.json`.
+
+- 7.082 arquivos escaneados; 17.177 hits classificados (8.702 em produção / 4.072 arquivos de produção; 8.475 em testes / 3.010 arquivos de teste — os testes têm muitos hits e não representam custo de migração de runtime).
+- Por categoria (total incluindo testes): `returning` 7.736; `jsonb` 3.645; `uuid` 2.090; `dollar_quote` 1.669; `interval` 439; `arrays` 387; `for_update` 374; `advisory_lock` 293; `listen_notify` 90; `on_conflict` 86; `serial` 84; `regex` 72; `ilike` 123; `xact_id` 27; `create_schema` 16; `skip_locked` 14; `pg_dump_copy` 32.
+- Raízes: `paperclip/server/src` 13.953 hits; `paperclip/packages/db/src` 3.109; plugin Creative Engine 115.
+- Metodologia: regex por linha, interseção de padrões (um `select ... for update skip locked` conta em duas categorias); inclui SQL em migrations/testes e templates; não distingue SQL executado em runtime de código morto. Próximo passo útil é filtrar pelos módulos efetivamente carregados no Desktop e pelas migrations aplicadas a dados do usuário.
+
+## Implementado (2026-12-31)
+
+- `packages/contracts`: `DatabaseProvider`, `UnitOfWork`, `TenantContext` e demais portas.
+- `packages/db-sqlite` (driver `node:sqlite`, sem addon nativo):
+  - `SqliteDatabaseProvider`: WAL, `foreign_keys=ON`, `busy_timeout=5000`, `synchronous=NORMAL`, `transaction()` serializado com `BEGIN IMMEDIATE`/rollback e fila de escrita, `migrate()` transacional/idempotente com `_squadia_migrations`, `execSync` para migrations multi-statement;
+  - `SqliteRecordRepository`: tabela `squadia_records` com PK composta `(collection, company_id, id)` para isolamento real entre empresas (mesmo `id` pode existir em empresas diferentes sem colisão/cross-tenant);
+  - `SqliteEventJournal`: journal append-only com cursor (`seq`) para substituir `LISTEN/NOTIFY`;
+  - `SqliteLeaseTable`: lock table com `fencing_token` monotônico, `acquire/renew/release/isCurrent` para substituir advisory locks/`FOR UPDATE` em locks simples;
+  - `importLegacyJsonFile`: importador idempotente por checksum SHA-256, nunca apaga/edita o arquivo original; JSON inválido, raiz inválida, IDs inseguros (`../`, barras) ou falha transacional são copiados para quarentena e não sobrescrevem dados válidos; import alterado re-importa; inalterado é `skipped`.
+- Decisão `node:sqlite` vs `better-sqlite3`: `node:sqlite` já existe no Node usado no build local (v26.7.0 validado) e o workflow de release usa Node 24 (sem alteração de workflow); evita addon nativo e runtime extra. Validação obrigatória em boot empacotado (Node 24) antes de promover; `better-sqlite3` permanece alternativa se houver bloqueio de distribuição.
+- Benchmark: `scripts/sqlite-benchmark.mjs` → `docs/evidence/sqlite-node-benchmark-2026-12-31.json`: 2.000 inserts em transação 7,44 ms (~268,9k ops/s); 2.000 enqueues 94,51 ms (~21,2k ops/s); 2.000 claim+complete 838,19 ms (~2,4k ops/s). Medido em Linux x64 Node v26.7.0; não é benchmark do workload Desktop completo.
+- Testes `packages/db-sqlite/test/db-sqlite.test.ts` (4): migrations/rollback, isolamento/rollback do repositório, journal/leases/fencing, importador legado/quarentena.
+
+## Pendências explícitas da Fase 6/7
+
+- Migrar `storage.ts`/`agency-store.ts` e módulos de domínio SquadIA para repositórios transacionais (o fallback PostgreSQL-first ainda não foi implementado; o importador genérico cobre arquivos de coleção, não o schema inteiro de produção).
+- Adaptador PostgreSQL do contrato e suíte de contrato compartilhada PG/SQLite; hoje só SQLite passa testes.
+- Equivalências para `jsonb`/JSON1, `ON CONFLICT`, `RETURNING`, arrays, intervals, CTEs de escrita, schemas de plugin e migrations por dialeto; ferramenta PG→SQLite com contagens/checksums/rollback.
+- Remoção do `embedded-postgres` do instalador Desktop não está autorizada nesta etapa; exige paridade funcional/operacional e jornada completa em data dir limpo.

@@ -1,0 +1,9 @@
+{
+  "name": "@squadia/runtime-profile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Runtime profiles (desktop, self-hosted, cloud) and security boundaries.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts"
+}
