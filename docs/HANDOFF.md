@@ -7,8 +7,8 @@ Documento para engenheiros e outras LLMs assumirem o projeto com contexto sufici
 ## 1. Visão em 30 segundos
 
 - **Produto**: app desktop local (Tauri v2) que sobe um servidor **Paperclip forkado** + PostgreSQL embutido e exibe a UI Paperclip com a camada **SquadIA Agency** em `/squadia`.
-- **Repo principal**: `ClaudioLazaro/squadia-desktop` (branch `main`). Contém shell Rust/Tauri, bundle de produto, scripts de release, marca e docs.
-- **Submódulo `paperclip/`**: fork `ClaudioLazaro/squadia-paperclip`, branch `squadia`. Contém API/UI SquadIA, plugins de conectores e Creative Engine, tema/marca, i18n, correções de perfil/tarefas e o core Paperclip.
+- **Repositório único**: `ClaudioLazaro/squadia-desktop` (branch `main`). Contém shell Rust/Tauri, bundle de produto, scripts de release, marca, docs e o código do Paperclip em `paperclip/` (sem submódulo).
+- **`paperclip/`**: fork SquadIA do Paperclip versionado diretamente neste monorepo. Contém API/UI SquadIA, plugins de conectores e Creative Engine, tema/marca, i18n, correções de perfil/tarefas e o core Paperclip.
 - **Dados de execução**: fora do repo, em `app_data_dir` (`~/.local/share/com.squadia.desktop` no Linux).
 - **Idioma**: documentação em português; UI em inglês, português (pt-BR) e espanhol.
 
@@ -154,7 +154,7 @@ node scripts/build-release.mjs
 
 `.github/workflows/release.yml` é disparado por `workflow_dispatch` ou tag `v*`. Matriz: Linux x64 (`appimage,deb`), macOS arm64 (`macos-15`, `dmg`), macOS x64 (`macos-15-intel`, `dmg`) e Windows x64 (`nsis,msi`). Cada job envia seu bundle como artifact; tags `v*` criam uma GitHub Release com `SHA256SUMS.txt`.
 
-Antes de rodar, configure o secret de repositório `SUBMODULE_TOKEN` (PAT com `Contents: Read` em `ClaudioLazaro/squadia-paperclip`) porque o submódulo é privado; o `GITHUB_TOKEN` padrão não lê outro repositório privado. Secrets de assinatura/updater são opcionais e documentados em `docs/RELEASE.md`.
+O repositório é único e não depende de submódulo nem de `SUBMODULE_TOKEN`. Secrets de assinatura/updater são opcionais e documentados em `docs/RELEASE.md`.
 
 Scripts de build multiplataforma:
 - `paperclip/scripts/prepare-server-ui-dist.mjs` (usado por `prepare:ui-dist`) e `paperclip/server/scripts/stage-build-assets.mjs` evitam shell Unix no build do servidor.
@@ -303,7 +303,7 @@ Checklist mínimo antes de encerrar uma mudança:
 1. Testes específicos da área + `npm run test:rust` se tocou Rust/shared.
 2. Build do server/UI quando aplicável (`server/dist` e `server/ui-dist` precisam estar atualizados para o app em execução).
 3. Verificação visual/DOM quando mudar UI (Playwright/headless).
-4. Commit no submódulo primeiro (se mudou `paperclip/`), depois commit do superprojeto apontando o novo gitlink; nunca deixe `paperclip/` com alterações sem commit.
+4. Commit único neste repositório (incluindo `paperclip/` quando alterado); não há submódulo/gitlink para atualizar.
 5. Segredos ausentes do diff (`git diff --cached`, `git status`).
 
 ## 7. Estado conhecido e backlog
@@ -312,30 +312,28 @@ Checklist mínimo antes de encerrar uma mudança:
 - **Dicionários automáticos**: ~6,6 mil entradas por idioma via Google Translate; revisar amostras ao alterar telas administrativas.
 - **Falha transitória de provedor**: foi observado um run longo terminando em `native_provider_terminal_failed` (ACPX sidecar exit 1) após streaming extenso de raciocínio; o Paperclip retomou automaticamente em run limpa. Investigar limites/timeout do provider/ACPX se recorrer.
 - **Empacotamento**: builds só foram exercitados em Linux (AppImage/deb) neste ambiente; macOS/Windows e assinatura/updater exigem validação nos respectivos alvos.
-- **Submódulo**: o clone do repo principal deve usar `--recurse-submodules`; em CI, se precisar acessar `paperclip/`, habilitar checkout do submódulo (repositório privado pode exigir token com acesso).
+- **Monorepo**: `paperclip/` é código versionado neste repositório; clones e CI usam checkout comum (sem `--recurse-submodules` ou token de submódulo).
 - **Bundle**: `paperclip` em runtime usa runner nativo/ACPX gerenciado pela instância; qualquer simplificação de adapter deve ser testada em instância limpa (seed/sync idempotente).
 
 ## 8. Publicação no GitHub
 
-- O fork `paperclip/` tem histórico próprio e deve ser enviado primeiro para `ClaudioLazaro/squadia-paperclip` (branch `squadia`); o repo principal `ClaudioLazaro/squadia-desktop` (branch `main`) registra o gitlink desse commit.
-- Ordem de push:
+- Todo o código, incluindo `paperclip/`, é publicado em um único repositório `ClaudioLazaro/squadia-desktop` (branch `main`).
+- Fluxo:
   ```bash
-  # fork
-  git -C paperclip remote rename origin upstream
-  git -C paperclip remote add origin https://github.com/ClaudioLazaro/squadia-paperclip.git
-  git -C paperclip push -u origin squadia
-  # raiz (depois que o commit do submódulo existir no remoto)
-  git remote add origin https://github.com/ClaudioLazaro/squadia-desktop.git
-  git push -u origin main
+  git switch -c feat/minha-mudanca origin/main
+  # editar/rodar testes
+  git push -u origin feat/minha-mudanca
+  gh pr create --base main --fill
+  gh pr merge --merge
   ```
-- Em clones novos use `git clone --recurse-submodules`; para atualizar o fork use o remote `upstream` (`https://github.com/paperclipai/paperclip`).
+- Em clones novos use `git clone https://github.com/ClaudioLazaro/squadia-desktop.git`; o histórico anterior do fork permanece em `ClaudioLazaro/squadia-paperclip` apenas para consulta e o upstream é `https://github.com/paperclipai/paperclip` (ver `docs/UPSTREAM.md`).
 
 ## 9. Handoff checklist (para a próxima LLM)
 
-1. Leia `README.md`, este arquivo e `AGENTS.md`; rode `git status` nos dois repositórios.
+1. Leia `README.md`, este arquivo e `AGENTS.md`; rode `git status` neste repositório.
 2. Rode `npm test` e `cargo test --manifest-path src-tauri/Cargo.toml --lib` para confirmar ambiente.
 3. Descubra a porta atual em `~/.local/share/com.squadia.desktop/paperclip-server-port` e confirme `GET /api/health`.
 4. Antes de editar UI, lembre: `ui/dist` ≠ `server/ui-dist`; após mudar, rode build + `prepare:ui-dist` e reinicie.
 5. Antes de reiniciar com tarefa ativa, verifique runs em `heartbeat_runs`/`/issues/:id/live-runs`; não apague `paperclip-server-port`.
 6. Nunca imprima tokens/chaves mestras/segredos; use apenas flags booleanas de diagnóstico.
-7. Ao finalizar, registre decisões neste doc ou em `docs/`, commit no repo correto e atualize o gitlink do submódulo se aplicável.
+7. Ao finalizar, registre decisões neste doc ou em `docs/` e faça o commit neste repositório.

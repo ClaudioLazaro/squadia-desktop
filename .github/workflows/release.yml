@@ -41,12 +41,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
-          # A private submodule needs a token that can read both repositories.
-          # Add a repository secret SUBMODULE_TOKEN (contents:read on the fork),
-          # or make the fork public; the default GITHUB_TOKEN only reads this repo.
-          token: ${{ secrets.SUBMODULE_TOKEN || github.token }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

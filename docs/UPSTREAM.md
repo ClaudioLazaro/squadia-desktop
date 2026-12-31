@@ -1,6 +1,6 @@
 # Fork do Paperclip e sincronização com o upstream
 
-`paperclip/` é um fork do Paperclip (`https://github.com/paperclipai/paperclip`) mantido no repositório próprio `https://github.com/ClaudioLazaro/squadia-paperclip` e montado como submódulo git no repositório raiz do SquadIA Desktop (branch `squadia`).
+`paperclip/` é um fork do Paperclip (`https://github.com/paperclipai/paperclip`) versionado diretamente no monorepo do SquadIA Desktop (sem submódulo desde 2026-12-31). O histórico anterior do fork (até o commit `d507db9c`, incluindo a branch `squadia`) continua disponível em `https://github.com/ClaudioLazaro/squadia-paperclip` apenas para consulta.
 
 ## Organização do fork
 
@@ -34,26 +34,19 @@ A superfície de patch no core do Paperclip é intencionalmente pequena; a maior
 
 ## Como atualizar a partir do upstream
 
+O Paperclip agora vive dentro de `paperclip/` no repositório `squadia-desktop`. Para trazer uma atualização do upstream, use um clone temporário do Paperclip em outro diretório, aplique o diff/merge sobre `paperclip/` no branch do Desktop (ex.: `git -C /tmp/paperclip diff <base>..<alvo> | git apply --directory=paperclip -p1`) e resolva os conflitos esperados em fiação, i18n, tema e rotas SquadIA. Depois valide a partir da raiz do Desktop:
+
 ```bash
-cd paperclip
-git fetch upstream master --depth=1
-git checkout squadia
-git rebase FETCH_HEAD
-# resolver conflitos (esperados em fiação, i18n, tema e rotas SquadIA)
-pnpm install
-pnpm --filter @paperclipai/shared build
-pnpm --filter @paperclipai/ui build
-pnpm --filter @paperclipai/server run build
-PAPERCLIP_RELEASE_REUSE_UI_DIST=1 pnpm --filter @paperclipai/server run prepare:ui-dist
-pnpm --filter @paperclipai/server exec vitest run src/__tests__/squadia.test.ts
-pnpm --filter @paperclipai/ui exec vitest run src/api/squadia.test.ts
+pnpm --dir paperclip install
+pnpm --dir paperclip --filter @paperclipai/shared build
+pnpm --dir paperclip --filter @paperclipai/ui build
+pnpm --dir paperclip --filter @paperclipai/server run build
+PAPERCLIP_RELEASE_REUSE_UI_DIST=1 pnpm --dir paperclip --filter @paperclipai/server run prepare:ui-dist
+pnpm --dir paperclip --filter @paperclipai/server exec vitest run src/__tests__/squadia.test.ts
+pnpm --dir paperclip --filter @paperclipai/ui exec vitest run src/api/squadia.test.ts
 ```
 
-Remotos esperados no fork:
-- `origin` → `https://github.com/ClaudioLazaro/squadia-paperclip.git`
-- `upstream` → `https://github.com/paperclipai/paperclip`
-
-O clone de trabalho pode ser raso; para histórico completo use `git fetch --unshallow upstream` ou continue com `--depth 1`.
+O fork não é mais um checkout git independente neste workspace; não há remotos `origin`/`upstream` dentro de `paperclip/` nem submódulo para atualizar.
 
 ## Bundle
 

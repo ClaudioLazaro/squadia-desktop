@@ -2,14 +2,14 @@
 
 ## Estrutura de repositórios
 
-- **Raiz (`squadia-desktop/`)**: shell Tauri (Rust), scripts de empacotamento, bundle de produto e docs. Git próprio, branch `main`. Remoto: `https://github.com/ClaudioLazaro/squadia-desktop`.
-- **`paperclip/`**: submódulo git — fork SquadIA do Paperclip (`https://github.com/ClaudioLazaro/squadia-paperclip`, branch `squadia`). Alterações da API/UI SquadIA, plugin, tema, i18n e correções do core entram aqui. Veja [docs/UPSTREAM.md](docs/UPSTREAM.md).
+- **Repositório único (`squadia-desktop/`)**: shell Tauri (Rust), scripts de empacotamento, bundle de produto, docs e todo o código do Paperclip em `paperclip/`. Branch principal `main`. Remoto: `https://github.com/ClaudioLazaro/squadia-desktop`.
+- **`paperclip/`**: fork SquadIA do Paperclip versionado diretamente neste monorepo (sem submódulo). Alterações da API/UI SquadIA, plugin, tema, i18n e correções do core entram normalmente no mesmo branch/PR. Veja [docs/UPSTREAM.md](docs/UPSTREAM.md).
 - **Guia de handoff e regras para LLMs**: [docs/HANDOFF.md](docs/HANDOFF.md) e [AGENTS.md](AGENTS.md).
 
 ## Fluxo de trabalho
 
-1. Atualize os submódulos (`git submodule update --init --recursive`) e verifique `git status` nos dois repositórios.
-2. Crie uma branch a partir de `main` (raiz) e/ou de `squadia` (fork).
+1. Atualize o repositório (`git fetch origin && git switch main && git pull --ff-only`) e verifique `git status`.
+2. Crie uma branch a partir de `main`.
 3. Faça mudanças pequenas e verificáveis.
 4. Rode as verificações afetadas:
 
@@ -47,13 +47,12 @@ pnpm --dir paperclip --filter @paperclipai/server build
    `node scripts/prepare-sidecar.mjs --skip-build` e, se possível, rode o e2e
    headless (`npm run test:e2e`) com o app fechado.
 
-9. Commits: se mudou `paperclip/`, faça commit dentro do submódulo primeiro e
-   depois commit no repo raiz (o raiz registra o novo gitlink do submódulo).
+9. Commits: todo o código (incluindo `paperclip/`) é commitado neste repositório; não há submódulo/gitlink.
 
 ## Convenções
 
 - Commits no padrão Conventional Commits (`feat(squadia): ...`, `fix(ui): ...`).
-- No fork, mantenha commits temáticos: mudanças de IA/provedores separadas das mudanças SquadIA.
+- Em `paperclip/`, mantenha commits temáticos: mudanças de IA/provedores separadas das mudanças SquadIA.
 - Nunca commite segredos, `master.key`, `.env`, `src-tauri/resources/`, `src-tauri/target/` ou o arquivo local `paperclip-server-port`.
 - Em releases/wizard, nunca imprima tokens ou conteúdo de chaves; use apenas flags booleanas de diagnóstico.
 - Novas rotas `/api/squadia/*` devem validar entrada com Zod, registrar auditoria quando mutarem estado e mapear erros via `SquadiaError`/`sendError`.

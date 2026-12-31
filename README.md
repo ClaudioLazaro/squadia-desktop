@@ -9,7 +9,7 @@ Consulte o [guia de campanhas, atribuição e limites](docs/CAMPANHAS.md) antes 
 O usuário abre o app e cai diretamente na jornada guiada **`/squadia`** (assistente, Início, Minha agência, Campanhas, Clientes, Resultados, Configurações e acesso a Materiais) e continua com 100% do Paperclip (Chat, Tasks, Agents, Skills, Routines, Inbox, Artifacts e plugins) na mesma janela.
 
 - Repositório do app: `https://github.com/ClaudioLazaro/squadia-desktop`
-- Fork do Paperclip (submódulo `paperclip/`, branch `squadia`): `https://github.com/ClaudioLazaro/squadia-paperclip`
+- Fork do Paperclip embutido em `paperclip/` (código versionado neste monorepo; histórico anterior em `https://github.com/ClaudioLazaro/squadia-paperclip`)
 - Handoff técnico/LLM: [`docs/HANDOFF.md`](docs/HANDOFF.md) · [`AGENTS.md`](AGENTS.md)
 
 ## Funcionalidades
@@ -83,7 +83,7 @@ Os agentes leem `context/business.md`, `context/audience.md` e `context/offers.m
 
 ```text
 squadia-desktop/                          # repo principal (este)
-├── paperclip/                            # submódulo: fork SquadIA do Paperclip (branch `squadia`)
+├── paperclip/                            # fork SquadIA do Paperclip (código versionado neste monorepo)
 │   ├── server/src/routes/squadia/        # API nativa /api/squadia (core, providers, oauth, storage, plugin-sync, scheduler)
 │   ├── server/src/routes/squadia.ts      # re-export do router
 │   ├── server/src/realtime/runner-prp-ws.ts # websocket do runner durável (usa a porta local)
@@ -134,18 +134,12 @@ squadia-desktop/                          # repo principal (este)
 ### Clone e setup
 
 ```bash
-git clone --recurse-submodules https://github.com/ClaudioLazaro/squadia-desktop.git
+git clone https://github.com/ClaudioLazaro/squadia-desktop.git
 cd squadia-desktop
 
 npm install                       # CLI do Tauri
 npm run prepare:paperclip         # pnpm install no Paperclip + build da UI/server
 npm run dev                       # tauri dev (ou ./src-tauri/target/debug/squadia-desktop)
-```
-
-Se o clone foi feito sem submódulos:
-
-```bash
-git submodule update --init --recursive
 ```
 
 ### Build de release
@@ -170,7 +164,7 @@ O workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) gera
 
 - **Manual**: Actions → *Build Installers* → Run workflow; os instaladores ficam nos artifacts `squadia-linux-x64`, `squadia-macos-arm64`, `squadia-macos-x64`, `squadia-windows-x64`.
 - **Release**: publicar uma tag `v*` (`git tag v1.0.0 && git push origin v1.0.0`) cria automaticamente uma GitHub Release com os instaladores, `.sig`/updater (se configurados) e `SHA256SUMS.txt`.
-- **Submódulo privado**: adicione o secret de repositório `SUBMODULE_TOKEN` (PAT com `Contents: Read` no `squadia-paperclip`) para o checkout do fork; sem ele o job não consegue clonar o submódulo privado.
+- **Repositório único**: o código do Paperclip já faz parte deste repositório; o checkout não precisa de submódulos nem de token adicional para o fork.
 - **Assinatura/updater (opcional)**: secrets `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `SQUADIA_UPDATER_PUBKEY`, `SQUADIA_UPDATER_ENDPOINT` e, no macOS, `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`. Sem eles os builds saem sem assinatura/updater.
 
 ### Comandos úteis

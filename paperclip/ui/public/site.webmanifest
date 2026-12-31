@@ -1,0 +1,30 @@
+{
+  "id": "/",
+  "name": "SquadIA — Agência de Inteligência Operacional",
+  "short_name": "SquadIA",
+  "description": "Agência de inteligência operacional com especialistas de IA para estratégia, aquisição, criação, vendas e operação.",
+  "start_url": "/squadia",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0B101C",
+  "background_color": "#0B101C",
+  "icons": [
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
