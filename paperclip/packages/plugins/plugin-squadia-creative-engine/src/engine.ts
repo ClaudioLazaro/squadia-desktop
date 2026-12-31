@@ -85,6 +85,7 @@ import {
 } from "./constants.js";
 import { parseMarkdownToDocument, renderDocument, type DocumentFormat, type DocumentModel, type DocumentSection } from "./documents.js";
 import { CreativeError, errorMessageOf, serializeError } from "./errors.js";
+import { ResourceManager, type ResourceKind } from "../../../../../packages/resource-manager/src/index.js";
 import { encodeImage, editImage, type CompositeLayer, type ImageOperationInput, type OutputImageFormat } from "./image-ops.js";
 import { JobQueue, type JobExecutionContext } from "./job-queue.js";
 import {
@@ -445,6 +446,12 @@ function parseBrandRecord(raw: Record<string, unknown>): Partial<RuntimeConfig> 
   return config;
 }
 
+function creativeResourceKindForJob(kind: string): ResourceKind {
+  if (/^(video|render|motion|three|3d|hyperframes|landing.*(?:render|audit|screenshot)|studio.*render)/i.test(kind)) return "render";
+  if (/audio|voice|transcri|whisper|tts|subtitle/i.test(kind)) return "audio";
+  return "creative";
+}
+
 export class CreativeEngine {
   readonly host: HostBridge;
   readonly db: CreativeDb;
@@ -456,6 +463,7 @@ export class CreativeEngine {
   readonly memory: CreativeMemoryService;
   readonly artifacts: ArtifactService;
   readonly queue: JobQueue;
+  readonly resources: ResourceManager;
   readonly env: NodeJS.ProcessEnv;
   readonly logger: HostBridge["logger"];
   private pollTimer: NodeJS.Timeout | null = null;
@@ -496,9 +504,10 @@ export class CreativeEngine {
     this.artifacts = new ArtifactService({ db: this.db, host: this.host, layout: this.layout, logger: this.logger });
     const executors = new Map<string, (job: JobRow, ctx: JobExecutionContext) => Promise<JsonObject>>();
     this.registerExecutors(executors);
+    this.resources = new ResourceManager({ env: this.env });
     const envConcurrency = Number(this.env.SQUADIA_CREATIVE_CONCURRENCY);
     const concurrency = options.concurrency
-      ?? (Number.isFinite(envConcurrency) && envConcurrency > 0 ? envConcurrency : 2);
+      ?? (Number.isFinite(envConcurrency) && envConcurrency > 0 ? envConcurrency : this.resources.limits.creative);
     this.queue = new JobQueue({
       db: this.db,
       layout: this.layout,
@@ -506,6 +515,10 @@ export class CreativeEngine {
       concurrency,
       logger: this.logger,
       pollIntervalMs: options.pollIntervalMs,
+      tryAcquireResource: (job) => {
+        const lease = this.resources.tryAcquire(creativeResourceKindForJob(job.kind));
+        return lease ? { release: () => lease.release() } : null;
+      },
     });
   }
 
@@ -534,6 +547,7 @@ export class CreativeEngine {
     if (this.pollTimer) clearInterval(this.pollTimer);
     this.pollTimer = null;
     this.queue.dispose();
+    this.resources.dispose();
     if (this.managedComfy) {
       try {
         this.managedComfy.child.kill("SIGKILL");
@@ -2714,6 +2728,7 @@ export class CreativeEngine {
       bundledFonts: (await import("./fonts.js")).bundledFontCatalog(),
       hardware: hardwareProfile as unknown as JsonObject,
       capabilityReport,
+      resourceManager: (() => { this.resources.refresh(); return this.resources.diagnostics() as unknown as JsonObject; })(),
       gatewayProviders: describeGatewayProviders(config) as unknown as JsonObject[],
       studio: {
         renderer: "skia (@napi-rs/canvas)",

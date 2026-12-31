@@ -40,6 +40,8 @@ export interface JobQueueOptions {
   concurrency?: number;
   logger?: HostLogger;
   pollIntervalMs?: number;
+  /** Optional shared resource lease; null means "no capacity now, retry later". */
+  tryAcquireResource?: (job: JobRow) => { release(): void } | null;
 }
 
 interface ActiveJob {
@@ -47,6 +49,7 @@ interface ActiveJob {
   timedOut: boolean;
   canceledByUser: boolean;
   timer: NodeJS.Timeout;
+  releaseResource?: () => void;
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -58,6 +61,7 @@ export class JobQueue {
   private readonly concurrency: number;
   private readonly logger?: HostLogger;
   private readonly pollIntervalMs: number;
+  private readonly tryAcquireResource?: (job: JobRow) => { release(): void } | null;
   private readonly active = new Map<string, ActiveJob>();
   private disposed = false;
   private pumpScheduled = false;
@@ -72,6 +76,7 @@ export class JobQueue {
       : 2;
     this.logger = options.logger;
     this.pollIntervalMs = options.pollIntervalMs ?? 150;
+    this.tryAcquireResource = options.tryAcquireResource;
   }
 
   get activeCount(): number {
@@ -281,35 +286,50 @@ export class JobQueue {
     if (this.disposed) return;
     while (!this.disposed && this.active.size < this.concurrency) {
       const queued = await this.db.listJobs({ statuses: ["queued"], limit: 25 });
-      const next = queued
+      const candidates = queued
         .filter((job) => !this.active.has(job.id) && !job.cancelRequested)
-        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
-      if (!next) break;
-      if (!this.executors.has(next.kind)) {
-        const now = nowIso();
-        await this.db.updateJob(next.id, {
-          status: "failed",
-          finishedAt: now,
-          updatedAt: now,
-          error: `Executor não registrado para o tipo ${next.kind}`,
-          errorCode: "executor_missing",
-        });
-        continue;
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      let started = false;
+      for (const next of candidates) {
+        if (!this.executors.has(next.kind)) {
+          const now = nowIso();
+          await this.db.updateJob(next.id, {
+            status: "failed",
+            finishedAt: now,
+            updatedAt: now,
+            error: `Executor não registrado para o tipo ${next.kind}`,
+            errorCode: "executor_missing",
+          });
+          continue;
+        }
+        const resource = this.tryAcquireResource?.(next) ?? null;
+        if (this.tryAcquireResource && !resource) continue;
+        try {
+          const workDir = path.join(this.layout.jobs, next.id, "work");
+          await mkdir(path.join(workDir, ".tmp"), { recursive: true });
+          await mkdir(path.join(workDir, ".cache"), { recursive: true });
+          await mkdir(path.join(workDir, ".config"), { recursive: true });
+          const startedAt = nowIso();
+          const claimed = await this.db.claimJob(next.id, startedAt, workDir);
+          if (!claimed) {
+            resource?.release();
+            continue;
+          }
+          this.startJob(claimed, workDir, resource?.release);
+          started = true;
+          break;
+        } catch (error) {
+          resource?.release();
+          throw error;
+        }
       }
-      const workDir = path.join(this.layout.jobs, next.id, "work");
-      await mkdir(path.join(workDir, ".tmp"), { recursive: true });
-      await mkdir(path.join(workDir, ".cache"), { recursive: true });
-      await mkdir(path.join(workDir, ".config"), { recursive: true });
-      const startedAt = nowIso();
-      const claimed = await this.db.claimJob(next.id, startedAt, workDir);
-      if (!claimed) continue;
-      this.startJob(claimed, workDir);
+      if (!started) break;
     }
   }
 
-  private startJob(job: JobRow, workDir: string): void {
+  private startJob(job: JobRow, workDir: string, releaseResource?: () => void): void {
     const controller = new AbortController();
-    const active: ActiveJob = { controller, timedOut: false, canceledByUser: false, timer: setTimeout(() => undefined, 0) };
+    const active: ActiveJob = { controller, timedOut: false, canceledByUser: false, timer: setTimeout(() => undefined, 0), releaseResource };
     clearTimeout(active.timer);
     active.timer = setTimeout(() => {
       active.timedOut = true;
@@ -319,6 +339,8 @@ export class JobQueue {
     this.active.set(job.id, active);
     void this.executeJob(job, workDir, active).finally(() => {
       clearTimeout(active.timer);
+      active.releaseResource?.();
+      active.releaseResource = undefined;
       this.active.delete(job.id);
       this.kick();
     });

@@ -1,0 +1,9 @@
+{
+  "name": "@squadia/resource-manager",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local hardware-aware concurrency and resource budgets shared by SquadIA workloads.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts"
+}
