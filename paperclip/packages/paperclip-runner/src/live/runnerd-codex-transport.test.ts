@@ -1277,6 +1277,7 @@ it("identifies an active provider turn that must stop before suspension", () => 
     pendingEventCount: 2,
     activeProviderTurnId: "provider-turn-1",
     providerSettled: false,
+    providerExitUnconfirmed: false,
   });
 
   expect(
@@ -1288,6 +1289,7 @@ it("identifies an active provider turn that must stop before suspension", () => 
     pendingEventCount: 0,
     activeProviderTurnId: "acpx-turn-1",
     providerSettled: false,
+    providerExitUnconfirmed: false,
   });
 
   expect(
@@ -1301,10 +1303,11 @@ it("identifies an active provider turn that must stop before suspension", () => 
     pendingEventCount: 0,
     activeProviderTurnId: null,
     providerSettled: true,
+    providerExitUnconfirmed: false,
   });
   expect(runnerdRecoveryInternals.providerDrainStateFromSnapshot({
     activeProviderTurnId: null, pendingEvents: [], providerExitUnconfirmed: true,
-  })).toEqual({ pendingEventCount: 0, activeProviderTurnId: null, providerSettled: false });
+  })).toEqual({ pendingEventCount: 0, activeProviderTurnId: null, providerSettled: false, providerExitUnconfirmed: true });
 });
 
 it.each([
@@ -1386,6 +1389,29 @@ it.each(["pending", "unreadable", "active", "expired", "failed"] as const)(
     else expect(reads).toBeGreaterThan(0);
   },
 );
+
+it("does not queue repeated drains when the provider exit is unconfirmed", async () => {
+  const commands: { commandId: string; status: string; result?: unknown }[] = [];
+  const queueDrain = vi.fn((commandId: string) => {
+    commands.push({ commandId, status: "pending" });
+  });
+  const drained = await runnerdRecoveryInternals.awaitProviderDrainBarrier({
+    readProviderState: () => ({
+      pendingEventCount: 0,
+      activeProviderTurnId: null,
+      providerSettled: false,
+      providerExitUnconfirmed: true,
+    }),
+    semanticResultsSettled: () => true,
+    commands: () => commands,
+    queueDrain,
+    pump: () => undefined,
+    deadline: Date.now() + 100,
+    pollIntervalMs: 1,
+  });
+  expect(drained).toBe(false);
+  expect(queueDrain).not.toHaveBeenCalled();
+});
 
 it("waits for a fresh empty provider suffix after a confirmed drain receipt", async () => {
   const commands: { commandId: string; status: string; result?: unknown }[] =
