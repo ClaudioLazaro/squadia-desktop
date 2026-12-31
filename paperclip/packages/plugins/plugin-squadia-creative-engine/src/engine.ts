@@ -86,6 +86,7 @@ import {
 import { parseMarkdownToDocument, renderDocument, type DocumentFormat, type DocumentModel, type DocumentSection } from "./documents.js";
 import { CreativeError, errorMessageOf, serializeError } from "./errors.js";
 import { ResourceManager, type ResourceKind } from "../../../../../packages/resource-manager/src/index.js";
+import { packStatusFromComponents } from "./component-packs.js";
 import { encodeImage, editImage, type CompositeLayer, type ImageOperationInput, type OutputImageFormat } from "./image-ops.js";
 import { JobQueue, type JobExecutionContext } from "./job-queue.js";
 import {
@@ -2817,9 +2818,11 @@ export class CreativeEngine {
   }
 
   async componentsStatus(): Promise<JsonObject> {
+    const components = await this.components.status();
     return {
       platform: this.components.platform,
-      components: await this.components.status(),
+      components,
+      packs: packStatusFromComponents(components as unknown as Array<Record<string, unknown> & { id: string }>),
     };
   }
 
