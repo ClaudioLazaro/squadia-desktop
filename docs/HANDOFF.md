@@ -2,7 +2,7 @@
 
 Documento para engenheiros e outras LLMs assumirem o projeto com contexto suficiente para operar, alterar e validar o SquadIA Desktop sem redescobrir o sistema.
 
-Última revisão: 2026-12-29.
+Última revisão: 2026-12-30.
 
 ## 1. Visão em 30 segundos
 
@@ -13,6 +13,7 @@ Documento para engenheiros e outras LLMs assumirem o projeto com contexto sufici
 - **Idioma**: documentação em português; UI em inglês, português (pt-BR) e espanhol.
 
 Regra de ouro: **nunca commite segredos** (`master.key`, `.env`, tokens, `paperclip-server-port` de máquina local, `src-tauri/resources/`, `src-tauri/target/`).
+Checklist de prontidão de produção, diagnóstico por severidade, decisões e pendências: [`docs/PRODUCTION_READINESS.md`](PRODUCTION_READINESS.md).
 
 ## 2. Mapa de código
 

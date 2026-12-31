@@ -1,0 +1,115 @@
+{
+  "homeLight": {
+    "pathname": "/SQU/squadia",
+    "search": "",
+    "mode": "agency",
+    "theme": "light",
+    "htmlDark": false,
+    "overflow": 0,
+    "sidebar": "SquadIA\nStart\nMinha agência\nProjetos\nCampanhas\nMateriais\nClientes\nAprovações\nResultados\nConfigurações\nFalar com a agência",
+    "h1": "Minha agência",
+    "navAria": "Minha agência"
+  },
+  "homeHasMetrics": true,
+  "homePrimaryAction": "Configurar meu negócio",
+  "clickedTeam": true,
+  "team": {
+    "pathname": "/SQU/squadia",
+    "search": "?tab=agencia",
+    "mode": "agency",
+    "theme": "light",
+    "htmlDark": false,
+    "overflow": 0,
+    "sidebar": "SquadIA\nStart\nMinha agência\nProjetos\nCampanhas\nMateriais\nClientes\nAprovações\nResultados\nConfigurações\nFalar com a agência",
+    "h1": "Minha agência",
+    "navAria": "Minha agência"
+  },
+  "teamCards": 10,
+  "clickedApprovals": true,
+  "approvals": {
+    "pathname": "/SQU/approvals/pending",
+    "search": "",
+    "mode": "agency",
+    "theme": "light",
+    "htmlDark": false,
+    "overflow": 0,
+    "sidebar": "SquadIA\nStart\nMinha agência\nProjetos\nCampanhas\nMateriais\nClientes\nAprovações\nResultados\nConfigurações\nFalar com a agência",
+    "h1": "Approvals",
+    "navAria": "Minha agência"
+  },
+  "toggleAdvanced": true,
+  "advanced": {
+    "pathname": "/SQU/squadia",
+    "search": "",
+    "mode": "advanced",
+    "theme": "light",
+    "htmlDark": false,
+    "overflow": 0,
+    "sidebar": "SquadIA\nNew task\nSquadIA Agency\nCreative Studio\nChat\nTasks\nInbox\nPlugins\nSearch\nDashboard\nProjects\nRoutines\nArtifacts\nAgents\nSkills\nAudit\nSettings\nRECENTS\nCEO / Estrategista\nTracking e correções técnicas: GA4, Meta Pixel, UTMs nos links UICLAP e sitemap\nCopy de oferta e de página para vender A Última Jogada e O Caminho da Última Jogada\nPlano de aquisição e estrutura de campanha para venda dos livr",
+    "h1": "Minha agência",
+    "navAria": "Workspace navigation"
+  },
+  "advancedPersisted": {
+    "mode": "advanced",
+    "hasAgents": true,
+    "dark": false
+  },
+  "toggleAgency": true,
+  "backToAgency": {
+    "pathname": "/SQU/squadia",
+    "search": "",
+    "mode": "agency",
+    "theme": "light",
+    "htmlDark": false,
+    "overflow": 0,
+    "sidebar": "SquadIA\nStart\nMinha agência\nProjetos\nCampanhas\nMateriais\nClientes\nAprovações\nResultados\nConfigurações\nFalar com a agência",
+    "h1": "Minha agência",
+    "navAria": "Minha agência"
+  },
+  "homeDark": {
+    "pathname": "/SQU/squadia",
+    "search": "",
+    "mode": "agency",
+    "theme": "dark",
+    "htmlDark": true,
+    "overflow": 0,
+    "sidebar": "SquadIA\nStart\nMinha agência\nProjetos\nCampanhas\nMateriais\nClientes\nAprovações\nResultados\nConfigurações\nFalar com a agência",
+    "h1": "Minha agência",
+    "navAria": "Minha agência"
+  },
+  "home390": {
+    "pathname": "/SQU/squadia",
+    "search": "",
+    "mode": "agency",
+    "theme": "light",
+    "htmlDark": false,
+    "overflow": 0,
+    "sidebar": "[data-radix-scroll-area-viewport]{scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch;}[data-radix-scroll-area-viewport]::-webkit-scrollbar{display:none}",
+    "h1": "Minha agência",
+    "navAria": "Minha agência"
+  },
+  "home320": {
+    "pathname": "/SQU/squadia",
+    "search": "",
+    "mode": "agency",
+    "theme": "light",
+    "htmlDark": false,
+    "overflow": 0,
+    "sidebar": "[data-radix-scroll-area-viewport]{scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch;}[data-radix-scroll-area-viewport]::-webkit-scrollbar{display:none}",
+    "h1": "Minha agência",
+    "navAria": "Minha agência"
+  },
+  "home768": {
+    "pathname": "/SQU/squadia",
+    "search": "",
+    "mode": "agency",
+    "theme": "light",
+    "htmlDark": false,
+    "overflow": 0,
+    "sidebar": "SquadIA\nStart\nMinha agência\nProjetos\nCampanhas\nMateriais\nClientes\nAprovações\nResultados\nConfigurações\nFalar com a agência",
+    "h1": "Minha agência",
+    "navAria": "Minha agência"
+  },
+  "errors": [],
+  "consoleErrors": []
+}
