@@ -357,6 +357,23 @@ export class SqliteJobQueue implements JobQueue {
     });
   }
 
+  /** Transitions a running job to canceled after cooperative cancellation. */
+  async markCanceled(lease: JobLease, reason?: string, options: { now?: number; force?: boolean } = {}): Promise<boolean> {
+    return this.#provider.transaction((uow) => {
+      const row = this.#assertLease(uow, lease);
+      if (!row) return false;
+      if (!options.force && Number(row.cancel_requested ?? 0) !== 1) return false;
+      const now = options.now ?? this.#now();
+      const updated = uow.run(
+        "UPDATE squadia_jobs SET state = 'canceled', finished_at = ?, updated_at = ?, last_error = ?, lease_owner = NULL, lease_expires_at = NULL WHERE id = ? AND state = 'running' AND lease_owner = ? AND fencing_token = ?",
+        [now, now, reason ? `canceled: ${reason}` : "canceled", lease.jobId, lease.workerId, lease.fencingToken],
+      );
+      if (updated.changes !== 1) return false;
+      this.#eventWithUow(uow, lease.jobId, "canceled", { reason: reason ?? null, workerId: lease.workerId }, now);
+      return true;
+    });
+  }
+
   async recoverExpired(options: { workerId?: string; now?: number } = {}): Promise<number> {
     return this.#provider.transaction((uow) => {
       const now = options.now ?? this.#now();

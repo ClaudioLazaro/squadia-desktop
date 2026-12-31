@@ -1,0 +1,209 @@
+/**
+ * JobWorker — executes durable jobs with ResourceManager leases, lease
+ * heartbeats, cooperative cancellation, per-job timeouts and at-least-once
+ * completion semantics. Handlers must be idempotent; completion is fenced so
+ * a worker that lost its lease cannot commit results or outbox entries.
+ */
+import { ResourceManager, type ResourceKind } from "../../resource-manager/src/index.ts";
+import type { JobLease, JobRecord, UnifiedJobState } from "../../contracts/src/index.ts";
+import type { SqliteJobQueue } from "./index.ts";
+
+export interface JobExecutionContext {
+  signal: AbortSignal;
+  job: JobRecord;
+  lease: JobLease;
+  isCancelRequested(): Promise<boolean>;
+}
+
+export interface JobHandlerResult {
+  result?: unknown;
+  outbox?: Array<{ topic: string; payload: unknown }>;
+}
+
+export interface JobWorkerOptions {
+  queue: SqliteJobQueue;
+  workerId: string;
+  handler: (job: JobRecord, context: JobExecutionContext) => Promise<unknown | JobHandlerResult>;
+  resources?: ResourceManager;
+  queues?: string[];
+  leaseMs?: number;
+  heartbeatMs?: number;
+  cancelPollMs?: number;
+  jobTimeoutMs?: number;
+  resourceWaitMs?: number;
+  maxConcurrent?: number;
+  resourceKindForJob?: (job: JobRecord) => ResourceKind;
+  now?: () => number;
+}
+
+export type JobProcessOutcome = "processed" | "idle" | "retrying" | "dead_letter" | "failed" | "canceled" | "lease_lost" | "no_resource";
+
+function defaultResourceKind(job: JobRecord): ResourceKind {
+  const kind = `${job.queue} ${job.kind}`.toLowerCase();
+  if (/audio|voice|whisper|tts|transcri/.test(kind)) return "audio";
+  if (/video|render|motion|three|3d|hyperframes|blender|landing\.(render|audit|screenshot)/.test(kind)) return "render";
+  if (/download|component|install/.test(kind)) return "download";
+  if (/creative|image|studio|landing/.test(kind)) return "creative";
+  return "agent";
+}
+
+function extractHandlerResult(value: unknown): JobHandlerResult {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>;
+    const hasOutbox = Array.isArray(record.outbox);
+    const hasResult = "result" in record;
+    if (hasOutbox || hasResult) {
+      return {
+        ...(hasResult ? { result: record.result } : {}),
+        ...(hasOutbox ? { outbox: record.outbox as Array<{ topic: string; payload: unknown }> } : {}),
+      };
+    }
+  }
+  return value === undefined ? {} : { result: value };
+}
+
+export class JobWorker {
+  #queue: SqliteJobQueue;
+  #workerId: string;
+  #handler: JobWorkerOptions["handler"];
+  #resources?: ResourceManager;
+  #queues?: string[];
+  #leaseMs: number;
+  #heartbeatMs: number;
+  #cancelPollMs: number;
+  #jobTimeoutMs: number;
+  #resourceWaitMs: number;
+  #maxConcurrent?: number;
+  #resourceKindForJob: (job: JobRecord) => ResourceKind;
+  #now?: () => number;
+
+  constructor(options: JobWorkerOptions) {
+    if (!options.workerId) throw new Error("worker_id_required");
+    this.#queue = options.queue;
+    this.#workerId = options.workerId;
+    this.#handler = options.handler;
+    this.#resources = options.resources;
+    this.#queues = options.queues;
+    this.#leaseMs = options.leaseMs ?? 30_000;
+    this.#heartbeatMs = options.heartbeatMs ?? Math.max(100, Math.floor(this.#leaseMs / 3));
+    this.#cancelPollMs = options.cancelPollMs ?? 100;
+    this.#jobTimeoutMs = options.jobTimeoutMs ?? 5 * 60_000;
+    this.#resourceWaitMs = options.resourceWaitMs ?? 0;
+    this.#maxConcurrent = options.maxConcurrent;
+    this.#resourceKindForJob = options.resourceKindForJob ?? defaultResourceKind;
+    this.#now = options.now;
+  }
+
+  async processOne(): Promise<JobProcessOutcome> {
+    const now = this.#now?.();
+    const job = await this.#queue.claim(this.#workerId, {
+      ...(this.#queues ? { queues: this.#queues } : {}),
+      leaseMs: this.#leaseMs,
+      ...(now !== undefined ? { now } : {}),
+      ...(this.#maxConcurrent !== undefined ? { maxConcurrent: this.#maxConcurrent } : {}),
+    });
+    if (!job) return "idle";
+    const lease: JobLease = {
+      jobId: job.id,
+      workerId: this.#workerId,
+      fencingToken: job.fencingToken,
+      expiresAt: job.leaseExpiresAt ?? (now ?? Date.now()) + this.#leaseMs,
+    };
+    const kind = this.#resourceKindForJob(job);
+    let resourceLease = null;
+    if (this.#resources) {
+      resourceLease = this.#resourceWaitMs > 0
+        ? await this.#resources.acquire(kind, { companyId: job.companyId, timeoutMs: this.#resourceWaitMs }).catch(() => null)
+        : this.#resources.tryAcquire(kind, job.companyId);
+      if (!resourceLease) {
+        const failed = await this.#queue.fail(lease, `resource_unavailable:${kind}`, { retryable: true, ...(now !== undefined ? { now } : {}) });
+        return failed.state === "dead_letter" ? "dead_letter" : "no_resource";
+      }
+    }
+
+    const controller = new AbortController();
+    let leaseLost = false;
+    let timedOut = false;
+    const heartbeatTimer = setInterval(() => {
+      void this.#queue.heartbeat(lease, this.#leaseMs, this.#now ? { now: this.#now!() } : {}).then((ok) => {
+        if (!ok && !controller.signal.aborted) {
+          leaseLost = true;
+          controller.abort(new Error("lease_lost"));
+        }
+      }).catch(() => undefined);
+    }, this.#heartbeatMs);
+    heartbeatTimer.unref?.();
+    const cancelTimer = setInterval(() => {
+      void this.#queue.isCancelRequested(job.id).then((canceled) => {
+        if (canceled && !controller.signal.aborted) controller.abort(new Error("canceled_by_request"));
+      }).catch(() => undefined);
+    }, this.#cancelPollMs);
+    cancelTimer.unref?.();
+    const timeoutTimer = setTimeout(() => {
+      if (!controller.signal.aborted) {
+        timedOut = true;
+        controller.abort(new Error("job_timeout"));
+      }
+    }, this.#jobTimeoutMs);
+    timeoutTimer.unref?.();
+
+    try {
+      const outcome = await this.#handler(job, {
+        signal: controller.signal,
+        job,
+        lease,
+        isCancelRequested: () => this.#queue.isCancelRequested(job.id),
+      });
+      if (leaseLost) return "lease_lost";
+      const parsed = extractHandlerResult(outcome);
+      const completed = await this.#queue.complete(lease, {
+        ...(parsed.result !== undefined ? { result: parsed.result } : {}),
+        ...(parsed.outbox ? { outbox: parsed.outbox } : {}),
+        ...(this.#now ? { now: this.#now() } : {}),
+      } as Parameters<SqliteJobQueue["complete"]>[1]);
+      return completed ? "processed" : "lease_lost";
+    } catch (error) {
+      const abortReason = controller.signal.aborted ? String((controller.signal.reason as Error | undefined)?.message ?? "") : "";
+      if (leaseLost) return "lease_lost";
+      if (abortReason === "canceled_by_request" || (await this.#queue.isCancelRequested(job.id).catch(() => false))) {
+        const canceled = await this.#queue.markCanceled(lease, "canceled_by_request", this.#now ? { now: this.#now() } : {});
+        return canceled ? "canceled" : "lease_lost";
+      }
+      if (timedOut || abortReason === "job_timeout") {
+        const failed = await this.#queue.fail(lease, "job_timeout", { retryable: true, ...(this.#now ? { now: this.#now() } : {}) });
+        return failed.state === "dead_letter" ? "dead_letter" : failed.state === "failed" ? "failed" : "retrying";
+      }
+      const retryable = typeof (error as { retryable?: unknown })?.retryable === "boolean" ? Boolean((error as { retryable?: boolean }).retryable) : true;
+      const message = error instanceof Error ? error.message : String(error);
+      const failed = await this.#queue.fail(lease, message, { retryable, ...(this.#now ? { now: this.#now() } : {}) }).catch(() => null);
+      if (!failed) return "lease_lost";
+      return failed.state === "dead_letter" ? "dead_letter" : failed.state === "failed" ? "failed" : "retrying";
+    } finally {
+      clearInterval(heartbeatTimer);
+      clearInterval(cancelTimer);
+      clearTimeout(timeoutTimer);
+      resourceLease?.release();
+    }
+  }
+
+  /** Drains currently available work up to a bound; never loops unboundedly. */
+  async drain(maxIterations = 100): Promise<{ outcomes: JobProcessOutcome[]; processed: number }> {
+    const outcomes: JobProcessOutcome[] = [];
+    let processed = 0;
+    for (let index = 0; index < maxIterations; index += 1) {
+      const outcome = await this.processOne();
+      outcomes.push(outcome);
+      if (outcome === "idle") break;
+      if (outcome === "processed") processed += 1;
+    }
+    return { outcomes, processed };
+  }
+}
+
+export function summarizeWorkerOutcomes(outcomes: readonly JobProcessOutcome[]): Partial<Record<JobProcessOutcome, number>> {
+  const summary: Partial<Record<JobProcessOutcome, number>> = {};
+  for (const outcome of outcomes) summary[outcome] = (summary[outcome] ?? 0) + 1;
+  return summary;
+}
+
+export type { UnifiedJobState };
