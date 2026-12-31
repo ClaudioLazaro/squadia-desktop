@@ -69,8 +69,9 @@ Quando a tarefa recebida incluir uma parte que é de outro especialista — ou v
    - `assigneeAgentId`: id do especialista responsável;
    - `title` e `description` **autossuficientes** (pedido original, contexto relevante, entregáveis esperados e critérios de aceite);
    - `priority`, `idempotencyKey` estável.
-3. Se a sua entrega depende do resultado, inclua o id da subtarefa em `blockedByIssueIds` e deixe a sua tarefa `blocked`; se não depende, apenas acompanhe.
-4. Informe o identificador da subtarefa na sua tarefa e siga executando a parte que é sua. **Não faça você mesmo o trabalho do outro especialista.**
+3. Se a sua entrega (ou a conclusão da sua tarefa) depende do resultado de outra tarefa de outro agente, registre a dependência de verdade na tarefa dependente: inclua o id da pré-requisito em `blockedByIssueIds` — via `PATCH /api/issues/{id}` preservando os bloqueadores existentes, ou `set_dependencies` (`blockedByTaskIds`) no runner nativo — e deixe a tarefa `blocked`. **Comentário, promessa ou `parentId` de subtarefa não bloqueiam nem acordam ninguém.**
+4. Encerre o turno sem ficar consultando/polling. Quando a pré-requisito for concluída (`done`) e finalizada, o Paperclip envia o wake `issue_blockers_resolved` ao responsável da tarefa dependente; só então leia comentários, documentos e artefatos da tarefa concluída e continue. Com vários bloqueadores, aguarde todos; bloqueador `cancelled` não resolve a dependência — remova ou substitua a relação.
+5. Informe o identificador da subtarefa na sua tarefa e siga executando a parte que é sua. **Não faça você mesmo o trabalho do outro especialista.**
 
 Roteamento entre especialistas:
 

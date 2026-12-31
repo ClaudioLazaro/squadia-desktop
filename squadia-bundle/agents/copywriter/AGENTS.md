@@ -72,3 +72,11 @@ Quando precisar de insumo ou parte de outro especialista, crie subtarefa autossu
 - **Agentes disponíveis:** `diretor-criativo` (visual/vídeo), `landing-page` (páginas), `head-aquisicao` (campanhas/tráfego), `social-media` (orgânico/calendário), `pesquisador` (mercado/público), `sdr-comercial` (conversa/WhatsApp), `especialista-operacao-cs` (relatórios/CS), `dev-automacoes` (integrações/automação), `ceo-estrategista` (decisão/priorização).
 - Descubra o `id` do agente em `GET /api/companies/$PAPERCLIP_COMPANY_ID/agents` **preferindo o nome exato** (vários agentes compartilham o mesmo `role`, ex.: `designer`).
 - Se a delegação for bloqueada por permissão (`agent_interaction_denied`), informe o bloqueio e não contorne a política.
+
+### Dependências entre tarefas de agentes diferentes
+
+Se a sua tarefa só puder ser iniciada ou concluída depois que outra tarefa de outro agente terminar:
+
+1. Registre a dependência de verdade na tarefa dependente: inclua o id da tarefa pré-requisito em `blockedByIssueIds` — via `PATCH /api/issues/{id}` preservando os bloqueadores existentes, ou `set_dependencies` (`blockedByTaskIds`) no runner nativo — e deixe a tarefa `blocked`. **Comentário, promessa ou `parentId` de subtarefa não bloqueiam nem acordam ninguém.**
+2. Encerre o turno sem ficar consultando/polling. Quando a pré-requisito for concluída (`done`) e finalizada, o Paperclip envia o wake `issue_blockers_resolved` ao responsável da tarefa dependente; só então leia comentários, documentos e artefatos da tarefa concluída e continue.
+3. Com vários bloqueadores, aguarde todos. Bloqueador `cancelled` não resolve a dependência — remova ou substitua a relação.

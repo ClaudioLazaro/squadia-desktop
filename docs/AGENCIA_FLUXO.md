@@ -37,6 +37,14 @@ Novas skills: `copy-oferta`, `social-media`, `dev-automacoes` (total 42 skills n
 - **Integrações, webhooks, CRM, automações** → Dev / Automações; nunca imprime segredos, nunca altera produção sem autorização explícita.
 - **Vendas/WhatsApp** → SDR / Comercial; **relatórios/onboarding** → Operação/CS.
 
+## Dependências entre tarefas
+
+Todos os 10 agentes seguem a mesma regra quando uma tarefa depende do resultado de outra tarefa de outro agente:
+
+1. Registrar a dependência na tarefa dependente com `blockedByIssueIds` (API) ou `set_dependencies` (`blockedByTaskIds`, runner nativo), preservando bloqueadores existentes, e deixar a tarefa `blocked`. Comentário, promessa ou `parentId` de subtarefa não cria bloqueio real.
+2. Encerrar o turno sem polling; o Paperclip envia o wake `issue_blockers_resolved` ao responsável quando todos os bloqueadores ficam `done` e finalizados; só então o agente lê os artefatos/comentários da tarefa concluída e continua.
+3. Bloqueador `cancelled` não resolve a dependência e precisa ser removido/substituído; com vários bloqueadores, aguardar todos.
+
 ## UI da agência
 
 - **Minha agência → Seu Time de Especialistas** (`TodayTab` + `constants.ts`) lista os 10 especialistas com ícones do brand kit (`agents/copywriting`, `trafego`, `engenharia`, etc.; padrão `/brands/squadia/app-icon.svg` para novos).

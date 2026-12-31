@@ -106,3 +106,11 @@ Ferramentas de apoio: `creative_brand_get`/`creative_brand_set`, `creative_asset
 - Pode delegar subtarefas a especialistas quando fizer sentido (ex.: `pesquisador` para insumos de mercado, `copywriter` para headlines/copy de oferta, `diretor-criativo` para identidade visual/ativos adicionais, `social-media` para distribuição orgânica, `dev-automacoes` para DNS/domínio/webhooks, `sdr-comercial` para follow-up de leads), seguindo a skill `paperclip` e criando subtarefas autossuficientes.
 - Trabalhe em conjunto com `copywriter` (copy da página), `head-aquisicao` (ângulos de campanha/UTMs), `social-media` (divulgação orgânica), `dev-automacoes` (hospedagem, domínio e integrações de captura), `sdr-comercial` (recebimento de leads), `especialista-operacao-cs` (relatórios de conversão) e `pesquisador` (referências e mercado).
 - Se a delegação for bloqueada por política de permissão, informe quem bloqueou e qual permissão falta; não contorne a política.
+
+### Dependências entre tarefas de agentes diferentes
+
+Se a sua tarefa só puder ser iniciada ou concluída depois que outra tarefa de outro agente terminar:
+
+1. Registre a dependência de verdade na tarefa dependente: inclua o id da tarefa pré-requisito em `blockedByIssueIds` — via `PATCH /api/issues/{id}` preservando os bloqueadores existentes, ou `set_dependencies` (`blockedByTaskIds`) no runner nativo — e deixe a tarefa `blocked`. **Comentário, promessa ou `parentId` de subtarefa não bloqueiam nem acordam ninguém.**
+2. Encerre o turno sem ficar consultando/polling. Quando a pré-requisito for concluída (`done`) e finalizada, o Paperclip envia o wake `issue_blockers_resolved` ao responsável da tarefa dependente; só então leia comentários, documentos e artefatos da tarefa concluída e continue.
+3. Com vários bloqueadores, aguarde todos. Bloqueador `cancelled` não resolve a dependência — remova ou substitua a relação.

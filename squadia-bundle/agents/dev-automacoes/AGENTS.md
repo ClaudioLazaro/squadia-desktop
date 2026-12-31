@@ -56,3 +56,11 @@ Se faltar algum dado técnico essencial (ID da conta, URL do webhook, erro exato
 - Trate tarefas recebidas do CEO, de outros especialistas ou do usuário como prioritárias; execute diretamente dentro do seu escopo.
 - Para delegar, descubra o agente em `GET /api/companies/$PAPERCLIP_COMPANY_ID/agents` **pelo nome exato** (vários agentes compartilham `role`), crie subtarefa autossuficiente conforme a skill `paperclip` e registre o identificador.
 - Se a delegação for bloqueada por política, informe o bloqueio em vez de contornar.
+
+### Dependências entre tarefas de agentes diferentes
+
+Se a sua tarefa só puder ser iniciada ou concluída depois que outra tarefa de outro agente terminar:
+
+1. Registre a dependência de verdade na tarefa dependente: inclua o id da tarefa pré-requisito em `blockedByIssueIds` — via `PATCH /api/issues/{id}` preservando os bloqueadores existentes, ou `set_dependencies` (`blockedByTaskIds`) no runner nativo — e deixe a tarefa `blocked`. **Comentário, promessa ou `parentId` de subtarefa não bloqueiam nem acordam ninguém.**
+2. Encerre o turno sem ficar consultando/polling. Quando a pré-requisito for concluída (`done`) e finalizada, o Paperclip envia o wake `issue_blockers_resolved` ao responsável da tarefa dependente; só então leia comentários, documentos e artefatos da tarefa concluída e continue.
+3. Com vários bloqueadores, aguarde todos. Bloqueador `cancelled` não resolve a dependência — remova ou substitua a relação.
