@@ -119,5 +119,5 @@ Atualizado em 2026-12-31. Este documento é a fonte de continuidade entre sessõ
 
 - **Paperclip** (`paperclip/`, base `squadia`): branch `feat/p0-reliability` (commits de runtime IA, isolamento, agência/UX, diagnósticos, domínio da agência/QA/aprovações/memória/experimentos/operações, dependências incrementais, attestação de contexto por empresa).
 - **Desktop** (`squadia-desktop/`, base `main`): branch `feat/production-readiness` (seed estável, gitlink Paperclip, docs/checklist, screenshots/evidências).
-- **PRs**: Paperclip https://github.com/ClaudioLazaro/squadia-paperclip/pull/25 (`feat/p0-reliability` → `squadia`); Desktop https://github.com/ClaudioLazaro/squadia-desktop/pull/3 (`feat/production-readiness` → `main`).
-- **Ordem de merge**: primeiro PR do Paperclip; depois PR do desktop (gitlink atualizado para o commit final do Paperclip). `git merge-tree --write-tree` contra `origin/squadia` e `origin/main` sem conflitos. Novos commits foram enviados às mesmas branches para atualizar os PRs existentes.
+- **PRs atuais**: Paperclip https://github.com/ClaudioLazaro/squadia-paperclip/pull/26 (`feat/agency-experience-p1` → `squadia`); Desktop https://github.com/ClaudioLazaro/squadia-desktop/pull/4 (`feat/agency-experience-p1` → `main`). Os PRs anteriores (#25 e #3) foram mergeados e permanecem como base histórica.
+- **Ordem de merge**: primeiro PR #26 do Paperclip; depois PR #4 do desktop (gitlink apontando para `ddc9f2e0`). `git merge-tree --write-tree` contra `origin/squadia` e `origin/main` sem conflitos.
