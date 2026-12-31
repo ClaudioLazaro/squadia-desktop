@@ -511,18 +511,73 @@ fn fetch_company_skills(
 /// Agent are both `designer`), and matching by role alone would overwrite the
 /// wrong agent's instructions and skills.
 fn match_existing_agent_id(
+    frontmatter_slug: Option<&str>,
     frontmatter_name: Option<&str>,
     frontmatter_role: Option<&str>,
     bundle_role_count: &std::collections::HashMap<String, usize>,
+    agents_by_key: &std::collections::HashMap<String, String>,
     agents_by_name: &std::collections::HashMap<String, String>,
     agents_by_role: &std::collections::HashMap<String, String>,
 ) -> Option<String> {
+    // Stable functional identity wins over mutable display names.
+    if let Some(slug) = frontmatter_slug {
+        if let Some(id) = agents_by_key.get(slug) {
+            return Some(id.clone());
+        }
+    }
     if let Some(name) = frontmatter_name {
         if let Some(id) = agents_by_name.get(name) {
             return Some(id.clone());
         }
     }
     let role = frontmatter_role?;
+    if bundle_role_count.get(role).copied().unwrap_or(0) > 1 {
+        return None;
+    }
+    agents_by_role.get(role).cloned()
+}
+
+fn agent_metadata_key(agent: &Value) -> Option<String> {
+    agent
+        .get("metadata")
+        .and_then(|metadata| metadata.get("squadiaAgentKey"))
+        .and_then(|key| key.as_str())
+        .map(|key| key.trim().to_string())
+        .filter(|key| !key.is_empty())
+}
+
+fn agent_metadata_with_key(agent: &Value, slug: &str) -> Value {
+    let mut metadata = agent
+        .get("metadata")
+        .and_then(|value| value.as_object())
+        .cloned()
+        .unwrap_or_default();
+    metadata.insert("squadiaAgentKey".to_string(), Value::String(slug.to_string()));
+    Value::Object(metadata)
+}
+
+fn resolve_manager_agent_id(
+    manager_slug: Option<&String>,
+    bundle_names_by_slug: &std::collections::HashMap<String, String>,
+    bundle_role_by_slug: &std::collections::HashMap<String, String>,
+    bundle_role_count: &std::collections::HashMap<String, usize>,
+    agents_by_key: &std::collections::HashMap<String, String>,
+    agents_by_name: &std::collections::HashMap<String, String>,
+    agents_by_role: &std::collections::HashMap<String, String>,
+) -> Option<String> {
+    let manager_slug = manager_slug?.trim();
+    if manager_slug.is_empty() || manager_slug == "null" {
+        return None;
+    }
+    if let Some(id) = agents_by_key.get(manager_slug) {
+        return Some(id.clone());
+    }
+    if let Some(manager_name) = bundle_names_by_slug.get(manager_slug) {
+        if let Some(id) = agents_by_name.get(manager_name) {
+            return Some(id.clone());
+        }
+    }
+    let role = bundle_role_by_slug.get(manager_slug)?;
     if bundle_role_count.get(role).copied().unwrap_or(0) > 1 {
         return None;
     }
@@ -696,26 +751,56 @@ fn apply_bundle_updates_to_company(
     let ai_template = agent_ai_template(&existing_agents);
     let mut agents_by_role: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut agents_by_name: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut agents_by_key: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut name_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut key_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut role_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for agent in &existing_agents {
         let id = agent.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
         if id.is_empty() {
             continue;
         }
         if let Some(role) = agent.get("role").and_then(|v| v.as_str()) {
+            *role_counts.entry(role.to_string()).or_insert(0) += 1;
             agents_by_role.entry(role.to_string()).or_insert_with(|| id.clone());
         }
         if let Some(name) = agent.get("name").and_then(|v| v.as_str()) {
+            *name_counts.entry(name.to_string()).or_insert(0) += 1;
             agents_by_name.entry(name.to_string()).or_insert_with(|| id.clone());
+        }
+        if let Some(key) = agent_metadata_key(agent) {
+            *key_counts.entry(key.clone()).or_insert(0) += 1;
+            agents_by_key.entry(key).or_insert_with(|| id.clone());
+        }
+    }
+    // Ambiguous display names or duplicated stable keys must never route silently.
+    for (name, count) in &name_counts {
+        if *count > 1 {
+            agents_by_name.remove(name);
+        }
+    }
+    for (key, count) in &key_counts {
+        if *count > 1 {
+            agents_by_key.remove(key);
+        }
+    }
+    for (role, count) in &role_counts {
+        if *count > 1 {
+            agents_by_role.remove(role);
         }
     }
 
     let mut bundle_role_by_slug: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut bundle_role_count: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut bundle_names_by_slug: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     for (key, value) in files {
         let Some(rest) = key.strip_prefix("agents/") else { continue };
         let Some(slug) = rest.strip_suffix("/AGENTS.md") else { continue };
         let Some(Value::String(raw)) = Some(value) else { continue };
         let (frontmatter, _) = split_frontmatter(raw);
+        if let Some(name) = frontmatter.get("name").filter(|name| !name.is_empty()) {
+            bundle_names_by_slug.insert(slug.to_string(), name.clone());
+        }
         if let Some(role) = frontmatter.get("role") {
             bundle_role_by_slug.insert(slug.to_string(), role.clone());
             *bundle_role_count.entry(role.clone()).or_insert(0) += 1;
@@ -729,14 +814,50 @@ fn apply_bundle_updates_to_company(
         let (frontmatter, body) = split_frontmatter(raw);
 
         let existing_id = match_existing_agent_id(
+            Some(slug),
             frontmatter.get("name").map(String::as_str),
             frontmatter.get("role").map(String::as_str),
             &bundle_role_count,
+            &agents_by_key,
             &agents_by_name,
             &agents_by_role,
         );
 
         if let Some(agent_id) = existing_id {
+            // Backfill the stable functional key and canonical reporting line
+            // for installations created before those fields existed.
+            if let Some(existing_agent) = existing_agents.iter().find(|a| {
+                a.get("id").and_then(|v| v.as_str()) == Some(agent_id.as_str())
+            }) {
+                let mut agent_patch = Map::new();
+                if agent_metadata_key(existing_agent).as_deref() != Some(slug) {
+                    agent_patch.insert("metadata".to_string(), agent_metadata_with_key(existing_agent, slug));
+                    agents_by_key.insert(slug.to_string(), agent_id.clone());
+                }
+                let current_manager = existing_agent.get("reportsTo").and_then(|v| v.as_str());
+                let desired_manager = resolve_manager_agent_id(
+                    frontmatter.get("reportsTo"),
+                    &bundle_names_by_slug,
+                    &bundle_role_by_slug,
+                    &bundle_role_count,
+                    &agents_by_key,
+                    &agents_by_name,
+                    &agents_by_role,
+                );
+                if let Some(manager_id) = desired_manager {
+                    if current_manager != Some(manager_id.as_str()) {
+                        agent_patch.insert("reportsTo".to_string(), Value::String(manager_id));
+                    }
+                }
+                if !agent_patch.is_empty() {
+                    ureq_json(
+                        "PATCH",
+                        &format!("{base}/agents/{agent_id}"),
+                        Some(&Value::Object(agent_patch)),
+                    )?;
+                    updated += 1;
+                }
+            }
             let file_url = format!("{base}/agents/{agent_id}/instructions-bundle/file?path=AGENTS.md");
             let (_, current) = ureq_json("GET", &file_url, None)?;
             let current_content = current.get("content").and_then(|v| v.as_str()).unwrap_or("");
@@ -818,6 +939,7 @@ fn apply_bundle_updates_to_company(
             let mut payload = json!({
                 "name": name,
                 "role": role,
+                "metadata": { "squadiaAgentKey": slug },
                 "adapterType": adapter_type,
                 "adapterConfig": adapter_config,
                 "runtimeConfig": runtime_config,
@@ -832,12 +954,16 @@ fn apply_bundle_updates_to_company(
             if let Some(capabilities) = frontmatter.get("capabilities") {
                 payload["capabilities"] = Value::String(capabilities.clone());
             }
-            if let Some(manager_slug) = frontmatter.get("reportsTo") {
-                if let Some(manager_role) = bundle_role_by_slug.get(manager_slug) {
-                    if let Some(manager_id) = agents_by_role.get(manager_role) {
-                        payload["reportsTo"] = Value::String(manager_id.clone());
-                    }
-                }
+            if let Some(manager_id) = resolve_manager_agent_id(
+                frontmatter.get("reportsTo"),
+                &bundle_names_by_slug,
+                &bundle_role_by_slug,
+                &bundle_role_count,
+                &agents_by_key,
+                &agents_by_name,
+                &agents_by_role,
+            ) {
+                payload["reportsTo"] = Value::String(manager_id);
             }
             let skill_keys: Vec<Value> = parse_frontmatter_list(raw, "skills")
                 .into_iter()
@@ -862,7 +988,8 @@ fn apply_bundle_updates_to_company(
                 ));
             }
             agents_by_role.entry(role).or_insert_with(|| new_id.clone());
-            agents_by_name.insert(name, new_id);
+            agents_by_name.entry(name).or_insert_with(|| new_id.clone());
+            agents_by_key.insert(slug.to_string(), new_id);
             updated += 1;
         }
     }
@@ -1231,31 +1358,69 @@ mod tests {
     }
 
     #[test]
-    fn match_existing_agent_prefers_name_and_ignores_ambiguous_role() {
+    fn match_existing_agent_prefers_stable_key_then_name_and_ignores_ambiguous_role() {
         let mut roles = std::collections::HashMap::new();
         roles.insert("designer".to_string(), "director-id".to_string());
         roles.insert("ceo".to_string(), "ceo-id".to_string());
         let names = std::collections::HashMap::new();
+        let keys = std::collections::HashMap::new();
         // Landing Page Agent (designer) must not overwrite the Creative Director
         // when the bundle has two agents sharing the designer role.
         let mut bundle_roles = std::collections::HashMap::new();
         bundle_roles.insert("designer".to_string(), 2usize);
         bundle_roles.insert("ceo".to_string(), 1usize);
         assert_eq!(
-            match_existing_agent_id(Some("Landing Page Agent"), Some("designer"), &bundle_roles, &names, &roles),
+            match_existing_agent_id(Some("landing-page"), Some("Landing Page Agent"), Some("designer"), &bundle_roles, &keys, &names, &roles),
             None
         );
-        // Unique role fallback still works for a renamed agent (e.g. CEO).
+        // Unique role fallback still works for a renamed legacy agent (e.g. CEO).
         assert_eq!(
-            match_existing_agent_id(None, Some("ceo"), &bundle_roles, &names, &roles),
+            match_existing_agent_id(Some("ceo-estrategista"), None, Some("ceo"), &bundle_roles, &keys, &names, &roles),
             Some("ceo-id".to_string())
         );
         // Name match wins regardless of role ambiguity.
         let mut names_with_director = std::collections::HashMap::new();
         names_with_director.insert("Diretor Criativo".to_string(), "director-id".to_string());
         assert_eq!(
-            match_existing_agent_id(Some("Diretor Criativo"), Some("designer"), &bundle_roles, &names_with_director, &roles),
+            match_existing_agent_id(Some("diretor-criativo"), Some("Diretor Criativo"), Some("designer"), &bundle_roles, &keys, &names_with_director, &roles),
             Some("director-id".to_string())
+        );
+        // Stable functional key wins over a renamed display name.
+        let mut keys_with_copy = std::collections::HashMap::new();
+        keys_with_copy.insert("copywriter".to_string(), "copy-id".to_string());
+        assert_eq!(
+            match_existing_agent_id(Some("copywriter"), Some("Redator Sênior"), Some("designer"), &bundle_roles, &keys_with_copy, &names, &roles),
+            Some("copy-id".to_string())
+        );
+    }
+
+    #[test]
+    fn resolve_manager_agent_id_uses_slug_key_and_unique_role_only() {
+        let mut names_by_slug = std::collections::HashMap::new();
+        names_by_slug.insert("diretor-criativo".to_string(), "Diretor Criativo".to_string());
+        names_by_slug.insert("head-aquisicao".to_string(), "Head de Aquisição".to_string());
+        let mut roles_by_slug = std::collections::HashMap::new();
+        roles_by_slug.insert("diretor-criativo".to_string(), "designer".to_string());
+        roles_by_slug.insert("head-aquisicao".to_string(), "cmo".to_string());
+        let mut role_counts = std::collections::HashMap::new();
+        role_counts.insert("designer".to_string(), 3usize);
+        role_counts.insert("cmo".to_string(), 1usize);
+        let mut keys = std::collections::HashMap::new();
+        keys.insert("diretor-criativo".to_string(), "director-id".to_string());
+        let mut names = std::collections::HashMap::new();
+        names.insert("Head de Aquisição".to_string(), "head-id".to_string());
+        let roles = std::collections::HashMap::new();
+        assert_eq!(
+            resolve_manager_agent_id(Some(&"diretor-criativo".to_string()), &names_by_slug, &roles_by_slug, &role_counts, &keys, &names, &roles),
+            Some("director-id".to_string())
+        );
+        assert_eq!(
+            resolve_manager_agent_id(Some(&"head-aquisicao".to_string()), &names_by_slug, &roles_by_slug, &role_counts, &keys, &names, &roles),
+            Some("head-id".to_string())
+        );
+        assert_eq!(
+            resolve_manager_agent_id(Some(&"null".to_string()), &names_by_slug, &roles_by_slug, &role_counts, &keys, &names, &roles),
+            None
         );
     }
 
