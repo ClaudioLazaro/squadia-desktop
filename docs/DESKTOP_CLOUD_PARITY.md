@@ -1,6 +1,6 @@
 # Paridade Desktop / Self-hosted / Cloud
 
-Status: **preparação arquitetural (Fase 10)**; nenhuma cobrança ou infraestrutura cloud será implementada agora.
+Status: **Fase 10 iniciada** — pacote `@squadia/runtime-profile` implementado com validação/testes; sem cobrança ou infraestrutura cloud real.
 
 ## Perfis de execução
 
@@ -24,3 +24,20 @@ Compartilhar domínio (`packages/core`), contratos (`packages/contracts`), agent
 - `local_trusted` nunca pode ser exposto à internet; em perfil cloud é proibido.
 - Toda operação privada valida identidade, autorização e vínculo com a empresa/tenant; operações de escrita/efeitos externos preservam aprovação/idempotência/reconciliação.
 - Perfis selecionados explicitamente por configuração (`SQUADIA_RUNTIME_PROFILE`), com testes de isolamento multiempresa e de bloqueio de configuração insegura.
+
+
+## Implementado (2026-12-31)
+
+- `packages/runtime-profile/src/index.ts`:
+  - `resolveRuntimeProfile(env)` lê `SQUADIA_RUNTIME_PROFILE` (`desktop` padrão; `self-hosted`; `cloud`) e rejeita valores desconhecidos;
+  - `describeRuntimeProfile()` define adaptadores/limites por perfil (Desktop: `local_trusted`, SQLite opt-in, filesystem, keyring, workers locais; Self-hosted: sessão, PostgreSQL, env; Cloud: sessão, PostgreSQL, S3, secret manager, workers distribuídos, multi-tenant, rate limit);
+  - todos os perfis compartilham o mesmo bloco `shared` (domínio, agentes, skills, workflows, Creative Engine, contratos, UI, design system);
+  - `validateRuntimeProfile()` retorna códigos de violação (ex.: `local_trusted_forbidden_in_cloud`, `cloud_requires_distributed_workers`, `cloud_requires_object_storage`, `cloud_requires_secret_manager`, `cloud_requires_multi_tenant`, `cloud_requires_rate_limit`, `desktop_local_workers_only`);
+  - `assertTenantAccess(context, companyId)` exige `companyId`, bloqueia `tenant_company_mismatch`/`tenant_company_required`/`tenant_context_missing_company`, proíbe `local_trusted` em cloud/self-hosted e exige usuário autenticado em cloud.
+- Testes `packages/runtime-profile/test/runtime-profile.test.ts` (4): resolução, defaults, bloqueio de configurações inseguras, binding de tenant por perfil.
+
+## Pendências explícitas da Fase 10
+
+- Ligar `resolveRuntimeProfile`/`assertTenantAccess` ao bootstrap do servidor e a todas as rotas privadas (o servidor atual ainda usa `deploymentMode` próprio; a proteção cloud existente de `local_trusted` continua válida e deve coexistir até a unificação).
+- `AuthenticationProvider`, RBAC/permissões por organização, quotas/rate limit efetivos e storage/S3/secret manager adapters reais.
+- Testes de isolamento ponta a ponta em banco multiempresa e auditoria de rotas privadas não cobertas.

@@ -1,0 +1,9 @@
+{
+  "name": "@squadia/observability",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local structured logs, counters and latency histograms with secret redaction.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts"
+}

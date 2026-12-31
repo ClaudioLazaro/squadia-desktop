@@ -26,6 +26,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeRuntimeManifest } from "./packaging/runtime-manifest.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -354,6 +355,16 @@ function main() {
   }
 
   copyNodeBinary();
+
+  if (process.env.SQUADIA_RUNTIME_MANIFEST === "1") {
+    const { manifest } = writeRuntimeManifest(TARGET_DIR, {
+      platform: process.platform,
+      arch: process.arch,
+      runtimeVersion: process.env.SQUADIA_APP_VERSION ?? null,
+      nodeVersion: process.version,
+    }, { shouldExclude: (rel) => rel === "runtime-manifest.json" || /(^|\/)node_modules\/(typescript|vitest|eslint|prettier|playwright|storybook)(\/|$)/.test(rel) });
+    console.log(`Runtime manifest: ${manifest.fileCount} files, ${formatMb(manifest.totalBytes)} (opt-in SQUADIA_RUNTIME_MANIFEST=1).`);
+  }
 
   const archivePath = path.join(RESOURCES_DIR, ARCHIVE_NAME);
   console.log("\nCompactando runtime (tar.gz)...");

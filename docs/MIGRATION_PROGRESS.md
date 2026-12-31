@@ -8,15 +8,15 @@ Atualizado em 2026-12-31. Fonte de continuidade entre sessões.
 |---|---|---|---|
 | 0 — Baseline/discovery | **Concluída** (Linux x64, app aberto) | `docs/evidence/baseline-2026-12-31.json`; `scripts/benchmark-baseline.mjs`; `docs/PERFORMANCE_BASELINE.md`; `docs/DEPENDENCY_AUDIT.md` | repetir em app fechado/data dir limpo e em Windows/macOS/ARM64 |
 | 1 — Estabilidade/performance P0 | **Em andamento** | coalescência ACPX + projeções mínimas (já mescladas); cleanup sem loop de drains (`runnerd-codex-transport.ts`); `packages/resource-manager` + integração `JobQueue`/Creative Engine; retenção segura configurável de eventos não críticos (`non-critical-event-retention.ts`); testes 4+8+4 | persistência em lote de eventos não críticos; backpressure/limites adicionais; cancelamento/orphan/suspensão; redução de polling; integrar Resource Manager a agentes/instalações; benchmark antes/depois |
-| 2 — Empacotamento enxuto | Planejada | `docs/PACKAGING_STRATEGY.md`; `bundle-runtime.mjs` existente | allowlist/manifesto/rollback, remover `tsx` de produção, benchmark de perfis Rust |
-| 3 — Component Manager | Planejada (base existente em `components.ts`) | catálogo/instalação/SHA já existentes | packs, retomada/offline/upgrade atômico, UI e testes |
-| 4 — Modularização/contratos | Iniciada | `packages/resource-manager` criado; plano de contratos em `ARCHITECTURE.md` | `packages/contracts`, `packages/core`, `observability`, unificação pnpm |
-| 5 — Independência Paperclip | Planejada | `PaperclipEngineAdapter` proposto | extração de domínio SquadIA, shims, auditoria de marca/atribuições |
-| 6 — Persistência transacional | Planejada | inventário de `storage.ts`/`agency-store.ts` | repositórios/tabelas/migração JSON com quarentena |
-| 7 — SQLite Desktop | Planejada | inventário inicial ~3.996 refs PG em `SQLITE_MIGRATION.md` | auditoria detalhada, adaptador, contratos PG/SQLite, ferramenta migração/rollback |
-| 8 — Filas persistentes | Planejada | `QUEUE_ARCHITECTURE.md` | contrato, adaptadores, testes de concorrência/lease/outbox |
-| 9 — Creative Engine modular | Planejada | `engine.ts` ~798 KB; módulos já separados | extrair motores, lazy loading, Render Manager |
-| 10 — Perfis SaaS/self-hosted | Planejada | `DESKTOP_CLOUD_PARITY.md` | `RuntimeProfile`, auth/RBAC/TenantContext, bloqueio `local_trusted` cloud |
+| 2 — Empacotamento enxuto | **Parcial** | `scripts/packaging/runtime-manifest.mjs` + testes (2); integração opt-in `SQUADIA_RUNTIME_MANIFEST=1` em `prepare-sidecar.mjs`; `docs/PACKAGING_STRATEGY.md` | trocar caminho padrão para bundle esbuild/remover `tsx`, verificação/extração atômica com rollback em `paperclip.rs`, benchmark de tamanho/startup/perfis Rust |
+| 3 — Component Manager | **Parcial** | base existente `components.ts` (catálogo/SHA/autorização) + `component-packs.ts` (11 packs lógicos Core/AI/Image/Video/Audio/Motion/3D/Browser/Local AI/Video Analysis/Landing) expostos em `componentsStatus().packs`; testes 2 | download retomável (Range), pacote offline, upgrade/desinstalação atômica com recuperação, UI de componentes/armazenamento, testes de install/offline/resume |
+| 4 — Modularização/contratos | **Parcial** | `packages/contracts` (portas + estados unificados), `packages/observability` (telemetria local + redaction), `packages/runtime-profile`, `packages/db-sqlite`, `packages/queue`; testes 25 no `npm run test:architecture` | `packages/core` (domínio SquadIA), unificação de workspace pnpm/lockfile, integrar telemetria/perfil ao servidor |
+| 5 — Independência Paperclip | Planejada (sem código novo nesta rodada) | contratos permitem adaptador futuro; nenhuma renomeação/schema/env alterado | criar camada de compatibilidade real, extrair domínio SquadIA para `packages/core` com shims, auditar marca/atribuições |
+| 6 — Persistência transacional | **Parcial** | `SqliteRecordRepository` (isolamento por empresa/rollback) + `importLegacyJsonFile` (checksum/idempotente/quarentena sem tocar original) + testes 4; PostgreSQL-first ainda não implementado | repositórios/tabelas de domínio no PostgreSQL, dual-read, backup/export/import e migração dos módulos `storage.ts`/`agency-store.ts` etc. |
+| 7 — SQLite Desktop | **Parcial** | adaptador `packages/db-sqlite` (`node:sqlite`, WAL, UoW, migrations, journal, leases fencing, repositório); auditoria PG real (`docs/evidence/pg-feature-audit-2026-12-31.json`: 17.177 hits, 8.702 produção); benchmark (`docs/evidence/sqlite-node-benchmark-2026-12-31.json`); testes 4 | adaptador PostgreSQL do contrato + suíte compartilhada, equivalências JSONB/arrays/intervalos/schemas/migrations, ferramenta PG→SQLite com checksums/rollback, validação em Node 24 empacotado, manter `embedded-postgres` |
+| 8 — Filas persistentes | **Parcial** | `packages/contracts` + `packages/queue` (`SqliteJobQueue`: claim atômico, lease/fencing, retry/backoff/jitter, DLQ, dependências, cancelamento cooperativo, recuperação, limite por empresa, outbox transacional, eventos/métricas); testes 9; benchmark | adaptador PostgreSQL, migrar `creative_jobs`/wakeups/runs nativos atrás do contrato sem duplicar efeitos, reconciliar `unknown`, integrar outbox/EventBus e ResourceManager ao executor |
+| 9 — Creative Engine modular | **Parcial** | `component-packs.ts` extraído e integrado; Resource Manager já injetado no engine/JobQueue; demais módulos especializados já separados | reduzir `engine.ts` (~798 KB) extraindo motores por grupo, lazy loading e Render Manager com testes de regressão/medição de memória |
+| 10 — Perfis SaaS/self-hosted | **Parcial** | `packages/runtime-profile` (`resolveRuntimeProfile`, `describeRuntimeProfile`, `validateRuntimeProfile`, `assertTenantAccess`); testes 4 | wiring no bootstrap/rotas do servidor, `AuthenticationProvider`/RBAC/quotas reais, adapters storage/S3/secret manager, testes ponta a ponta multiempresa |
 
 ## Decisões registradas
 
@@ -35,7 +35,17 @@ Atualizado em 2026-12-31. Fonte de continuidade entre sessões.
 - SQLite exigirá adaptação ampla de SQL PostgreSQL/plugins; se houver regressão relevante, manter Postgres no Desktop.
 - Arquivar/importar JSON corrompido e migrações exigem backup/validação antes de qualquer produção.
 
+## Decisões desta rodada (2026-12-31)
+
+- `node:sqlite` escolhido como base do adaptador SQLite por já estar disponível no Node 26.7 local e no Node 24 do workflow de release, sem addon nativo; validação no boot empacotado fica como gate antes de qualquer promoção a padrão Desktop.
+- SQLite/queue entregues como **opt-in e isolados em `packages/`**; nada no executável atual foi trocado de banco/fila. PostgreSQL e mecanismos legados seguem operacionais.
+- Manifesto de runtime é opt-in (`SQUADIA_RUNTIME_MANIFEST=1`) para não alterar o pipeline de release atual; allowlist/manifesto já cobertos por testes.
+- Component packs são uma camada de apresentação/planejamento sobre `components.ts`; downloads continuam exigindo autorização explícita e SHA-256 do catálogo.
+- Contratos de fila/persistência/perfil não substituem fluxos existentes até haver adaptador + migração + testes de jornada; nenhum mock foi apresentado como funcionalidade real.
+
 ## Próxima ação executável
 
-1. Concluir Fase 1: implementar batch transacional de eventos não críticos no caminho durável (`NativeRunCoordinatorStore`/control plane), integrar Resource Manager a execuções de agentes/instalações, adicionar cancelamento/reaper/suspensão e testes de regressão; repetir baseline com app fechado para medir startup/RSS/CPU em repouso.
-2. Iniciar Fase 2: criar `scripts/packaging/runtime-manifest.mjs` + allowlist com base no metafile do esbuild e comparar tamanho/startup do runtime bundle contra o espelho atual.
+1. Concluir Fase 1: batch transacional de eventos não críticos no `NativeRunCoordinatorStore`/control plane, integração do Resource Manager a execuções de agentes/instalações, cancelamento/reaper/suspensão e baseline com app fechado.
+2. Fase 2: verificar manifesto e extração atômica/rollback em `src-tauri/src/paperclip.rs`; habilitar `bundle-runtime.mjs` atrás de flag e medir tamanho/startup contra o espelho.
+3. Fase 5/6: criar `PaperclipEngineAdapter` e começar extração do domínio SquadIA para `packages/core` com shims; em paralelo implementar `DatabaseProvider` PostgreSQL e importar as coleções legadas.
+4. Fase 8/9/10: adaptador PostgreSQL da fila e migração de `creative_jobs`; extrair o primeiro grupo de motores do `engine.ts` com lazy loading; wiring do `RuntimeProfile`/`TenantContext` no servidor.

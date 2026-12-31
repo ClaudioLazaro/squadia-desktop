@@ -1,6 +1,6 @@
 # Arquitetura de filas persistentes e execução durável
 
-Status: **Fase 8 planejada**; mecanismos existentes inventariados e preservados até migração atrás de contrato.
+Status: **Fase 8 iniciada** — contrato em `packages/contracts`, adaptador durável SQLite em `packages/queue` com testes de concorrência/lease/outbox; mecanismos legados preservados até migração incremental.
 
 ## Mecanismos existentes
 
@@ -22,3 +22,25 @@ Status: **Fase 8 planejada**; mecanismos existentes inventariados e preservados 
 2. Implementar adaptador PostgreSQL sobre as tabelas existentes (sem alterar comportamento atual), depois SQLite.
 3. Migrar `creative_jobs` e depois wakeups/runs nativos atrás do contrato, mantendo adaptadores legados durante transição.
 4. Adicionar testes de concorrência/lease stealing/suspensão/restart/DLQ/outbox e observabilidade local (fila, idade, tentativas, recursos).
+
+
+## Implementado (2026-12-31)
+
+- Contratos `JobQueue`, `JobLease`, `JobRecord`, `JobExecutor`, `Scheduler` e vocabulário unificado em `packages/contracts/src/index.ts`, incluindo `normalizeLegacyJobState()` (mapeia `pending/in_progress/blocked/awaiting_approval/retry/suspended/completed/cancelled/timeout/exhausted`).
+- `packages/queue/src/index.ts` (`SqliteJobQueue` sobre `@squadia/db-sqlite`):
+  - tabelas `squadia_jobs`, `squadia_job_dependencies`, `squadia_job_events`, `squadia_outbox` (WAL, índices de claim/running/idempotência parcial);
+  - `enqueue` idempotente por `idempotencyKey` (retorna o job existente com payload original; chave vazia rejeitada), estado inicial `waiting_dependency`/`scheduled`/`queued`;
+  - `claim` transacional (`BEGIN IMMEDIATE`) com prioridade, `run_after`, FIFO e checagem de dependências; incrementa `attempts` e `fencing_token`, grava lease e evento; `maxConcurrent` opcional por fila+empresa (sem inanir outras empresas);
+  - `heartbeat`/`complete`/`fail` validam owner + fencing token; worker zumbi não renova, não completa e não falha (`stale_lease`); `complete` grava `outbox[]` na mesma transação e promove dependentes prontos;
+  - `fail` com backoff exponencial + jitter determinístico (`computeBackoffMs`), `dead_letter` ao esgotar `maxAttempts`, `failed` para erro não-retryable;
+  - `cancel` cooperativo: jobs em execução recebem `cancelRequested=1` (executor deve consultar `isCancelRequested`/`job.cancelRequested` e encerrar), jobs enfileirados são cancelados imediatamente;
+  - `recoverExpired` recupera leases expirados (expiração inclusiva `<= now`) para `retrying` ou `dead_letter`; `events`, `listOutbox`, `markOutboxPublished` e `metrics` para diagnóstico;
+- Testes `packages/queue/test/queue.test.ts` (9): idempotência, agendamento/prioridade, fencing/lease stealing, retry/DLQ, dependências, cancelamento, recuperação, limite por empresa, outbox transacional + eventos/métricas.
+- Benchmark inicial: `docs/evidence/sqlite-node-benchmark-2026-12-31.json` (2000 jobs: enqueue ~21,2k ops/s; claim+complete ~2,4k ops/s em Node v26.7, Linux x64 — não representa o workload completo).
+
+## Pendências explícitas da Fase 8
+
+- Adaptador PostgreSQL e migração de `creative_jobs`/`agent_wakeup_requests`/`heartbeat_runs`/Native Runtime atrás do contrato (os fluxos atuais continuam usando seus mecanismos existentes; nenhum dado foi migrado).
+- Integração do claim com `ResourceManager` em processos (o limite por empresa/fila já existe; o worker deve adquirir lease de recurso antes de render/inferência).
+- Reconciliação de efeitos externos incertos (`unknown` não reenfileira automaticamente) e consumo do outbox pelo EventBus; timeout por etapa/checkpoint no executor.
+- Testes de crash/suspensão reais em processo separado e benchmark PostgreSQL vs SQLite.
