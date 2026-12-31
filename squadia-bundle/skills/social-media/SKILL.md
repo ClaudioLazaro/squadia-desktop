@@ -14,6 +14,7 @@ Antes de agir, leia:
 - `context/business.md`
 - `context/audience.md`
 - `context/offers.md`
+- `context/memory.md`
 
 **Proteção:** se algum arquivo tiver placeholders `{{...}}`, sugira executar primeiro `setup-negocio`; se o pedido for urgente, entregue com `[SUPOSIÇÃO]` no que faltar.
 

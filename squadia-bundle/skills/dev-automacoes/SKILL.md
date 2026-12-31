@@ -14,6 +14,7 @@ Antes de agir, leia:
 - `context/business.md`
 - `context/audience.md`
 - `context/offers.md`
+- `context/memory.md`
 
 **Proteção:** se faltar contexto, use as informações disponíveis, marque `[SUPOSIÇÃO]` e peça apenas o dado essencial (ID da conta, URL do webhook, mensagem de erro).
 

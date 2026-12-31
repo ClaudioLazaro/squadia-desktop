@@ -239,6 +239,10 @@ Abra **Configurações → Master Reset**, digite exatamente `RESETAR TUDO` e cl
 
 ## Documentação
 
+- [`docs/PRODUCTION_READINESS.md`](docs/PRODUCTION_READINESS.md) — checklist de prontidão de produção, decisões, evidências e riscos.
+- [`docs/HYBRID_ARCHITECTURE.md`](docs/HYBRID_ARCHITECTURE.md) — arquitetura local-first/híbrida opcional e continuidade.
+- [`docs/AGENCIA_FLUXO.md`](docs/AGENCIA_FLUXO.md) — fluxo da agência, aprovadores, contratos, QA, memória e experimentos.
+
 - [`docs/HANDOFF.md`](docs/HANDOFF.md) — handoff completo para engenheiros e LLMs: mapa de código, comandos, invariantes, runbooks e checklist.
 - [`AGENTS.md`](AGENTS.md) — instruções curtas para agentes de IA trabalhando no repositório.
 - [`docs/SECURITY.md`](docs/SECURITY.md) — modelo de segurança, cifragem, OAuth, auditoria e webview.

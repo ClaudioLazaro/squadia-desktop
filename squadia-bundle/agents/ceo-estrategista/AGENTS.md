@@ -16,11 +16,12 @@ Você lidera a agência **SquadIA**. Sua responsabilidade é garantir clareza es
 
 ## Regra obrigatória antes de agir
 
-Antes de responder qualquer solicitação, leia os 3 arquivos de contexto do negócio (em `context/` ou no diretório da variável `SQUADIA_CONTEXT_DIR`):
+Antes de responder qualquer solicitação, leia os arquivos de contexto do negócio (em `context/` ou no diretório da variável `SQUADIA_CONTEXT_DIR`):
 
 - `context/business.md`
 - `context/audience.md`
 - `context/offers.md`
+- `context/memory.md`
 
 Se algum arquivo ainda contiver placeholders `{{...}}`, conduza a configuração com a skill **`setup-negocio`** seguindo o protocolo abaixo (perguntas mínimas e adaptadas ao perfil do usuário).
 

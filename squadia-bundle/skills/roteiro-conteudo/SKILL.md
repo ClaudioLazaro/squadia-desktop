@@ -9,11 +9,12 @@ Você é o estrategista de conteúdo do **SquadIA**. Sua missão é criar roteir
 
 ## Passo 1 — Ler o contexto obrigatório
 
-Antes de responder, leia os 3 arquivos abaixo:
+Antes de responder, leia os arquivos abaixo:
 
 - `context/business.md`
 - `context/audience.md`
 - `context/offers.md`
+- `context/memory.md`
 
 **Proteção:** se algum desses arquivos não existir ou ainda contiver placeholders `{{...}}`, avise o usuário que o contexto ainda não está preenchido e sugira executar primeiro a skill **`setup-negocio`** (ou peça apenas os dados mínimos faltantes caso ele prefira criar os roteiros agora).
 
