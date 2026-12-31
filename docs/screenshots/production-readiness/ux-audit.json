@@ -1,0 +1,1472 @@
+{
+  "generatedAt": "2026-12-31T15:19:18.242Z",
+  "cases": 72,
+  "maxOverflow": 0,
+  "overflowCases": [],
+  "unnamedCases": [],
+  "tinyTargetCases": [
+    {
+      "theme": "light",
+      "width": 320,
+      "tab": "hoje",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 320,
+      "tab": "projetos",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 320,
+      "tab": "aprovacoes",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 320,
+      "tab": "agencia",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "tab": "hoje",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "tab": "projetos",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "tab": "aprovacoes",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "tab": "agencia",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 768,
+      "tab": "hoje",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 768,
+      "tab": "projetos",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 768,
+      "tab": "aprovacoes",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 768,
+      "tab": "agencia",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 1024,
+      "tab": "hoje",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 1024,
+      "tab": "projetos",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 1024,
+      "tab": "aprovacoes",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 1024,
+      "tab": "agencia",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 1280,
+      "tab": "hoje",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 1280,
+      "tab": "projetos",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 1280,
+      "tab": "aprovacoes",
+      "count": 1
+    },
+    {
+      "theme": "light",
+      "width": 1280,
+      "tab": "agencia",
+      "count": 1
+    }
+  ],
+  "darkThemeApplied": true,
+  "agencyNavAlwaysVisible": true,
+  "zoom200": {
+    "overflow": 0,
+    "bodyWidth": 1440,
+    "innerWidth": 1440
+  },
+  "errors": [],
+  "consoleErrors": [],
+  "results": [
+    {
+      "theme": "light",
+      "width": 320,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 320,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 320,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 320,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 768,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 768,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 768,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 768,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1024,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1024,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1024,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1024,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1280,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1280,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1280,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1280,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1366,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1366,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1366,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1366,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1920,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1920,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1920,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 1920,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 2560,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 2560,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 2560,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "light",
+      "width": 2560,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": false,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 320,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 320,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 320,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 320,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 11,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 768,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 768,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 768,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 768,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1024,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1024,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1024,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1024,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1280,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1280,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1280,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1280,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1366,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1366,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1366,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1366,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1920,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1920,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1920,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 1920,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 2560,
+      "tab": "hoje",
+      "label": "Início",
+      "path": "/SQU/squadia?tab=hoje",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Vamos conhecer seu negócio?"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 2560,
+      "tab": "projetos",
+      "label": "Projetos",
+      "path": "/SQU/squadia?tab=projetos",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de projetos e campanhas"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 2560,
+      "tab": "aprovacoes",
+      "label": "Aprovações",
+      "path": "/SQU/squadia?tab=aprovacoes",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Central de aprovações"
+      ],
+      "hasAgencyNav": true
+    },
+    {
+      "theme": "dark",
+      "width": 2560,
+      "tab": "agencia",
+      "label": "Minha agência",
+      "path": "/SQU/squadia?tab=agencia",
+      "htmlDark": true,
+      "overflow": 0,
+      "unnamed": [],
+      "unnamedCount": 0,
+      "tinyCount": 1,
+      "smallCount": 13,
+      "headings": [
+        "H1:Minha agência",
+        "H2:Your Team of Specialists",
+        "H2:Memória da agência",
+        "H2:Pedidos rápidos"
+      ],
+      "hasAgencyNav": true
+    }
+  ]
+}
