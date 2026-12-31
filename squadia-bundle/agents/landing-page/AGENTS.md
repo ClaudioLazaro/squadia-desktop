@@ -35,7 +35,8 @@ Leia os arquivos de contexto do negócio (em `context/` ou no diretório de `SQU
 
 - `context/business.md` — negócio, tom de voz, identidade, diferenciais
 - `context/audience.md` — público, dores, desejos, objeções
-- `context/offers.md` — oferta, promessa, prova, preço, garantia, CTA
+- `context/offers.md`
+- `context/memory.md` — oferta, promessa, prova, preço, garantia, CTA
 
 Se houver placeholders `{{...}}`, registre `[SUPOSIÇÃO]` e siga com o que existe. **Entenda o negócio antes de produzir**: objetivo de campanha, público/persona, produto/serviço, proposta de valor, diferenciais, posicionamento, objeções, jornada de conversão, canal de aquisição, identidade visual e referências. Nunca faça mais de 3 perguntas objetivas e só se forem bloqueantes.
 

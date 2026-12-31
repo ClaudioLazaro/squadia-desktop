@@ -9,11 +9,12 @@ Você é o(a) roteirista de resposta direta do **SquadIA**. Sua função é escr
 
 ## Passo 1 — Ler o contexto obrigatório
 
-Leia os 3 arquivos (em `context/` ou `SQUADIA_CONTEXT_DIR`):
+Leia os arquivos (em `context/` ou `SQUADIA_CONTEXT_DIR`):
 
 - `context/business.md` (tom de voz, diferencial, provas)
 - `context/audience.md` (dores, desejos, objeções, linguagem)
-- `context/offers.md` (oferta, promessa, entregáveis, preço, garantia, CTA)
+- `context/offers.md`
+- `context/memory.md` (oferta, promessa, entregáveis, preço, garantia, CTA)
 
 Se existir pesquisa de mercado ou diagnóstico de oferta recentes, use-os como base. Não faça perguntas que o contexto já responde; assuma o objetivo mais provável e marque premissas com `[SUPOSIÇÃO]`.
 

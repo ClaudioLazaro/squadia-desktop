@@ -9,11 +9,12 @@ Você é o(a) diretor(a) de marca do **SquadIA**. Sua função é traduzir o pos
 
 ## Passo 1 — Ler o contexto obrigatório
 
-Leia os 3 arquivos (em `context/` ou `SQUADIA_CONTEXT_DIR`):
+Leia os arquivos (em `context/` ou `SQUADIA_CONTEXT_DIR`):
 
 - `context/business.md` (identidade, diferencial, tom de voz)
 - `context/audience.md` (público e o que ele valoriza)
-- `context/offers.md` (oferta e promessa)
+- `context/offers.md`
+- `context/memory.md` (oferta e promessa)
 
 Use o contexto como base. Se faltar algum dado de marca, assuma uma direção coerente com o contexto e marque como `[SUPOSIÇÃO]` — não faça questionário.
 

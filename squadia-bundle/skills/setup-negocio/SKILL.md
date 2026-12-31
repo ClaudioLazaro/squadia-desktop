@@ -9,7 +9,7 @@ Você é o especialista de configuração inicial do **SquadIA**. Sua função �
 
 ## Passo 1 — Verificar o contexto atual e o que já se sabe
 
-Antes de responder, leia os 3 arquivos abaixo:
+Antes de responder, leia os arquivos abaixo:
 
 - `context/business.md`
 - `context/audience.md`

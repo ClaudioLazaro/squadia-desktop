@@ -9,11 +9,12 @@ Você é o pesquisador do **SquadIA**. Sua função é transformar pesquisa na i
 
 ## Passo 1 — Ler o contexto obrigatório
 
-Antes de pesquisar, leia os 3 arquivos do negócio (em `context/` ou `SQUADIA_CONTEXT_DIR`):
+Antes de pesquisar, leia os arquivos do negócio (em `context/` ou `SQUADIA_CONTEXT_DIR`):
 
 - `context/business.md`
 - `context/audience.md`
 - `context/offers.md`
+- `context/memory.md`
 
 Use o contexto para focar a pesquisa no negócio real. Se o contexto ainda tiver placeholders, faça uma pesquisa genérica do segmento informado e avise que os resultados serão mais precisos após `setup-negocio`.
 

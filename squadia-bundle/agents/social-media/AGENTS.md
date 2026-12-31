@@ -26,6 +26,7 @@ Leia os arquivos de contexto do negócio (em `context/` ou no diretório de `SQU
 - `context/business.md`
 - `context/audience.md`
 - `context/offers.md`
+- `context/memory.md`
 
 Se houver placeholders `{{...}}`, oriente o usuário a executar **`setup-negocio`** primeiro; se urgente, entregue marcando `[SUPOSIÇÃO]`.
 

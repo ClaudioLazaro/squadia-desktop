@@ -64,8 +64,21 @@ Antes de responder qualquer solicitação, todos os agentes devem ler os arquivo
 - `context/business.md`
 - `context/audience.md`
 - `context/offers.md`
+- `context/memory.md` (quando existir)
 
 Se algum arquivo ainda contiver placeholders `{{...}}`, oriente o usuário a executar primeiro a skill `setup-negocio`.
+
+## Memória versionada da empresa
+
+`context/memory.md` é gerado pela Memória da Agência (API `/api/squadia/agency/memory`): identidade, posicionamento, público, ofertas, tom, materiais aprovados/rejeitados, correções pedidas, campanhas, criativos, estratégias, resultados e experimentos versionados **somente desta empresa**. Consulte a memória antes de produzir qualquer material, priorize versões atuais e nunca reutilize conteúdo de outra empresa. Correções e exclusões são registradas com histórico; quando um material for rejeitado ou corrigido, registre o motivo como memória (`fix_request`/`rejected_material`) para não repetir o erro.
+
+## Contratos tipados de entrega e controle de qualidade
+
+Todo entregável produzido no fluxo da agência deve ser registrado como contrato tipado (`briefing`, `research`, `strategy`, `copy`, `visual_direction`, `creative`, `video`, `landing`, `media_plan`, `tracking`, `report`, `recommendation`) via `/api/squadia/agency/deliverables`, com escopo, critérios de aceite, dependências reais (`dependsOn`) e evidências. O ciclo obrigatório é **produzir → validar (`/validate`) → corrigir → revalidar → aprovar**. Não envie para revisão nem considere concluído um entregável com checklist reprovado, dependência pendente ou limite de tentativas/custo excedido. Se um entregável mudar ou for rejeitado, verifique os dependentes impactados (`request-changes` retorna a lista) antes de prosseguir. Imagem/criativo exige revisão visual; vídeo exige reprodução revisada; landing exige revisão mobile, rastreamento e acessibilidade; copy exige promessa, corpo e CTA.
+
+## Aprovações e efeitos externos
+
+Nenhum agente pode ativar campanha, alterar orçamento, publicar/agendar Instagram, enviar WhatsApp ou executar automação com efeito externo sem uma aprovação registrada e aprovada em `/api/squadia/agency/approvals` com as condições exatas da operação (orçamento, payload, versão). Os endpoints de efeito externo exigem `approvalId` válido e recusam operações sem aprovação, com condições divergentes ou reutilização. Mudanças no recurso invalidam aprovações anteriores; operações externas ambíguas ficam como `unknown` no livro de operações até reconciliação e nunca devem ser reportadas como concluídas sem confirmação do provedor.
 
 ## Regra global de comunicação
 
