@@ -37,5 +37,5 @@ Status: **Fase 2 iniciada** (fundação de manifesto/allowlist implementada e op
 ## Pendências explícitas da Fase 2
 
 - Trocar o caminho padrão do instalador para o runtime pré-compilado (`bundle-runtime.mjs`) atrás de `SQUADIA_RUNTIME_PACKAGING=mirror|bundle`; remover `tsx` do boot normal só após smoke em Linux/macOS/Windows.
-- Verificar o manifesto no shell Rust e implementar extração atômica com staging + rename + rollback (hoje `paperclip.rs` extrai o tar; a evolução precisa manter o diretório anterior em falha).
+- ~~Verificar o manifesto no shell Rust e implementar extração atômica com staging + rename + rollback~~ **implementado nesta etapa**: `verify_runtime_manifest` valida schema `squadia.runtime-manifest.v1`, caminhos relativos sem `..`, tamanho, SHA-256 (`sha2` já presente no lockfile como dependência direta justificada) e symlinks quando `runtime-manifest.json` existe no arquivo (arquivos antigos sem manifesto continuam aceitos); `activate_runtime_directory` faz swap com backup `paperclip.previous-<pid>` e restaura o runtime anterior em falha; testes Rust `verifies_runtime_manifest_and_rejects_tampered_files` e `activate_runtime_directory_swaps_and_restores_previous_runtime`.
 - Medir tamanho compactado/descompactado, tempo de extração/primeira inicialização e perfis Rust `lto/strip/codegen-units` em ambiente de release (não medido neste host).

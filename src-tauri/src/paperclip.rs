@@ -7,11 +7,113 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use flate2::read::GzDecoder;
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use tar::Archive;
 use tauri::{AppHandle, Manager};
 
 pub const RUNTIME_ARCHIVE_NAME: &str = "paperclip-runtime.tar.gz";
 const RUNTIME_VERSION_MARKER: &str = ".squadia-runtime-version";
+const RUNTIME_MANIFEST_NAME: &str = "runtime-manifest.json";
+const RUNTIME_MANIFEST_SCHEMA: &str = "squadia.runtime-manifest.v1";
+
+#[derive(Deserialize)]
+struct RuntimeManifest {
+    schema: String,
+    files: Vec<RuntimeManifestFile>,
+}
+
+#[derive(Deserialize)]
+struct RuntimeManifestFile {
+    path: String,
+    #[serde(rename = "type")]
+    kind: String,
+    size: Option<u64>,
+    sha256: Option<String>,
+    target: Option<String>,
+}
+
+fn sha256_file(path: &Path) -> Result<String, String> {
+    let mut file = File::open(path)
+        .map_err(|e| format!("Falha ao abrir {} para integridade: {e}", path.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = std::io::Read::read(&mut file, &mut buffer)
+            .map_err(|e| format!("Falha ao ler {} para integridade: {e}", path.display()))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+/// Verifies `runtime-manifest.json` when present. Older archives without a
+/// manifest remain accepted during the transition; a present manifest is
+/// enforced strictly (schema, relative paths, sizes, SHA-256, symlinks).
+fn verify_runtime_manifest(root: &Path) -> Result<bool, String> {
+    let manifest_path = root.join(RUNTIME_MANIFEST_NAME);
+    if !manifest_path.is_file() {
+        return Ok(false);
+    }
+    let raw = fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("Falha ao ler manifesto do runtime: {e}"))?;
+    let manifest: RuntimeManifest = serde_json::from_str(&raw)
+        .map_err(|e| format!("Manifesto do runtime inválido: {e}"))?;
+    if manifest.schema != RUNTIME_MANIFEST_SCHEMA {
+        return Err(format!(
+            "Schema de manifesto do runtime não suportado: {}",
+            manifest.schema
+        ));
+    }
+    for entry in &manifest.files {
+        let relative = Path::new(&entry.path);
+        if entry.path.is_empty()
+            || relative.is_absolute()
+            || relative
+                .components()
+                .any(|component| matches!(component, std::path::Component::ParentDir))
+        {
+            return Err(format!("Caminho inseguro no manifesto: {}", entry.path));
+        }
+        let absolute = root.join(relative);
+        match entry.kind.as_str() {
+            "symlink" => {
+                let target = entry
+                    .target
+                    .as_deref()
+                    .ok_or_else(|| format!("Symlink sem alvo no manifesto: {}", entry.path))?;
+                let actual = fs::read_link(&absolute)
+                    .map_err(|e| format!("Symlink ausente no runtime {}: {e}", entry.path))?;
+                if actual.to_string_lossy() != target {
+                    return Err(format!("Alvo de symlink divergente: {}", entry.path));
+                }
+            }
+            "file" => {
+                let metadata = fs::metadata(&absolute)
+                    .map_err(|e| format!("Arquivo do manifesto ausente {}: {e}", entry.path))?;
+                if !metadata.is_file() {
+                    return Err(format!("Entrada de manifesto não é arquivo: {}", entry.path));
+                }
+                if let Some(expected_size) = entry.size {
+                    if metadata.len() != expected_size {
+                        return Err(format!("Tamanho divergente no runtime: {}", entry.path));
+                    }
+                }
+                let expected_hash = entry
+                    .sha256
+                    .as_deref()
+                    .ok_or_else(|| format!("Hash ausente no manifesto: {}", entry.path))?;
+                if sha256_file(&absolute)? != expected_hash {
+                    return Err(format!("SHA-256 divergente no runtime: {}", entry.path));
+                }
+            }
+            other => return Err(format!("Tipo de entrada desconhecido ({other}): {}", entry.path)),
+        }
+    }
+    Ok(true)
+}
 
 fn runtime_version() -> String {
     // Bump the suffix when the extracted layout or archive format changes.
@@ -67,6 +169,7 @@ pub fn extract_runtime_archive(
         if !dest.join("server").join("dist").join("index.js").is_file() {
             return Err("Runtime extraído não contém server/dist/index.js.".to_string());
         }
+        verify_runtime_manifest(dest)?;
         fs::write(dest.join(RUNTIME_VERSION_MARKER), version)
             .map_err(|e| format!("Falha ao gravar marcador do runtime: {e}"))?;
         Ok(())
@@ -99,13 +202,39 @@ fn ensure_extracted_runtime(app: &AppHandle, data_dir: &Path) -> Result<Option<P
     fs::create_dir_all(&runtime_root)
         .map_err(|e| format!("Falha ao criar {}: {e}", runtime_root.display()))?;
     let staging = runtime_root.join(format!("paperclip.extract-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&staging);
     extract_runtime_archive(&archive, &staging, &version)?;
-    let _ = fs::remove_dir_all(&target);
-    fs::rename(&staging, &target).map_err(|e| {
-        let _ = fs::remove_dir_all(&staging);
-        format!("Falha ao ativar o runtime extraído em {}: {e}", target.display())
-    })?;
+    activate_runtime_directory(&staging, &target, &runtime_root)?;
     Ok(Some(target))
+}
+
+/// Swaps the freshly extracted runtime into place while keeping the previous
+/// directory as a rollback backup. On any failure the previous runtime is
+/// restored and the staging directory is removed.
+fn activate_runtime_directory(staging: &Path, target: &Path, runtime_root: &Path) -> Result<(), String> {
+    let backup = runtime_root.join(format!("paperclip.previous-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&backup);
+    let had_target = target.exists();
+    if had_target {
+        fs::rename(target, &backup).map_err(|e| {
+            let _ = fs::remove_dir_all(staging);
+            format!("Falha ao preparar rollback do runtime: {e}")
+        })?;
+    }
+    if let Err(error) = fs::rename(staging, target) {
+        if had_target {
+            let _ = fs::rename(&backup, target);
+        }
+        let _ = fs::remove_dir_all(staging);
+        return Err(format!(
+            "Falha ao ativar o runtime extraído em {}: {error}",
+            target.display()
+        ));
+    }
+    if had_target {
+        let _ = fs::remove_dir_all(&backup);
+    }
+    Ok(())
 }
 
 pub struct PaperclipServer {
@@ -521,6 +650,77 @@ mod tests {
         }
 
         builder.into_inner().unwrap().finish().unwrap();
+    }
+
+    fn build_archive_with_manifest(archive_path: &Path, entry: &[u8], manifest_hash: &str) {
+        let file = File::create(archive_path).unwrap();
+        let encoder = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+        let mut builder = tar::Builder::new(encoder);
+        let mut header = tar::Header::new_gnu();
+        header.set_size(entry.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, "server/dist/index.js", entry)
+            .unwrap();
+        let manifest = format!(
+            "{{\"schema\":\"squadia.runtime-manifest.v1\",\"files\":[{{\"path\":\"server/dist/index.js\",\"type\":\"file\",\"size\":{},\"sha256\":\"{}\"}}]}}",
+            entry.len(),
+            manifest_hash
+        );
+        let mut manifest_header = tar::Header::new_gnu();
+        manifest_header.set_size(manifest.len() as u64);
+        manifest_header.set_mode(0o644);
+        manifest_header.set_cksum();
+        builder
+            .append_data(&mut manifest_header, "runtime-manifest.json", manifest.as_bytes())
+            .unwrap();
+        builder.into_inner().unwrap().finish().unwrap();
+    }
+
+    #[test]
+    fn verifies_runtime_manifest_and_rejects_tampered_files() {
+        let base = std::env::temp_dir().join(format!("squadia-manifest-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let entry = b"// runtime entry\n";
+        let hash = format!("{:x}", Sha256::digest(entry));
+        let valid_archive = base.join("valid.tar.gz");
+        build_archive_with_manifest(&valid_archive, entry, &hash);
+        let dest = base.join("valid");
+        extract_runtime_archive(&valid_archive, &dest, "1.0.0-v1").unwrap();
+        assert!(dest.join(RUNTIME_MANIFEST_NAME).is_file());
+
+        let tampered_archive = base.join("tampered.tar.gz");
+        build_archive_with_manifest(&tampered_archive, entry, &"0".repeat(64));
+        let bad_dest = base.join("tampered");
+        let err = extract_runtime_archive(&tampered_archive, &bad_dest, "1.0.0-v1").unwrap_err();
+        assert!(err.contains("SHA-256 divergente"), "unexpected error: {err}");
+        assert!(!bad_dest.exists());
+        fs::remove_dir_all(&base).ok();
+    }
+
+    #[test]
+    fn activate_runtime_directory_swaps_and_restores_previous_runtime() {
+        let base = std::env::temp_dir().join(format!("squadia-activate-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let root = base.join("runtime");
+        let target = root.join("paperclip");
+        let staging = root.join("staging");
+        fs::create_dir_all(target.join("server/dist")).unwrap();
+        fs::write(target.join("server/dist/index.js"), "// old\n").unwrap();
+        fs::create_dir_all(staging.join("server/dist")).unwrap();
+        fs::write(staging.join("server/dist/index.js"), "// new\n").unwrap();
+
+        activate_runtime_directory(&staging, &target, &root).unwrap();
+        assert_eq!(fs::read_to_string(target.join("server/dist/index.js")).unwrap(), "// new\n");
+        assert!(!staging.exists());
+
+        let missing_staging = root.join("missing");
+        let err = activate_runtime_directory(&missing_staging, &target, &root).unwrap_err();
+        assert!(err.contains("Falha ao ativar"));
+        assert_eq!(fs::read_to_string(target.join("server/dist/index.js")).unwrap(), "// new\n");
+        fs::remove_dir_all(&base).ok();
     }
 
     #[test]
