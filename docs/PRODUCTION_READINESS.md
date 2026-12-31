@@ -124,4 +124,7 @@ Atualizado em 2026-12-30. Este documento é a fonte de continuidade entre sessõ
 - **Desktop** (`squadia-desktop/`, base `main`): branch `feat/production-readiness` com commits:
   1. `fix(seed): preserve stable agent identity and reporting lines`
   2. atualização do gitlink do Paperclip + documentação.
-- **Ordem de merge**: primeiro o PR do Paperclip (base `squadia`), depois o PR do desktop (base `main`) que aponta para o novo commit do submódulo. Não fazer squash que perca a atualização do gitlink. Verificar conflitos com `git merge-tree` antes de abrir cada PR.
+- **PRs abertos**:
+  - Paperclip: https://github.com/ClaudioLazaro/squadia-paperclip/pull/25 (`feat/p0-reliability` → `squadia`)
+  - Desktop: https://github.com/ClaudioLazaro/squadia-desktop/pull/3 (`feat/production-readiness` → `main`)
+- **Ordem de merge**: primeiro o PR do Paperclip (base `squadia`), depois o PR do desktop (base `main`) que aponta para o novo commit do submódulo. Não fazer squash que perca a atualização do gitlink. `git merge-tree --write-tree` contra `origin/squadia` e `origin/main` retornou sucesso (sem conflitos).
