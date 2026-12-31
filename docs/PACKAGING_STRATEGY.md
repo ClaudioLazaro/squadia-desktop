@@ -1,6 +1,6 @@
 # Estratégia de empacotamento e instalador enxuto
 
-Status: **planejado para a Fase 2**; mantém o caminho atual funcionando até haver paridade comprovada.
+Status: **Fase 2 iniciada** (fundação de manifesto/allowlist implementada e opt-in); o espelho atual continua sendo o caminho padrão até paridade comprovada.
 
 ## Problema atual
 
@@ -26,3 +26,16 @@ Status: **planejado para a Fase 2**; mantém o caminho atual funcionando até ha
 - Medir tamanho compactado/descompactado, tempo de extração, primeira inicialização e subsequente, RSS e contagem de processos; registrar antes/depois em `docs/MIGRATION_PROGRESS.md`.
 - Testar boot sem rede, componentes opcionais ausentes, runtime corrompido (rollback) e reutilização de runtime válido.
 - Verificar licenças/THIRD_PARTY_NOTICES de tudo que permanecer no bundle.
+
+
+## Implementado nesta etapa (2026-12-31)
+
+- `scripts/packaging/runtime-manifest.mjs`: schema versionado `squadia.runtime-manifest.v1`, allowlist de runtime (`RUNTIME_ALLOWLIST`), classificação de exclusões de desenvolvimento/agentes pesados, geração determinística de manifesto (caminho relativo, tipo, tamanho, SHA-256 para arquivos, alvo para symlinks), escrita de `runtime-manifest.json` e `verifyRuntimeManifest` com rejeição de caminhos inseguros (`..`, absolutos) e detecção de divergência/tamanho/hash/symlink ausente.
+- Integração **opt-in** em `scripts/prepare-sidecar.mjs`: com `SQUADIA_RUNTIME_MANIFEST=1`, o manifesto é escrito dentro do diretório estagiado antes de `packRuntime` (exclui devDependencies conhecidas) e passa a viagem dentro do `.tar.gz`. Sem a variável, o comportamento de release atual permanece idêntico.
+- Testes: `scripts/runtime-manifest.test.mjs` (2 testes: geração/verificação/tamper e rejeição de caminho inseguro + exclusões).
+
+## Pendências explícitas da Fase 2
+
+- Trocar o caminho padrão do instalador para o runtime pré-compilado (`bundle-runtime.mjs`) atrás de `SQUADIA_RUNTIME_PACKAGING=mirror|bundle`; remover `tsx` do boot normal só após smoke em Linux/macOS/Windows.
+- Verificar o manifesto no shell Rust e implementar extração atômica com staging + rename + rollback (hoje `paperclip.rs` extrai o tar; a evolução precisa manter o diretório anterior em falha).
+- Medir tamanho compactado/descompactado, tempo de extração/primeira inicialização e perfis Rust `lto/strip/codegen-units` em ambiente de release (não medido neste host).
