@@ -6,6 +6,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { extractArchiveBuffer } from "./archive.js";
 import { CreativeError } from "./errors.js";
+import { downloadResumable } from "./component-download.js";
 import { nowIso, type DataLayout } from "./paths.js";
 import { runProcess } from "./process-runner.js";
 import type { ComponentStateRow, CreativeDb } from "./types.js";
@@ -2074,72 +2075,8 @@ export class ComponentManager {
     },
   ): Promise<{ bytes: number; sha256: string }> {
     const url = this.assertUrlAllowed(rawUrl);
-    await mkdir(path.dirname(destPath), { recursive: true });
-    const response = await fetchImpl(url.toString(), {
-      signal: options.signal,
-      redirect: "follow",
-      headers: { "user-agent": "SquadIA-Creative-Engine/0.1" },
-    });
-    if (!response.ok) {
-      throw new CreativeError(
-        "component_download_failed",
-        `Download de componente falhou (HTTP ${response.status}).`,
-        { url: url.toString(), status: response.status },
-      );
-    }
-    const maxBytes = (options.expectedSize ?? 300_000_000) + 10 * 1024 * 1024;
-    const hash = createHash("sha256");
-    let bytes = 0;
-    const writer = createWriteStream(destPath);
-    const body = response.body;
-    if (!body) {
-      const arrayBuffer = Buffer.from(await response.arrayBuffer());
-      writer.write(arrayBuffer);
-      writer.end();
-      hash.update(arrayBuffer);
-      bytes = arrayBuffer.length;
-    } else {
-      const nodeStream = Readable.fromWeb(body as Parameters<typeof Readable.fromWeb>[0]);
-      try {
-        for await (const chunk of nodeStream) {
-          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-          bytes += buf.length;
-          if (bytes > maxBytes) {
-            nodeStream.destroy();
-            throw new CreativeError("component_download_too_large", "Download excedeu o tamanho máximo permitido");
-          }
-          hash.update(buf);
-          if (!writer.write(buf)) {
-            await new Promise<void>((resolve) => writer.once("drain", resolve));
-          }
-          options.onProgress?.(bytes);
-        }
-      } finally {
-        writer.end();
-        await new Promise<void>((resolve, reject) => {
-          writer.once("finish", resolve);
-          writer.once("error", reject);
-        });
-      }
-    }
-    const sha256 = hash.digest("hex");
-    if (options.expectedSize !== undefined && bytes !== options.expectedSize) {
-      await rm(destPath, { force: true }).catch(() => undefined);
-      throw new CreativeError(
-        "integrity_check_failed",
-        `Tamanho do download não confere: esperado ${options.expectedSize} bytes, recebido ${bytes}.`,
-        { expectedSize: options.expectedSize, received: bytes },
-      );
-    }
-    if (options.expectedSha256 && sha256 !== options.expectedSha256.toLowerCase()) {
-      await rm(destPath, { force: true }).catch(() => undefined);
-      throw new CreativeError(
-        "integrity_check_failed",
-        "SHA-256 do componente baixado não confere com o catálogo. Download descartado.",
-        { expectedSha256: options.expectedSha256, received: sha256 },
-      );
-    }
-    return { bytes, sha256 };
+    const result = await downloadResumable(fetchImpl, url, destPath, options);
+    return { bytes: result.bytes, sha256: result.sha256 };
   }
 }
 
