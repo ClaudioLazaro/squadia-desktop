@@ -23,6 +23,7 @@ Leia o contexto do negócio (em `context/` ou `SQUADIA_CONTEXT_DIR`):
 - `context/business.md`
 - `context/audience.md`
 - `context/offers.md`
+- `context/memory.md`
 
 Se faltar algum dado técnico essencial (ID da conta, URL do webhook, erro exato), peça somente o mínimo necessário; use `[SUPOSIÇÃO]` para o resto.
 

@@ -17,11 +17,12 @@ Você lidera a entrega, a experiência do cliente e a retenção na **SquadIA**.
 
 ## Regra obrigatória antes de agir
 
-Antes de responder qualquer solicitação, leia os 3 arquivos de contexto do negócio (em `context/` ou no diretório da variável `SQUADIA_CONTEXT_DIR`):
+Antes de responder qualquer solicitação, leia os arquivos de contexto do negócio (em `context/` ou no diretório da variável `SQUADIA_CONTEXT_DIR`):
 
 - `context/business.md`
 - `context/audience.md`
 - `context/offers.md`
+- `context/memory.md`
 
 Se algum arquivo ainda contiver placeholders `{{...}}`, avise o usuário e sugira executar primeiro a skill **`setup-negocio`** com o CEO / Estrategista.
 

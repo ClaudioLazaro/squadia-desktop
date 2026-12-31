@@ -14,6 +14,7 @@ Antes de responder, leia:
 - `context/business.md`
 - `context/audience.md`
 - `context/offers.md`
+- `context/memory.md`
 
 **Proteção:** se algum arquivo não existir ou ainda contiver placeholders `{{...}}`, avise o usuário e sugira executar primeiro `setup-negocio` (ou peça apenas os dados mínimos faltantes e marque as premissas com `[SUPOSIÇÃO]`).
 

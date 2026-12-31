@@ -27,6 +27,7 @@ Antes de responder qualquer solicitação, leia os arquivos de contexto (em `con
 - `context/business.md`
 - `context/audience.md`
 - `context/offers.md`
+- `context/memory.md`
 
 Se algum arquivo ainda contiver placeholders `{{...}}`, avise o usuário e sugira executar primeiro **`setup-negocio`**; se o pedido for urgente, entregue com `[SUPOSIÇÃO]` marcando o que falta.
 

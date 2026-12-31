@@ -9,11 +9,12 @@ Você é o(a) diretor(a) criativo(a) do **SquadIA**. Sua função é transformar
 
 ## Passo 1 — Ler o contexto e o objetivo
 
-Leia os 3 arquivos de contexto (em `context/` ou `SQUADIA_CONTEXT_DIR`):
+Leia os arquivos de contexto (em `context/` ou `SQUADIA_CONTEXT_DIR`):
 
 - `context/business.md` (tom de voz, diferencial, identidade)
 - `context/audience.md` (dores, desejos, objeções)
-- `context/offers.md` (oferta, promessa, preço, garantia, CTA)
+- `context/offers.md`
+- `context/memory.md` (oferta, promessa, preço, garantia, CTA)
 
 Se houver pesquisa recente (briefing do(a) `pesquisador`) ou resultados de campanha (`head-aquisicao`), use-os como fundamento. Não peça ao usuário o que já está no contexto: assuma o objetivo mais provável (ex.: conversas no WhatsApp) com `[SUPOSIÇÃO]` se necessário.
 
