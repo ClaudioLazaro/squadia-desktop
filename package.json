@@ -12,8 +12,10 @@
     "prepare:sidecar": "node scripts/prepare-sidecar.mjs",
     "test": "node --test scripts/*.test.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --lib",
-    "check": "npm test && npm run test:rust",
-    "test:e2e": "./scripts/e2e-headless.sh"
+    "check": "npm test && npm run test:architecture && npm run test:rust",
+    "test:e2e": "./scripts/e2e-headless.sh",
+    "benchmark:baseline": "node scripts/benchmark-baseline.mjs",
+    "test:architecture": "node --test packages/resource-manager/test/resource-manager.test.ts"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.5.0"

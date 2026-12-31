@@ -822,6 +822,7 @@ function providerDrainStateFromSnapshot(state: Record<string, unknown>): {
   pendingEventCount: number;
   activeProviderTurnId: string | null;
   providerSettled: boolean;
+  providerExitUnconfirmed?: boolean;
 } {
   if (
     !Array.isArray(state.pendingEvents) ||
@@ -854,6 +855,7 @@ function providerDrainStateFromSnapshot(state: Record<string, unknown>): {
     providerSettled:
       activeProviderTurnId === null && state.ambiguousTurnStartPending !== true
       && state.providerExitUnconfirmed !== true,
+    providerExitUnconfirmed: state.providerExitUnconfirmed === true,
   };
 }
 
@@ -889,6 +891,11 @@ async function awaitProviderDrainBarrier(input: {
       continue;
     }
     const state = input.readProviderState();
+    // An unconfirmed provider exit cannot be settled by issuing more drains;
+    // stop immediately and let the caller's bounded suspend/cleanup decide.
+    if (state !== null && state !== "unreadable" && state.providerExitUnconfirmed === true) {
+      return false;
+    }
     // Remote roots still require the exact runner-owned receipt. Their
     // checkpoint separately verifies provider settlement on the remote host.
     if (
@@ -6149,11 +6156,7 @@ class DurablePrpCodexTransport implements CodexAppServerTransport {
   }
 
   #providerDrainState():
-    | {
-        pendingEventCount: number;
-        activeProviderTurnId: string | null;
-        providerSettled: boolean;
-      }
+    | ReturnType<typeof providerDrainStateFromSnapshot>
     | "unreadable"
     | null {
     if (this.options.runnerFilesystemRoot !== undefined || this.options.prepareLaunch) return null;
@@ -6173,6 +6176,7 @@ class DurablePrpCodexTransport implements CodexAppServerTransport {
         pendingEventCount: 0,
         activeProviderTurnId: null,
         providerSettled: true,
+        providerExitUnconfirmed: false,
       };
     }
     try {

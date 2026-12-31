@@ -188,6 +188,39 @@ describe("persistent job queue", () => {
     }
   });
 
+  it("respects the shared resource lease before claiming a job", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "creative-queue-resource-"));
+    const db = new MemoryCreativeDb();
+    let allowed = false;
+    let leases = 0;
+    const releases: string[] = [];
+    const queue = new JobQueue({
+      db,
+      layout: layoutFor(dir),
+      executors: new Map([["render", async () => ({ ok: true })]]),
+      concurrency: 2,
+      pollIntervalMs: 20,
+      tryAcquireResource: (job) => {
+        if (!allowed) return null;
+        leases += 1;
+        return { release: () => releases.push(job.id) };
+      },
+    });
+    try {
+      const job = await queue.enqueue({ companyId: COMPANY_ID, toolName: "render", kind: "render", params: {} });
+      await sleep(80);
+      expect((await db.getJob(job.id))?.status).toBe("queued");
+      allowed = true;
+      const finished = await queue.wait(job.id, 5000);
+      expect(finished.status).toBe("succeeded");
+      expect(leases).toBe(1);
+      expect(releases).toEqual([job.id]);
+    } finally {
+      queue.dispose();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("recovers interrupted running jobs after a restart", async () => {
     const db = new MemoryCreativeDb();
     const now = new Date().toISOString();
