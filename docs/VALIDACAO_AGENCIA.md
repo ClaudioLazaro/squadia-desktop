@@ -24,7 +24,7 @@
 
 Registre versão, plataforma, responsável, evidência e resultado por item. Interrompa a liberação se houver gasto sem autorização, duplicação, perda de dados, exposição de outra empresa ou valor financeiro incorreto.
 
-- [ ] Em checkout completo, confirmar o gitlink, verificar tipos, testar e compilar a UI, regenerar a UI embarcada no servidor e gerar os instaladores conforme o guia de release. Validar Linux, Windows e macOS em instalação limpa e atualização. O submódulo deve continuar acessível após o merge.
+- [ ] Em checkout completo, confirmar que `paperclip/` está presente (monorepo, sem submódulo), verificar tipos, testar e compilar a UI, regenerar a UI embarcada no servidor e gerar os instaladores conforme o guia de release. Validar Linux, Windows e macOS em instalação limpa e atualização.
 - [ ] Verificar as duas barras laterais do Paperclip, atalhos, retorno do Studio, acesso a Solicitações, troca de empresa e comportamento sem empresa selecionada. Revisar traduções e textos longos, zoom a 200%, teclado e leitor de tela.
 - [ ] Confirmar os limites de isolamento. Os contatos e as credenciais locais são por instância. Não habilitar uso compartilhado entre clientes sem validar segregação. Conferir retenção, backup, restauração e exclusão de dados.
 - [ ] Usar uma conta de teste Meta. Validar permissões e versão da API, retorno OAuth, campanha pausada, conta e orçamento divergentes, rejeição de mídia e recuperação de falha parcial. Qualquer veiculação com gasto exige aprovação separada.

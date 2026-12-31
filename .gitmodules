@@ -1,4 +1,0 @@
-[submodule "paperclip"]
-	path = paperclip
-	url = https://github.com/ClaudioLazaro/squadia-paperclip.git
-	branch = squadia
