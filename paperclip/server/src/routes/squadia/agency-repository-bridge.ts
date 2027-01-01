@@ -15,7 +15,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { AgencyRepository, SqliteDatabaseProvider } from "@squadia/db-sqlite";
+import { AgencyRepository, SqliteDatabaseProvider, SqliteRecordRepository } from "@squadia/db-sqlite";
 import type { AgencyApproval as CoreAgencyApproval, AgencyOperation as CoreAgencyOperation } from "@squadia/core";
 import { squadiaTelemetry } from "../../services/squadia/telemetry.js";
 
@@ -27,6 +27,8 @@ export const AGENCY_REPOSITORY_FILES = [
   "agency-approvals.json",
   "agency-memory.json",
   "agency-operations.json",
+  "agency-deliverables.json",
+  "agency-experiments.json",
 ] as const;
 
 export type AgencyRepositoryFile = (typeof AGENCY_REPOSITORY_FILES)[number];
@@ -36,8 +38,14 @@ export const AGENCY_REPOSITORY_DB_FILE = "agency-repository.sqlite";
 interface RepositoryHandle {
   provider: SqliteDatabaseProvider;
   repo: AgencyRepository;
+  records: SqliteRecordRepository;
   filePath: string;
 }
+
+const RECORD_COLLECTIONS: Record<string, string> = {
+  "agency-deliverables.json": "deliverables",
+  "agency-experiments.json": "experiments",
+};
 
 const handles = new Map<string, RepositoryHandle>();
 
@@ -134,7 +142,8 @@ function repositoryFor(companyId: string, dataDir: string): RepositoryHandle {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const provider = new SqliteDatabaseProvider(filePath);
   const repo = new AgencyRepository(provider);
-  const handle: RepositoryHandle = { provider, repo, filePath };
+  const records = new SqliteRecordRepository(provider);
+  const handle: RepositoryHandle = { provider, repo, records, filePath };
   handles.set(filePath, handle);
   try {
     syncLegacyJsonFiles(companyId, dataDir, handle);
@@ -294,6 +303,22 @@ function applyRows(
           if (!ids.has(existing.operation.id)) repo.deleteOperationSync(companyId, existing.operation.id);
         }
       }
+      return;
+    }
+    const collection = RECORD_COLLECTIONS[fileName];
+    if (collection) {
+      const ids = new Set<string>();
+      for (const row of rows) {
+        const id = rowId(row);
+        if (!id) continue;
+        ids.add(id);
+        handle.records.upsert(collection, companyId, id, row, parseTime(row.updatedAt) ?? parseTime(row.createdAt) ?? now);
+      }
+      if (options.deleteMissing) {
+        for (const existing of handle.records.list(collection, companyId, 1000)) {
+          if (!ids.has(existing.id)) handle.records.delete(collection, companyId, existing.id);
+        }
+      }
     }
   });
 }
@@ -375,6 +400,13 @@ function rowsFromRepository(handle: RepositoryHandle, fileName: string, companyI
         confirmedAt: operation.state === "completed" ? new Date(operation.finishedAt ?? operation.updatedAt).toISOString() : null,
         reconciledAt: null,
       };
+    });
+  }
+  const collection = RECORD_COLLECTIONS[fileName];
+  if (collection) {
+    return handle.records.list(collection, companyId, 1000).map((entry) => {
+      const data = asRecord(entry.data);
+      return data && typeof data.id === "string" ? data : { id: entry.id };
     });
   }
   return [];
@@ -515,6 +547,8 @@ export function agencyRepositoryDiagnostics(
         approvals: handle.repo.listApprovals(companyId).length,
         memory: handle.repo.listMemory(companyId, 1000).length,
         operations: handle.repo.listOperationRecords(companyId, 2000).length,
+        deliverables: handle.records.count("deliverables", companyId),
+        experiments: handle.records.count("experiments", companyId),
       },
     };
   } catch (error) {

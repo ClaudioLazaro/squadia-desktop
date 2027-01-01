@@ -202,3 +202,87 @@ export class PostgresLeaseTable {
     return Boolean(row && String(row.owner) === owner && Number(row.fencing_token) === fencingToken);
   }
 }
+
+
+/** Generic tenant-scoped document repository mirroring SqliteRecordRepository. */
+export class PostgresRecordRepository {
+  #provider: PostgresDatabaseProvider;
+
+  constructor(provider: PostgresDatabaseProvider) {
+    this.#provider = provider;
+  }
+
+  async ensureSchema(): Promise<void> {
+    await this.#provider.query(`CREATE TABLE IF NOT EXISTS squadia_records (
+      collection TEXT NOT NULL,
+      id TEXT NOT NULL,
+      company_id TEXT NOT NULL,
+      data JSONB NOT NULL,
+      created_at BIGINT NOT NULL,
+      updated_at BIGINT NOT NULL,
+      PRIMARY KEY (collection, company_id, id)
+    )`);
+    await this.#provider.query("CREATE INDEX IF NOT EXISTS squadia_records_company_collection ON squadia_records (company_id, collection, updated_at)");
+  }
+
+  static async open(provider: PostgresDatabaseProvider): Promise<PostgresRecordRepository> {
+    const repo = new PostgresRecordRepository(provider);
+    await repo.ensureSchema();
+    return repo;
+  }
+
+  async upsert(collection: string, companyId: string, id: string, data: unknown, now = Date.now()): Promise<{ id: string; createdAt: number; updatedAt: number }> {
+    if (!collection || !companyId || !id) throw new Error("collection_company_id_required");
+    const existing = await this.#provider.query<{ created_at: string | number }>(
+      "SELECT created_at FROM squadia_records WHERE collection = $1 AND company_id = $2 AND id = $3",
+      [collection, companyId, id],
+    );
+    const createdAt = existing.rows[0] ? Number(existing.rows[0].created_at) : now;
+    await this.#provider.query(
+      `INSERT INTO squadia_records (collection, id, company_id, data, created_at, updated_at)
+       VALUES ($1, $2, $3, $4::jsonb, $5, $6)
+       ON CONFLICT (collection, company_id, id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+      [collection, id, companyId, JSON.stringify(data ?? null), createdAt, now],
+    );
+    return { id, createdAt, updatedAt: now };
+  }
+
+  async get<T = unknown>(collection: string, companyId: string, id: string): Promise<T | null> {
+    const result = await this.#provider.query<{ data: unknown }>(
+      "SELECT data FROM squadia_records WHERE collection = $1 AND company_id = $2 AND id = $3",
+      [collection, companyId, id],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return (typeof row.data === "string" ? JSON.parse(row.data) : row.data) as T;
+  }
+
+  async list<T = unknown>(collection: string, companyId: string, limit = 100): Promise<Array<{ id: string; data: T; updatedAt: number }>> {
+    const safeLimit = Math.max(1, Math.min(1000, Math.trunc(limit)));
+    const result = await this.#provider.query<{ id: string; data: unknown; updated_at: string | number }>(
+      "SELECT id, data, updated_at FROM squadia_records WHERE collection = $1 AND company_id = $2 ORDER BY updated_at DESC, id ASC LIMIT $3",
+      [collection, companyId, safeLimit],
+    );
+    return result.rows.map((row) => ({
+      id: String(row.id),
+      data: (typeof row.data === "string" ? JSON.parse(row.data) : row.data) as T,
+      updatedAt: Number(row.updated_at),
+    }));
+  }
+
+  async delete(collection: string, companyId: string, id: string): Promise<boolean> {
+    const result = await this.#provider.query(
+      "DELETE FROM squadia_records WHERE collection = $1 AND company_id = $2 AND id = $3",
+      [collection, companyId, id],
+    );
+    return (result.rowCount ?? 0) === 1;
+  }
+
+  async count(collection: string, companyId: string): Promise<number> {
+    const result = await this.#provider.query<{ total: string | number }>(
+      "SELECT COUNT(*) AS total FROM squadia_records WHERE collection = $1 AND company_id = $2",
+      [collection, companyId],
+    );
+    return Number(result.rows[0]?.total ?? 0);
+  }
+}
