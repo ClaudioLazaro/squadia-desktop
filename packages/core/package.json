@@ -1,0 +1,9 @@
+{
+  "name": "@squadia/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure SquadIA domain rules shared by adapters (approvals, external operations, tenant invariants).",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts"
+}

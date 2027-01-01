@@ -50,6 +50,7 @@ A estrutura é referência; a migração é incremental e preserva caminhos/coma
 | --- | --- | --- |
 | `packages/resource-manager` | `ResourceManager`, limites por perfil, leases FIFO; integrado ao `JobQueue` do Creative Engine | `test/resource-manager.test.ts` |
 | `packages/contracts` | Portas de caso de uso + `normalizeLegacyJobState` | `test/contracts.test.ts` |
+| `packages/core` | Regras de domínio SquadIA puras (tenant, aprovação one-way, operações/idempotência); consumido por `packages/db-sqlite` | `test/core.test.ts` |
 | `packages/observability` | `LocalTelemetry` (contadores/gauges/histogramas P50/P95/P99) + redaction | `test/observability.test.ts` |
 | `packages/runtime-profile` | Perfis `desktop/self-hosted/cloud`, validação e `assertTenantAccess` | `test/runtime-profile.test.ts` |
 | `packages/db-sqlite` | Provider SQLite (`node:sqlite`), UoW, migrations, journal, leases com fencing, repositório por empresa, importador JSON legado | `test/db-sqlite.test.ts` |

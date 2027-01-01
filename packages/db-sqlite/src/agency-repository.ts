@@ -5,6 +5,15 @@
  * decisions as a one-way state transition.
  */
 import { randomUUID } from "node:crypto";
+import {
+  assertApprovalTransition,
+  assertIdempotencyRequestMatch,
+  assertOperationCanComplete,
+  isReplayableOperation,
+  validateTenantCompanyId,
+  type ApprovalStatus,
+  type OperationState,
+} from "../../core/src/index.ts";
 import type { SqliteDatabaseProvider, SqliteMigration } from "./index.ts";
 
 export const AGENCY_MIGRATIONS: readonly SqliteMigration[] = Object.freeze([
@@ -83,8 +92,7 @@ export const AGENCY_MIGRATIONS: readonly SqliteMigration[] = Object.freeze([
 type Row = Record<string, any>;
 
 function requireCompany(companyId: string): string {
-  if (!companyId || !companyId.trim()) throw new Error("tenant_company_required");
-  return companyId;
+  return validateTenantCompanyId(companyId);
 }
 
 function parseJson(value: unknown): unknown {
@@ -210,7 +218,7 @@ export class AgencyRepository {
     await this.#provider.transaction((uow) => {
       const row = uow.query<Row>("SELECT status FROM agency_approvals WHERE company_id = ? AND id = ?", [company, approvalId]).rows[0];
       if (!row) throw new Error("approval_not_found");
-      if (row.status !== "pending") throw new Error("approval_already_decided");
+      assertApprovalTransition(row.status as ApprovalStatus, decision);
       const updated = uow.run(
         "UPDATE agency_approvals SET status = ?, decided_by = ?, decision_note = ?, decided_at = ? WHERE company_id = ? AND id = ? AND status = 'pending'",
         [decision, decidedBy, note ?? null, now, company, approvalId],
@@ -246,9 +254,9 @@ export class AgencyRepository {
     return await this.#provider.transaction((uow) => {
       const existing = uow.query<Row>("SELECT * FROM agency_operations WHERE company_id = ? AND idempotency_key = ?", [company, key]).rows[0];
       if (existing) {
-        if (String(existing.request_hash) !== input.requestHash) throw new Error("idempotency_conflict");
+        assertIdempotencyRequestMatch(String(existing.request_hash), input.requestHash);
         const operation = this.#mapOperation(existing)!;
-        return { operation, replayed: operation.state !== "pending" };
+        return { operation, replayed: isReplayableOperation(operation.state) };
       }
       const id = input.id ?? randomUUID();
       uow.run(
@@ -265,7 +273,7 @@ export class AgencyRepository {
     await this.#provider.transaction((uow) => {
       const row = uow.query<Row>("SELECT state FROM agency_operations WHERE company_id = ? AND id = ?", [company, operationId]).rows[0];
       if (!row) throw new Error("operation_not_found");
-      if (row.state !== "pending") throw new Error("operation_already_finished");
+      assertOperationCanComplete(row.state as OperationState);
       uow.run(
         "UPDATE agency_operations SET state = ?, response = ?, error = ?, updated_at = ?, finished_at = ? WHERE company_id = ? AND id = ? AND state = 'pending'",
         [input.state, input.response === undefined ? null : JSON.stringify(input.response), input.error ?? null, now, input.state === "unknown" ? null : now, company, operationId],
