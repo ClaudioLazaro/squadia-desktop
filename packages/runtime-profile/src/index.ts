@@ -139,3 +139,5 @@ export function assertTenantAccess(context: TenantAccessContext, targetCompanyId
 export * from "./adapters.ts";
 
 export * from "./rate-limit.ts";
+
+export * from "./auth.ts";
