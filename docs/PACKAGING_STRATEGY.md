@@ -1,6 +1,6 @@
 # Estratégia de empacotamento e instalador enxuto
 
-Status: **Fase 2 iniciada** (fundação de manifesto/allowlist implementada e opt-in); o espelho atual continua sendo o caminho padrão até paridade comprovada.
+Status: **Fase 2 quase concluída** — modo `bundle` é o padrão (boot sem `tsx`, mirror como fallback explícito), com boot empacotado validado em Linux x64 com Node v24.15.0; smoke macOS/Windows permanece bloqueio externo.
 
 ## Problema atual
 
@@ -18,7 +18,7 @@ Status: **Fase 2 iniciada** (fundação de manifesto/allowlist implementada e op
    - trocar diretório por rename atômico e gravar marcador de runtime (`versão + digest`); em falha manter runtime anterior;
    - reutilizar runtime existente quando marcador/digest conferirem; nunca apagar dados do usuário.
 4. **Otimização Rust**: comparar `opt-level`, `lto`, `strip`, `codegen-units` em perfil release medindo tamanho do binário/startup; não comprometer performance.
-5. **Fallback seguro**: flag `SQUADIA_RUNTIME_PACKAGING=mirror|bundle` (padrão inicial `mirror`; migrar para `bundle` somente após smoke multiplataforma).
+5. **Fallback seguro**: flag `SQUADIA_RUNTIME_PACKAGING=mirror|bundle` — **padrão `bundle`**; Rust prefere `dist-runtime/index.mjs`, cai para `dist/index.js` em Node puro (sem `tsx`) e `mirror` permanece disponível como opt-in.
 
 ## Validação
 
@@ -36,6 +36,7 @@ Status: **Fase 2 iniciada** (fundação de manifesto/allowlist implementada e op
 
 ## Pendências explícitas da Fase 2
 
-- ~~Flag `SQUADIA_RUNTIME_PACKAGING=mirror|bundle`~~ **implementada (opt-in)**: `mirror` continua padrão; `bundle` executa `build:runtime` (esbuild/splitting) no `prepare-sidecar.mjs` e o shell Rust (`paperclip.rs`) prefere `server/dist-runtime/index.mjs` quando presente; validação de manifesto/extração aceita qualquer um dos dois entrypoints e mantém swap atômico/rollback. Testes de seleção de modo e preferência de entrypoint no Rust. `pruneBundleMirror` remove no modo bundle `server/src`, `server/scripts` e source maps de `server/dist`/`dist-runtime` (preservando entrypoints/assets/migrations; teste unitário). Ainda falta: remover `tsx` do boot normal/pacote, validar smoke Linux/macOS/Windows e tornar bundle o padrão após paridade.
+- **Promoção a padrão (2027-01-01):** `bundle` é o modo padrão; `tsx` removido do espelho empacotado (`pruneBundleMirror`: `server/node_modules/tsx`, `node_modules/.pnpm/tsx@*`, symlinks pendentes); `server_command` não usa mais loader `tsx` em produção (fallback `dist/index.js` em Node puro); runtime empacotado real (661 MB compactado, 2,7 GB extraído) extraído e iniciado com Node v24.15.0 — healthcheck OK em 7,3 s (evidência `docs/evidence/packaged-runtime-boot-node24-2027-01-01.json`). Validação macOS/Windows permanece pendente por ausência de host.
+- ~~Flag `SQUADIA_RUNTIME_PACKAGING=mirror|bundle`~~ **implementada**: `bundle` executa `build:runtime` (esbuild/splitting) no `prepare-sidecar.mjs` e o shell Rust (`paperclip.rs`) prefere `server/dist-runtime/index.mjs` quando presente; validação de manifesto/extração aceita qualquer um dos dois entrypoints e mantém swap atômico/rollback. Testes de seleção de modo e preferência de entrypoint no Rust. `pruneBundleMirror` remove no modo bundle `server/src`, `server/scripts` e source maps de `server/dist`/`dist-runtime` (preservando entrypoints/assets/migrations; teste unitário). Ainda falta: remover `tsx` do boot normal/pacote, validar smoke Linux/macOS/Windows e tornar bundle o padrão após paridade.
 - ~~Verificar o manifesto no shell Rust e implementar extração atômica com staging + rename + rollback~~ **implementado nesta etapa**: `verify_runtime_manifest` valida schema `squadia.runtime-manifest.v1`, caminhos relativos sem `..`, tamanho, SHA-256 (`sha2` já presente no lockfile como dependência direta justificada) e symlinks quando `runtime-manifest.json` existe no arquivo (arquivos antigos sem manifesto continuam aceitos); `activate_runtime_directory` faz swap com backup `paperclip.previous-<pid>` e restaura o runtime anterior em falha; testes Rust `verifies_runtime_manifest_and_rejects_tampered_files` e `activate_runtime_directory_swaps_and_restores_previous_runtime`.
 - Medir tamanho compactado/descompactado, tempo de extração/primeira inicialização e perfis Rust `lto/strip/codegen-units` em ambiente de release (não medido neste host).

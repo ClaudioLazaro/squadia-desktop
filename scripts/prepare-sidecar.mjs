@@ -200,7 +200,10 @@ export function pruneBundleMirror(stageDir) {
   const removePath = (target) => {
     if (!fs.existsSync(target)) return;
     const stat = fs.lstatSync(target);
-    if (stat.isDirectory()) {
+    if (stat.isSymbolicLink()) {
+      fs.unlinkSync(target);
+      removed.push(path.relative(stageDir, target));
+    } else if (stat.isDirectory()) {
       const size = directorySize(target);
       fs.rmSync(target, { recursive: true, force: true });
       removed.push(path.relative(stageDir, target));
@@ -232,9 +235,21 @@ export function pruneBundleMirror(stageDir) {
   };
   removePath(path.join(stageDir, "server", "src"));
   removePath(path.join(stageDir, "server", "scripts"));
+  // Runtime boot never uses the tsx loader: bundle entry is plain ESM and the
+  // dist fallback runs on plain Node. Drop tsx and its store entries entirely.
+  removePath(path.join(stageDir, "server", "node_modules", "tsx"));
+  removePath(path.join(stageDir, "node_modules", "tsx"));
+  removePath(path.join(stageDir, "node_modules", ".pnpm", "node_modules", "tsx"));
+  const pnpmDir = path.join(stageDir, "node_modules", ".pnpm");
+  if (fs.existsSync(pnpmDir)) {
+    for (const entry of fs.readdirSync(pnpmDir)) {
+      if (/^tsx@/.test(entry)) removePath(path.join(pnpmDir, entry));
+    }
+  }
   walkMaps(path.join(stageDir, "server", "dist-runtime"));
   walkMaps(path.join(stageDir, "server", "dist"));
-  return { removed, bytesFreed };
+  const danglingLinks = removeDanglingSymlinks(stageDir);
+  return { removed, bytesFreed, danglingLinks };
 }
 
 export function hardlinkOrCopyTree(source, dest, { filter } = {}) {

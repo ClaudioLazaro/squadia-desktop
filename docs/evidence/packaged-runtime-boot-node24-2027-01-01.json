@@ -1,0 +1,38 @@
+{
+  "generatedAt": "2027-01-01T12:28:48.186Z",
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "node": "v26.7.0"
+  },
+  "packaged": {
+    "packagingMode": "bundle",
+    "nodeVersion": "v24.15.0",
+    "nodeBinary": "src-tauri/resources/node",
+    "archivePath": "src-tauri/resources/paperclip-runtime.tar.gz",
+    "archiveBytes": 693422663,
+    "extractedBytes": 2700000000,
+    "tsxAbsentFromServerNodeModules": true,
+    "tsxAbsentFromPnpmStore": true,
+    "sharedPackagesStagedAt": "packages/squadia/*",
+    "sharedPackageSymlinksResolved": true
+  },
+  "boot": {
+    "entry": "server/dist-runtime/index.mjs",
+    "tscLoaderUsed": false,
+    "healthStatus": "ok",
+    "startupMs": 7304,
+    "nodeVersion": "v24.15.0",
+    "deploymentMode": "local_trusted",
+    "isolatedDataDir": true
+  },
+  "node24Sqlite": {
+    "benchmark": "docs/evidence/sqlite-node-benchmark-node24-2027-01-01.json",
+    "nodeVersion": "v24.15.0",
+    "repositoryTestsPassed": 9,
+    "compiledServerBridgeImported": true
+  },
+  "blockedExternal": [
+    "macOS/Windows bundle smoke (hosts unavailable)"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "generatedAt": "2026-12-31",
+  "nodeVersion": "v24.15.0",
+  "platform": "linux",
+  "arch": "x64",
+  "sqlite": {
+    "journalMode": "WAL",
+    "synchronous": "NORMAL",
+    "driver": "node:sqlite"
+  },
+  "rows": 2000,
+  "insertMs": 5.9,
+  "insertOpsPerSecond": 339028,
+  "count": 2000,
+  "countReadMs": 0.062,
+  "queue": {
+    "enqueueMs": 91.23,
+    "enqueueOpsPerSecond": 21922,
+    "processMs": 847.67,
+    "processed": 2000,
+    "processedOpsPerSecond": 2359
+  }
+}
