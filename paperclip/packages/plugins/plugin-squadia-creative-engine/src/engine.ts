@@ -41,7 +41,7 @@ import {
   type StudioProjectKind,
   type StudioSourceRef,
 } from "./studio.js";
-import { runProcess, runProcessBuffer } from "./process-runner.js";
+import { reapActiveProcesses, runProcess, runProcessBuffer } from "./process-runner.js";
 import { zipSync } from "fflate";
 
 import { buildArtDirection, normalizeArtDirectionPlan, artDirectionSummary, normalizeBrief, type ArtDirectionPlan } from "./art-direction.js";
@@ -544,6 +544,7 @@ export class CreativeEngine {
     this.pollTimer = null;
     this.queue.dispose();
     this.resources.dispose();
+    reapActiveProcesses();
     if (this.managedComfy) {
       try {
         this.managedComfy.child.kill("SIGKILL");
