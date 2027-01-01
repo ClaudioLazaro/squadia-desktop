@@ -704,6 +704,26 @@ export function CreativeStudio() {
     }
   }, [companyId, componentInstalling, componentInstallAuthorize, pollVideoJob, loadComponents, showNotice, tr]);
 
+  const uninstallComponent = useCallback(async (componentId: string) => {
+    if (!companyId || componentInstalling) return;
+    if (!componentInstallAuthorize) {
+      showNotice("err", tr("Autorize a remoção do componente antes de continuar."));
+      return;
+    }
+    setComponentInstalling(true);
+    try {
+      const response = await creativeStudioApi.installComponent(companyId, componentId, true, "uninstall");
+      showNotice("ok", tr("Removendo componente {{component}}...", { component: componentId }));
+      pollVideoJob(response.jobId, async () => {
+        await loadComponents();
+        showNotice("ok", tr("Componente {{component}} removido.", { component: componentId }));
+      });
+    } catch (err) {
+      setComponentInstalling(false);
+      showNotice("err", errorMessage(err));
+    }
+  }, [companyId, componentInstalling, componentInstallAuthorize, pollVideoJob, loadComponents, showNotice, tr]);
+
   const onVideoReferenceUpload = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -3034,8 +3054,16 @@ export function CreativeStudio() {
                 {componentStorage.components.length > 0 && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
                     {componentStorage.components.slice(0, 8).map((entry) => (
-                      <span key={entry.componentId} className="rounded-md border border-border/70 px-1.5 py-0.5">
-                        {entry.componentId} · {formatComponentBytes(entry.bytes)}
+                      <span key={entry.componentId} className="inline-flex items-center gap-1.5 rounded-md border border-border/70 px-1.5 py-0.5">
+                        <span>{entry.componentId} · {formatComponentBytes(entry.bytes)}</span>
+                        <button
+                          type="button"
+                          onClick={() => void uninstallComponent(entry.componentId)}
+                          disabled={componentInstalling || !componentInstallAuthorize}
+                          className="rounded px-1 text-[10px] font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {tr("Desinstalar")}
+                        </button>
                       </span>
                     ))}
                   </div>
