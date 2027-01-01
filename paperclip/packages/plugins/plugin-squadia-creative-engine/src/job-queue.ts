@@ -9,6 +9,8 @@ import {
 import { CreativeError, errorCodeOf, errorMessageOf } from "./errors.js";
 import { newId, nowIso, type DataLayout } from "./paths.js";
 import type { CreativeDb, HostLogger, JobPatch, JobRow, JsonObject } from "./types.js";
+import { creativeJobToContract } from "./job-contract.js";
+import type { JobRecord } from "../../../../../packages/contracts/src/index.js";
 
 export interface JobExecutionContext {
   job: JobRow;
@@ -231,6 +233,19 @@ export class JobQueue {
     await this.addEvent(job.id, "info", "Job enfileirado", { kind: job.kind });
     this.kick();
     return job;
+  }
+
+  /**
+   * Lists legacy creative jobs projected into the unified @squadia/contracts
+   * JobRecord vocabulary (read-only migration surface).
+   */
+  async listContractRecords(params: { statuses?: JobStatus[]; companyId?: string; limit?: number } = {}): Promise<JobRecord[]> {
+    const jobs = await this.db.listJobs({
+      ...(params.statuses ? { statuses: params.statuses } : {}),
+      ...(params.companyId ? { companyId: params.companyId } : {}),
+      ...(params.limit ? { limit: params.limit } : {}),
+    });
+    return jobs.map(creativeJobToContract);
   }
 
   async get(jobId: string): Promise<JobRow | null> {
