@@ -20,7 +20,8 @@
     "benchmark:sqlite": "node scripts/sqlite-benchmark.mjs --json docs/evidence/sqlite-node-benchmark-2026-12-31.json",
     "migrate:agency:pg-to-sqlite": "node scripts/migrate-agency-pg-to-sqlite.mjs",
     "agency:export": "node scripts/agency-export-sqlite.mjs export",
-    "agency:import": "node scripts/agency-export-sqlite.mjs import"
+    "agency:import": "node scripts/agency-export-sqlite.mjs import",
+    "components:offline-plan": "node scripts/component-offline-plan.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.5.0"
