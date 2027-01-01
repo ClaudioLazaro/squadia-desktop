@@ -74,6 +74,7 @@ import { squadiaTelemetrySnapshot } from "../../services/squadia/telemetry.js";
 import { getAgentResourceBudget } from "../../services/agent-resource-budget.js";
 import { agencyRepositoryDiagnostics } from "./agency-repository-bridge.js";
 import { landingWebhookOutboxDiagnostics } from "./landing-webhook-outbox.js";
+import { summarizeRunContractStates } from "../../services/squadia/run-contract.js";
 import { describeServerProfileAdapters } from "../../services/squadia/profile-adapters.js";
 
 function applyGoogleValues(
@@ -362,6 +363,7 @@ interface CompanyRunSummary {
   active: number;
   failureRate: number | null;
   avgDurationSeconds: number | null;
+  contractStates: Record<string, number>;
   latestRunAt: string | null;
   p50DurationSeconds?: number | null;
   p95DurationSeconds?: number | null;
@@ -452,6 +454,7 @@ async function summarizeCompanyRuns(db: Db, companyId: string): Promise<CompanyR
       active: 0,
       failureRate: null,
       avgDurationSeconds: null,
+      contractStates: {},
       latestRunAt: null,
       p50DurationSeconds: null,
       p95DurationSeconds: null,
@@ -475,6 +478,19 @@ async function summarizeCompanyRuns(db: Db, companyId: string): Promise<CompanyR
     let totalCostUsd = 0;
     let costKnownTasks = 0;
     const activeRuns: NonNullable<CompanyRunSummary["activeRuns"]> = [];
+    summary.contractStates = summarizeRunContractStates(rows.map((row) => ({
+      id: row.id,
+      companyId: companyId,
+      agentId: row.agentId,
+      issueId: row.issueId ?? null,
+      status: row.status,
+      runtimeMode: null,
+      errorCode: row.errorCode,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      startedAt: row.startedAt,
+      finishedAt: row.finishedAt,
+    })));
     for (const row of rows) {
       const started = row.startedAt ? new Date(row.startedAt).getTime() : null;
       const createdAt = row.createdAt ? new Date(row.createdAt).getTime() : null;

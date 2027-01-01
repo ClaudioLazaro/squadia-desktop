@@ -563,6 +563,7 @@ export {
   type JobHandlerResult,
   type JobWorkerOptions,
   type JobProcessOutcome,
+  type WorkerQueue,
 } from "./worker.ts";
 export {
   UnknownJobReconciler,
