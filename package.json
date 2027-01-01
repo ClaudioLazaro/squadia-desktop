@@ -15,7 +15,7 @@
     "check": "npm test && npm run test:architecture && npm run test:rust",
     "test:e2e": "./scripts/e2e-headless.sh",
     "benchmark:baseline": "node scripts/benchmark-baseline.mjs",
-    "test:architecture": "node --test packages/resource-manager/test/resource-manager.test.ts packages/contracts/test/contracts.test.ts packages/observability/test/observability.test.ts packages/runtime-profile/test/runtime-profile.test.ts packages/core/test/core.test.ts packages/db-sqlite/test/db-sqlite.test.ts packages/db-sqlite/test/agency-repository.test.ts packages/queue/test/queue.test.ts packages/queue/test/worker.test.ts packages/queue/test/events.test.ts",
+    "test:architecture": "node --test packages/resource-manager/test/resource-manager.test.ts packages/contracts/test/contracts.test.ts packages/observability/test/observability.test.ts packages/runtime-profile/test/runtime-profile.test.ts packages/core/test/core.test.ts packages/db-sqlite/test/db-sqlite.test.ts packages/db-sqlite/test/agency-repository.test.ts packages/db-sqlite/test/contract.test.ts packages/db-postgres/test/postgres.test.ts packages/queue/test/queue.test.ts packages/queue/test/worker.test.ts packages/queue/test/events.test.ts",
     "audit:pg": "node scripts/audit-pg-features.mjs --json docs/evidence/pg-feature-audit-2026-12-31.json",
     "benchmark:sqlite": "node scripts/sqlite-benchmark.mjs --json docs/evidence/sqlite-node-benchmark-2026-12-31.json"
   },
