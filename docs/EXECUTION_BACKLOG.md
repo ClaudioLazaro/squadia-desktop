@@ -1,0 +1,38 @@
+# Execution Backlog — Evolução arquitetural SquadIA
+
+Atualizado em 2027-01-01 (pós PRs #34–#43). Fonte da verdade executável complementar a `docs/MIGRATION_PROGRESS.md`.
+Estados: PENDING, IN_PROGRESS, IMPLEMENTED, VALIDATING, DONE, BLOCKED_EXTERNAL.
+Critério DONE: implementado + integrado ao fluxo real + testado + validado + documentado + mergeado na main.
+
+## P0 — Integridade, confiabilidade e integração efetiva
+
+| ID | Prioridade | Descrição | Dependências | Critério de aceite | Status | Evidência implementação | Evidência testes | Commit/PR |
+|---|---|---|---|---|---|---|---|---|
+| P0-01 | P0 | Auditoria/revisão das correções ACPX/streaming/backpressure existentes | — | logs/stream sem regressão; cleanup sem loops | DONE | coalescer ACPX 150ms/8KB, cleanup `providerExitUnconfirmed`, retenção opt-in | suíte runner/server prévia | já na main |
+| P0-02 | P0 | Backpressure de outbox (SQLite/PG) | fila | conclusão rejeitada com erro acionável e rollback | DONE | `maxOutboxPending`/`OutboxBackpressureError` | `queue.test.ts`, `postgres-queue.test.ts` | `34b6976`/PR #22 |
+| P0-03 | P0 | Cancelamento/timeout mata árvore de subprocessos e reaper no dispose | — | descendentes não ficam órfãos; timeout encerra rápido | DONE | `process-runner.ts` grupo/`reapActiveProcesses`, `Engine.dispose` | `process-runner.test.ts` (3) | `c5472f7`/PR #12 |
+| P0-04 | P0 | Suspensão/clock-jump detectado em heartbeat | worker | salto de relógio registra telemetria e valida lease | DONE | `SuspendDetector` + heartbeat | `suspend.test.ts` (2) | `a1bdbad`/PR #20 |
+| P0-05 | P0 | Reconciliação de efeitos externos incertos (`unknown`) sem retry automático | fila | job `unknown` não é reivindicado; reconciliação explícita | DONE | `markUnknown`/`resolveUnknown`/`UnknownJobReconciler` | `events.test.ts`, `reconciler.test.ts` | PRs #11/#28 |
+| P0-06 | P0 | Integrar `packages/resource-manager` às execuções de agentes no servidor | servidor/heartbeat | concorrência de agentes respeita orçamento compartilhado | PENDING | pacote + integração no Creative Engine/JobQueue; servidor ainda não importa | — | — |
+| P0-07 | P0 | Integrar `packages/core`, `contracts`, `observability`, `runtime-profile` diretamente no servidor | workspace/unificação | rotas/serviços reais usam pacotes compartilhados sem duplicação | PENDING | guard local + quota middleware + `LocalSessionAuthenticationProvider` + `CompanyRateLimiter` existem; imports diretos bloqueados por rootDir/workspace | — | — |
+| P0-08 | P0 | Integrar repositórios (`AgencyRepository` SQLite/PG) às rotas/serviços JSON do servidor | P0-07/Fase 6 | dual-read, migração e shims; dados legados preservados | PENDING | repositórios + importadores + export/import + CLI PG→SQLite prontos e testados | — | — |
+| P0-09 | P0 | Aplicar RBAC/permissões aos middlewares/endpoints privados | P0-07 | operações privadas validam papel/permissão; desktop preservado | PENDING | `permissions.ts` (owner/admin/operator/viewer) + middleware de quota por empresa | `permissions.test.ts` | `26374ef`/PR #42 |
+| P1-01 | P1 | Implementar `PaperclipEngineAdapter` formal | Fase 4/5 | fronteira explícita; domínio sem importar detalhes internos | PENDING | `HostBridge` atual permanece fronteira implícita | — | — |
+| P1-02 | P1 | Remover `tsx` do runtime de produção e tornar bundle padrão | Fase 2 | boot sem tsx; bundle validado Linux/macOS/Windows; fallback seguro | PENDING | `SQUADIA_RUNTIME_PACKAGING=bundle`, `pruneBundleMirror`, Rust prefere `dist-runtime/index.mjs`; default ainda `mirror` | Rust 10 testes + root packaging | PRs #31/#36/#43 |
+| P1-03 | P1 | Benchmark com app fechado, startup frio/subsequente, RSS/CPU em repouso/carga, tamanho de instalador | ambiente | métricas reais registradas; metas avaliadas honestamente | BLOCKED_EXTERNAL | baseline app aberto em `docs/evidence/baseline-2026-12-31.json`; faltam host fechado/multiplataforma | — | — |
+| P1-04 | P1 | Migrar `creative_jobs`/wakeups/runs nativos para `JobWorker`/contrato sem duplicar efeitos | Fase 8 | fluxos legados usam contrato/fila unificada com paridade | PENDING | `PostgresJobQueue`/`JobWorker`/`OutboxDispatcher`/`EventBus` completos; projeção read-only `job-contract.ts` no plugin | `postgres-queue.test.ts`, `job-contract.test.ts` | PRs #22/#41 |
+| P1-05 | P1 | Implementar resolvers reais de reconciliação por provedor | P1-04 | provedor externo consultado antes de resolver `unknown` | PENDING | `UnknownJobReconciler` genérico + testes; sem resolver de provedor real | `reconciler.test.ts` | `36fb66f`/PR #28 |
+| P1-06 | P1 | Integrar transactional outbox/EventBus aos fluxos existentes | P1-04 | efeitos externos publicados via outbox/journal | PENDING | `OutboxDispatcher`, `SqliteEventBus`/`PostgresEventBus` testados | `events.test.ts`, `postgres-queue.test.ts` | PR #22 |
+| P1-07 | P1 | Migrar módulos JSON do servidor e resolver equivalências SQL restantes / migrations por dialeto | P0-08 | módulos operando por repositórios; PG/SQLite com paridade; Node 24 validado | PENDING | schema agência + repositórios PG/SQLite + contrato comum + ferramenta PG→SQLite; `embedded-postgres` mantido | 71+ testes arquitetura (PG real isolado) | PRs #16/#18/#21/#22 |
+| P1-08 | P1 | Validar `node:sqlite` no Node do instalador (Node 24) e boot empacotado | Fase 2 | teste real no runtime empacotado | PENDING | benchmark local Node v26.7; release workflow usa Node 24 (sem alteração de workflow) | `docs/evidence/sqlite-node-benchmark-2026-12-31.json` | — |
+| P1-09 | P1 | Decompor `engine.ts` (motores restantes) e lazy loading | Fase 9 | arquivo central reduzido; módulos carregados sob demanda; 109 tools preservadas | PENDING | extraídos `component-packs`, `component-download`, `resource-kind`, `engine-utils`, `hyperframes-helpers`; `RenderManager` integrado | 259 testes plugin | PRs #14/#39/#41 |
+| P2-01 | P2 | Auth cloud/self-hosted, adapters S3/Secret Manager e testes multiempresa ponta a ponta | P0-07/P0-09 | perfis com autenticação/adapters reais e isolamento testado | PENDING | `EnvSecretProvider`, `LocalFileStorageProvider`, `LocalSessionAuthenticationProvider`, `CompanyRateLimiter`, quota middleware | `auth.test.ts`, `adapters.test.ts`, `rate-limit.test.ts`, `runtime-quota.test.ts` | PRs #27/#33/#35/#40 |
+| P2-02 | P2 | Finalizar UI de componentes/armazenamento/upgrade/desinstalação | Fase 3 | UI gerencia componentes e storage; strings pt/en/es; build atualizado | DONE | card + ações Atualizar/Desinstalar; API `storage` + offline params | UI typecheck/build + server helper test | PRs #29/#32/#37/#38 |
+| P2-03 | P2 | Empacotador automático de componentes offline | Fase 3 | plano + download verificado + manifesto URL→arquivo | DONE | `components:offline-plan`, `components:offline-pack`, `offline-package.json` | `offline-pack.test.mjs`, `component-offline-plan.test.mjs` | PRs #30/#34 |
+| P2-04 | P2 | Jornada E2E de 28 passos com dados isolados (inclusive crash/upgrade/instalação limpa) | ambiente/Fases 6–10 | jornada homologada com evidências separando simulado/real | PENDING | `squadia-pizzaria-acceptance.test.ts` existente cobre parte; faltam passos de instalação limpa/SQLite/crash/multiempresa | — | — |
+
+## Próxima ação concreta (checkpoint 2027-01-01)
+1. Unificar workspace/build para permitir imports diretos `@squadia/*` no servidor (P0-07) e conectar `ResourceManager` a agentes (P0-06).
+2. Aplicar RBAC/quota nos endpoints privados e criar `PaperclipEngineAdapter` (P0-09/P1-01).
+3. Migrar `storage.ts`/`agency-store.ts` para repositórios com dual-read (P0-08/P1-07) e validar Node 24 empacotado.
+4. Avançar migração legada de filas (P1-04) e decomposição do engine (P1-09).

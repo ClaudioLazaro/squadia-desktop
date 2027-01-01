@@ -49,3 +49,14 @@ Atualizado em 2026-12-31. Fonte de continuidade entre sessões.
 2. Fase 3/9: UI dedicada de componentes/armazenamento; CLI/empacotador offline; extrair próximos grupos do `engine.ts` com lazy loading e medir memória/startup.
 3. Fase 5/6/7: migrar `routes/squadia/storage.ts` e módulos JSON para os repositórios (`AgencyRepository` SQLite/PG) com dual-read e shims; criar `PaperclipEngineAdapter`; substituir equivalências SQL restantes e validar `node:sqlite` no Node 24 empacotado.
 4. Fase 1/8/10: migrar `creative_jobs`/wakeups/runs nativos para `JobWorker` e consumir outbox/EventBus nos fluxos legados; integrar Resource Manager a agentes no servidor; RBAC/quotas por rota e testes multiempresa; baseline com app fechado.
+
+
+## Checkpoint 2027-01-01 (pós PRs #34–#43)
+
+- **Branch/base:** `main` em `d1164f34` (todos os PRs da missão mesclados até #43).
+- **Última entrega:** prune de `server/src/scripts/maps` no modo bundle (#43) e consolidação do backlog em `docs/EXECUTION_BACKLOG.md` + evidências em `docs/VALIDATION_EVIDENCE.md`.
+- **Em andamento:** integração vertical dos pacotes compartilhados no servidor (workspace/unificação) e RBAC/quota nas rotas.
+- **Próxima ação concreta:** unificar build/workspace para imports `@squadia/*` no servidor; conectar `ResourceManager` a agentes; aplicar RBAC; migrar `storage.ts`/`agency-store.ts` com dual-read.
+- **Comandos de validação:** `npm test` (21), `npm run test:architecture` (73), `cargo test --lib` (33), suíte completa do plugin (259), builds UI/server/plugin.
+- **Testes pendentes:** jornada E2E de 28 passos completa, Node 24 empacotado, smoke multiplataforma, benchmark com app fechado.
+- **Bloqueios conhecidos:** Windows/macOS/ARM64/GPU e Node 24 empacotado ausentes neste host (BLOCKED_EXTERNAL); demais itens executáveis em `docs/EXECUTION_BACKLOG.md` como PENDING.
