@@ -9,6 +9,7 @@ import { registerLandingPublicRoutes, registerLandingSummaryRoutes } from "./lan
 import { startScheduler } from "./scheduler.js";
 import { syncProcessEnvFromIntegrations } from "./storage.js";
 import { squadiaCompanyContextMiddleware } from "./company-context.js";
+import { squadiaRuntimeQuotaMiddleware } from "./runtime-quota.js";
 
 /** Routes that are authenticated by their own mechanism (OAuth state / webhook key). */
 const PUBLIC_PATHS = new Set([
@@ -68,6 +69,7 @@ export function squadiaRoutes(db?: Db) {
   if (db) {
     router.use(squadiaCompanyContextMiddleware(db));
   }
+  router.use(squadiaRuntimeQuotaMiddleware());
   registerLandingSummaryRoutes(router);
   registerCoreRoutes(router, { allowLegacyWebhook: !db, db });
   registerAgencyRoutes(router);
