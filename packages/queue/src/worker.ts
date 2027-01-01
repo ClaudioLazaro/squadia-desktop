@@ -6,6 +6,7 @@
  */
 import { ResourceManager, type ResourceKind } from "../../resource-manager/src/index.ts";
 import type { LocalTelemetry } from "../../observability/src/index.ts";
+import { SuspendDetector } from "./clock-jump.ts";
 import type { JobLease, JobRecord, UnifiedJobState } from "../../contracts/src/index.ts";
 import type { SqliteJobQueue } from "./index.ts";
 
@@ -36,6 +37,8 @@ export interface JobWorkerOptions {
   resourceKindForJob?: (job: JobRecord) => ResourceKind;
   now?: () => number;
   telemetry?: LocalTelemetry;
+  suspendThresholdMs?: number;
+  suspendDetector?: SuspendDetector;
 }
 
 export type JobProcessOutcome = "processed" | "idle" | "retrying" | "dead_letter" | "failed" | "canceled" | "lease_lost" | "no_resource" | "unknown";
@@ -88,6 +91,7 @@ export class JobWorker {
   #resourceKindForJob: (job: JobRecord) => ResourceKind;
   #now?: () => number;
   #telemetry?: LocalTelemetry;
+  #suspendDetector: SuspendDetector;
 
   constructor(options: JobWorkerOptions) {
     if (!options.workerId) throw new Error("worker_id_required");
@@ -105,6 +109,7 @@ export class JobWorker {
     this.#resourceKindForJob = options.resourceKindForJob ?? defaultResourceKind;
     this.#now = options.now;
     this.#telemetry = options.telemetry;
+    this.#suspendDetector = options.suspendDetector ?? new SuspendDetector({ thresholdMs: options.suspendThresholdMs ?? 5_000 });
   }
 
   async processOne(): Promise<JobProcessOutcome> {
@@ -147,6 +152,11 @@ export class JobWorker {
     let leaseLost = false;
     let timedOut = false;
     const heartbeatTimer = setInterval(() => {
+      const jump = this.#suspendDetector.check();
+      if (jump.suspended) {
+        this.#telemetry?.increment("worker.suspend.detected", 1);
+        this.#telemetry?.observe("worker.suspend.jump_ms", jump.jumpMs);
+      }
       void this.#queue.heartbeat(lease, this.#leaseMs, this.#now ? { now: this.#now!() } : {}).then((ok) => {
         if (!ok && !controller.signal.aborted) {
           leaseLost = true;
