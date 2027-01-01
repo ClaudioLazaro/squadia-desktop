@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { downloadResumable } from "../src/component-download.js";
+import { createOfflineFetch, downloadResumable } from "../src/component-download.js";
 
 const payload = Buffer.from(Array.from({ length: 64 * 1024 }, (_, index) => index % 251));
 const digest = createHash("sha256").update(payload).digest("hex");
@@ -142,6 +142,45 @@ describe("resumable component download", () => {
       });
       expect(result.bytes).toBe(payload.length);
       expect(await readFile(dest)).toEqual(payload);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+
+describe("offline fetch mapping", () => {
+  it("serves local files for exact catalog URLs and fails offline for unmapped URLs", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "creative-offline-fetch-"));
+    try {
+      const local = path.join(dir, "package.zip");
+      await writeFile(local, payload);
+      const offlineFetch = createOfflineFetch({ "https://example.invalid/package.zip": local });
+      const response = await offlineFetch("https://example.invalid/package.zip");
+      expect(response.status).toBe(200);
+      expect(Buffer.from(await response.arrayBuffer())).toEqual(payload);
+      await expect(offlineFetch("https://example.invalid/other.zip")).rejects.toMatchObject({ code: "offline_file_missing" });
+
+      const dest = path.join(dir, "downloaded.bin");
+      const result = await downloadResumable(offlineFetch, new URL("https://example.invalid/package.zip"), dest, {
+        expectedSha256: digest,
+        expectedSize: payload.length,
+      });
+      expect(result.sha256).toBe(digest);
+      expect(await readFile(dest)).toEqual(payload);
+
+      const fallbackCalls: string[] = [];
+      const fallback = (async (input: RequestInfo | URL) => {
+        fallbackCalls.push(String(input));
+        return new Response("network", { status: 200 });
+      }) as typeof fetch;
+      const hybrid = createOfflineFetch({}, { allowNetwork: true, fallback });
+      const networkResponse = await hybrid("https://example.invalid/remote");
+      expect(await networkResponse.text()).toBe("network");
+      expect(fallbackCalls).toEqual(["https://example.invalid/remote"]);
+
+      const missingLocal = createOfflineFetch({ "https://example.invalid/missing.zip": path.join(dir, "nope.zip") });
+      await expect(missingLocal("https://example.invalid/missing.zip")).rejects.toMatchObject({ code: "offline_file_missing" });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

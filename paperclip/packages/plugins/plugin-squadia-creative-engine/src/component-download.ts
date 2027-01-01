@@ -6,7 +6,7 @@
  * (416) or mismatched hashes discard the partial file.
  */
 import { createHash } from "node:crypto";
-import { createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, open, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -176,4 +176,34 @@ export async function downloadResumable(
     return { bytes, sha256, resumedBytes };
   }
   throw new CreativeError("component_download_failed", "Download de componente falhou após reinício de intervalo inválido.");
+}
+
+
+/**
+ * Builds an offline fetch implementation that serves local files for exact
+ * catalog URLs (including orchestrated runtime downloads). Unmapped URLs fail
+ * offline by default; pass `allowNetwork` to fall back to the provided fetch.
+ */
+export function createOfflineFetch(
+  localFilesByUrl: Record<string, string>,
+  options: { allowNetwork?: boolean; fallback?: typeof fetch } = {},
+): typeof fetch {
+  return (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const localPath = localFilesByUrl[url];
+    if (!localPath) {
+      if (options.allowNetwork) return (options.fallback ?? fetch)(input as RequestInfo, init);
+      throw new CreativeError("offline_file_missing", `Nenhum arquivo offline mapeado para ${url}.`, { url });
+    }
+    if (init?.signal?.aborted) throw new CreativeError("component_download_failed", "Download offline cancelado.", { url });
+    const info = await stat(localPath).catch(() => null);
+    if (!info || !info.isFile()) {
+      throw new CreativeError("offline_file_missing", `Arquivo offline não encontrado: ${localPath}`, { url, path: localPath });
+    }
+    const body = Readable.toWeb(createReadStream(localPath)) as ReadableStream<Uint8Array>;
+    return new Response(body, {
+      status: 200,
+      headers: { "content-length": String(info.size), "content-type": "application/octet-stream" },
+    });
+  }) as typeof fetch;
 }

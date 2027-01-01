@@ -151,6 +151,25 @@ describe("offline component packages", () => {
     }
   });
 
+  it("installs components from catalog URL→local file mapping without network", async () => {
+    if (!platform) return;
+    const dir = await mkdtemp(path.join(os.tmpdir(), "creative-offline-urls-"));
+    const db = new MemoryCreativeDb();
+    const manager = new ComponentManager({ layout: layoutFor(dir), db, catalog: catalog(), platform, autoInstallEssential: false, fetchImpl: noNetwork });
+    try {
+      const archivePath = path.join(dir, "offline-tool.zip");
+      await writeFile(archivePath, archiveBytes);
+      const result = await manager.installComponentFromOfflinePackage("offline-tool", {
+        urls: { "https://example.invalid/offline-tool.zip": archivePath },
+      }, { authorize: true });
+      expect(result.installed).toBe(true);
+      expect(result.status.installSource).toBe("offline:urls");
+      expect(result.status.metadata.offlinePackage).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("validates offline source shape and rejects unsupported runtime packages", async () => {
     if (!platform) return;
     const dir = await mkdtemp(path.join(os.tmpdir(), "creative-offline-shape-"));

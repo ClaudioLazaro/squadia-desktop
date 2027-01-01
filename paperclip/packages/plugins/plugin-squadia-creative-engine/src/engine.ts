@@ -89,6 +89,7 @@ import { ResourceManager, type ResourceKind } from "../../../../../packages/reso
 import { packStatusFromComponents } from "./component-packs.js";
 import { creativeResourceKindForJob } from "./resource-kind.js";
 import { artifactSummary, asArray, asBool, asNumber, asRecord, asString, assetSummaryLite, extensionFor, parseBrandRecord, textValue, truncateText } from "./engine-utils.js";
+import { asVec3Safe, hfArr, hfRec, kf, resolveHyperframesPaletteFromBrand, round2, roundMsToSeconds } from "./hyperframes-helpers.js";
 import { encodeImage, editImage, type CompositeLayer, type ImageOperationInput, type OutputImageFormat } from "./image-ops.js";
 import { JobQueue, type JobExecutionContext } from "./job-queue.js";
 import {
@@ -2690,10 +2691,12 @@ export class CreativeEngine {
 
   async componentsStatus(): Promise<JsonObject> {
     const components = await this.components.status();
+    const storage = await this.components.storageUsage();
     return {
       platform: this.components.platform,
       components,
       packs: packStatusFromComponents(components as unknown as Array<Record<string, unknown> & { id: string }>),
+      storage: { totalBytes: storage.totalBytes, components: storage.components },
     };
   }
 
@@ -2707,6 +2710,11 @@ export class CreativeEngine {
         .filter(([, value]) => typeof value === "string" && value.trim().length > 0)
         .map(([name, value]) => [name, String(value)]),
     );
+    const offlineUrls = Object.fromEntries(
+      Object.entries(asRecord(params.offlineUrls))
+        .filter(([url, value]) => /^https:\/\//i.test(url) && typeof value === "string" && value.trim().length > 0)
+        .map(([url, value]) => [url, String(value)]),
+    );
     return this.enqueueAndWait(
       "components.install",
       "creative_components_install",
@@ -2717,6 +2725,7 @@ export class CreativeEngine {
         waitMs: params.waitMs,
         ...(offlineArchivePath ? { offlineArchivePath } : {}),
         ...(Object.keys(offlineFiles).length > 0 ? { offlineFiles } : {}),
+        ...(Object.keys(offlineUrls).length > 0 ? { offlineUrls } : {}),
       },
       runCtx,
       { timeoutMs: 30 * 60_000 },
@@ -8308,7 +8317,12 @@ export class CreativeEngine {
         .filter(([, value]) => typeof value === "string" && value.trim().length > 0)
         .map(([name, value]) => [name, String(value)]),
     );
-    const hasOfflineSource = Boolean(offlineArchivePath) || Object.keys(offlineFiles).length > 0;
+    const offlineUrls = Object.fromEntries(
+      Object.entries(asRecord(params.offlineUrls))
+        .filter(([, value]) => typeof value === "string" && value.trim().length > 0)
+        .map(([url, value]) => [url, String(value)]),
+    );
+    const hasOfflineSource = Boolean(offlineArchivePath) || Object.keys(offlineFiles).length > 0 || Object.keys(offlineUrls).length > 0;
     if (hasOfflineSource && asBool(params.authorize) !== true) {
       throw new CreativeError(
         "authorization_required",
@@ -8324,6 +8338,7 @@ export class CreativeEngine {
       },
       ...(offlineArchivePath ? { offlineArchivePath } : {}),
       ...(Object.keys(offlineFiles).length > 0 ? { offlineFiles } : {}),
+      ...(Object.keys(offlineUrls).length > 0 ? { offlineUrls } : {}),
     });
     ctx.job.issueId;
     return {
@@ -14806,37 +14821,6 @@ export class CreativeEngine {
 
 function plannerThemeFallback(brand: BrandKit, plan: ArtDirectionPlan | null): SceneTheme {
   return themeFromBrand(brand, plan);
-}
-
-function round2(value: number): number { return Math.round(value * 100) / 100; }
-function asVec3Safe(value: unknown[], fallback: [number, number, number]): [number, number, number] {
-  return [
-    Number.isFinite(Number(value[0])) ? Number(value[0]) : fallback[0],
-    Number.isFinite(Number(value[1])) ? Number(value[1]) : fallback[1],
-    Number.isFinite(Number(value[2])) ? Number(value[2]) : fallback[2],
-  ];
-}
-function kf(time: number, value: unknown, easing = "easeInOut"): { time: number; value: unknown; easing: string } {
-  return { time: Math.round(time * 1000) / 1000, value, easing };
-}
-
-function hfRec(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-}
-function hfArr(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-function roundMsToSeconds(ms: number): number {
-  return Math.max(0.5, Math.round((Number.isFinite(ms) ? ms : 1000) / 10) / 100);
-}
-function resolveHyperframesPaletteFromBrand(brand: BrandKit | null, overrides: Record<string, unknown>): Record<string, string> {
-  const base: Record<string, string> = {
-    primary: "#5C94F2", secondary: "#59E4EA", accent: "#A36AF1", background: "#0B101C", surface: "#141D2D",
-    text: "#F4F7FC", muted: "#A9B6CA",
-    ...(brand?.palette ? Object.fromEntries(Object.entries(brand.palette).filter(([, v]) => typeof v === "string")) as Record<string, string> : {}),
-    ...Object.fromEntries(Object.entries(overrides).filter(([, v]) => typeof v === "string")) as Record<string, string>,
-  };
-  return base;
 }
 
 export function formatEngineError(err: unknown): { message: string; code: string; details: Record<string, unknown> } {

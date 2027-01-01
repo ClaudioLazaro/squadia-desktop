@@ -134,6 +134,7 @@ const manifest: PaperclipPluginManifestV1 = {
           authorize: { type: "boolean", description: "Confirmação explícita do usuário para baixar componentes/modelos que exigem autorização (e obrigatória para pacote offline)." },
           offlineArchivePath: { type: "string", description: "Opcional: caminho local de um arquivo offline (zip/tar.gz/tar.xz) com SHA-256/tamanho conferindo com o catálogo; evita rede e exige authorize=true." },
           offlineFiles: { type: "object", additionalProperties: { type: "string" }, description: "Opcional: mapa nomeDoArquivoDoCatálogo → caminho local para componentes do tipo files; exige authorize=true." },
+          offlineUrls: { type: "object", additionalProperties: { type: "string" }, description: "Opcional: mapa URL https do catálogo → caminho local, permitindo instalar offline componentes com múltiplos downloads/runtimes orquestrados; exige authorize=true." },
           waitMs: commonOutputProps.waitMs,
         },
         required: ["componentId"],
