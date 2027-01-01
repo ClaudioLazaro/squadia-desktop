@@ -1996,6 +1996,61 @@ export class ComponentManager {
     };
   }
 
+  /**
+   * Describes every remote download needed for a component on this platform so
+   * an offline package can be assembled and passed via `offlineUrls`.
+   * Read-only: never downloads or thaws network.
+   */
+  offlinePlan(componentId: string): {
+    componentId: string;
+    platform: PlatformKey | null;
+    archive: string | null;
+    entries: Array<{ url: string; sha256: string | null; size: number | null; name: string | null }>;
+  } {
+    const entry = this.entryFor(componentId);
+    if (!entry) {
+      throw new CreativeError("component_unknown", `Componente desconhecido: ${componentId}`, { available: this.catalog.map((c) => c.id) });
+    }
+    const download = this.platformKey ? entry.platforms[this.platformKey] ?? null : null;
+    if (!this.platformKey || !download) {
+      throw new CreativeError("component_unsupported_platform", `O componente ${componentId} não tem build para a plataforma ${this.platformKey ?? "desconhecida"}.`, { componentId, platform: this.platformKey });
+    }
+    const byUrl = new Map<string, { url: string; sha256: string | null; size: number | null; name: string | null }>();
+    if (download.archive !== "files" && download.url && download.sha256 !== undefined) {
+      byUrl.set(download.url, { url: download.url, sha256: download.sha256 ?? null, size: download.size ?? null, name: null });
+    }
+    const visit = (node: unknown, fallbackName: string | null): void => {
+      if (Array.isArray(node)) {
+        node.forEach((item, index) => visit(item, fallbackName ? `${fallbackName}[${index}]` : null));
+        return;
+      }
+      if (!node || typeof node !== "object") return;
+      const record = node as Record<string, unknown>;
+      if (typeof record.url === "string" && record.url.startsWith("http")) {
+        const name = typeof record.name === "string" ? record.name : fallbackName;
+        if (!byUrl.has(record.url)) {
+          byUrl.set(record.url, {
+            url: record.url,
+            sha256: typeof record.sha256 === "string" ? record.sha256 : null,
+            size: typeof record.size === "number" && Number.isFinite(record.size) ? record.size : null,
+            name,
+          });
+        }
+      }
+      for (const [key, value] of Object.entries(record)) {
+        if (key === "url") continue;
+        if (value && typeof value === "object") visit(value, key);
+      }
+    };
+    visit(download.files ?? download.runtime ?? null, null);
+    return {
+      componentId,
+      platform: this.platformKey,
+      archive: download.archive ?? null,
+      entries: [...byUrl.values()],
+    };
+  }
+
   /** Reports managed component storage usage without following symlinks. */
   async storageUsage(): Promise<{
     componentsRoot: string;

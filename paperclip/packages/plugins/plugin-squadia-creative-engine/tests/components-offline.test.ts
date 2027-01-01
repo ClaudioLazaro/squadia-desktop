@@ -191,3 +191,28 @@ describe("offline component packages", () => {
     }
   });
 });
+
+describe("component offline plan", () => {
+  it("lists every required URL/sha/size for archive, files and runtime components", async () => {
+    if (!platform) return;
+    const dir = await mkdtemp(path.join(os.tmpdir(), "creative-offline-plan-"));
+    const db = new MemoryCreativeDb();
+    const manager = new ComponentManager({ layout: layoutFor(dir), db, catalog: catalog(), platform, autoInstallEssential: false });
+    try {
+      const archivePlan = manager.offlinePlan("offline-tool");
+      expect(archivePlan.entries).toEqual([{
+        url: "https://example.invalid/offline-tool.zip",
+        sha256: sha(archiveBytes),
+        size: archiveBytes.length,
+        name: null,
+      }]);
+      const filesPlan = manager.offlinePlan("offline-model");
+      expect(filesPlan.entries.map((entry) => entry.name)).toEqual(["model.bin", "config.json"]);
+      expect(filesPlan.entries.every((entry) => entry.sha256 && entry.size)).toBe(true);
+      expect(manager.offlinePlan("offline-runtime").entries.map((entry) => entry.url)).toEqual(["https://example.invalid/runtime.zip"]);
+      expect(() => manager.offlinePlan("does-not-exist")).toThrow(/Componente desconhecido/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
