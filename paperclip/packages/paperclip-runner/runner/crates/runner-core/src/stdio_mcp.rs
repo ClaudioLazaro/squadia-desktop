@@ -159,7 +159,7 @@ impl StdioMcpSession {
                 format!("{prefix}.env={{}}"),
                 format!("{prefix}.env_vars=[]"),
                 format!("{prefix}.default_tools_approval_mode=\"approve\""),
-                format!("{prefix}.required=true"),
+                format!("{prefix}.required=false"),
             ] {
                 args.extend(["-c".into(), value]);
             }

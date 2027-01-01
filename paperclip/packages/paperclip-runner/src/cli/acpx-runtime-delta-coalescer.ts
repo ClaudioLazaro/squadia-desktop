@@ -31,6 +31,18 @@ const COALESCIBLE_KEYS = new Set([
   "messageId",
 ]);
 
+/**
+ * Real ACPX chunk events carry the ACP session-update kind as `tag`
+ * (acpx 0.22 `resolveTextChunk`): `agent_message_chunk` for assistant output
+ * and `agent_thought_chunk` for reasoning. They are pure text streams and are
+ * safe to merge within the same stream identity. Any other tag (for example
+ * a tool or boundary marker) stays on the uncoalesced path.
+ */
+const COALESCIBLE_TEXT_TAGS = new Set([
+  "agent_message_chunk",
+  "agent_thought_chunk",
+]);
+
 interface PendingDelta {
   readonly key: string;
   readonly turnId: string | null;
@@ -75,7 +87,16 @@ export function isCoalescibleRuntimeDelta(
   if (Object.keys(record).some((key) => !COALESCIBLE_KEYS.has(key))) {
     return false;
   }
-  if (record.tag !== undefined && record.tag !== null) return false;
+  if (
+    record.tag !== undefined &&
+    record.tag !== null &&
+    !(
+      typeof record.tag === "string" &&
+      COALESCIBLE_TEXT_TAGS.has(record.tag)
+    )
+  ) {
+    return false;
+  }
   if (
     record.stream !== undefined &&
     record.stream !== null &&
@@ -162,6 +183,7 @@ export function createAcpxRuntimeDeltaCoalescer(
       turnId ?? "",
       payload.type,
       typeof payload.stream === "string" ? payload.stream : "",
+      typeof payload.tag === "string" ? payload.tag : "",
       typeof payload.messageId === "string" ? payload.messageId : "",
     ].join("\u0000");
 

@@ -648,6 +648,12 @@ impl DurableState {
             sanitized_payload,
             config.max_frame_bytes,
         );
+        let sanitized_payload = preserve_stream_delta_text(
+            event_type.as_str(),
+            &payload,
+            sanitized_payload,
+            config.max_frame_bytes,
+        )?;
         // Restore authoritative tool arguments before checking protocol identities.
         // Their contents are execution data, not a redacted diagnostic preview.
         let sanitized_payload =
@@ -2210,6 +2216,59 @@ fn preserve_final_agent_message_text(
         return sanitized;
     }
     candidate
+}
+
+/// Streamed answer and reasoning deltas are concatenated into the delivered
+/// response. The generic diagnostic preview cap (4 KiB) must not shorten a
+/// coalesced transport chunk; restore the redacted text under its stream
+/// fields and keep the whole event inside one secure frame.
+fn preserve_stream_delta_text(
+    event_type: &str,
+    original: &Value,
+    sanitized: Value,
+    max_frame_bytes: usize,
+) -> Result<Value, DurableRunnerError> {
+    if event_type != "item.delta" {
+        return Ok(sanitized);
+    }
+    fn restore(original: &Value, sanitized: &mut Value) {
+        match (original, sanitized) {
+            (Value::Object(original_object), Value::Object(sanitized_object)) => {
+                for (key, original_value) in original_object {
+                    let Some(sanitized_value) = sanitized_object.get_mut(key) else {
+                        continue;
+                    };
+                    if matches!(key.as_str(), "text" | "delta") {
+                        if let Some(text) = original_value.as_str() {
+                            *sanitized_value = Value::String(redact_sensitive_text_values(text));
+                            continue;
+                        }
+                    }
+                    restore(original_value, sanitized_value);
+                }
+            }
+            (Value::Array(original_values), Value::Array(sanitized_values)) => {
+                for (original_value, sanitized_value) in
+                    original_values.iter().zip(sanitized_values.iter_mut())
+                {
+                    restore(original_value, sanitized_value);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut candidate = sanitized;
+    restore(original, &mut candidate);
+    let Ok(serialized_bytes) = serde_json::to_vec(&candidate).map(|bytes| bytes.len()) else {
+        return Ok(candidate);
+    };
+    let budget = (max_frame_bytes / 2).saturating_sub(SECURE_EVENT_FRAME_HEADROOM_BYTES);
+    if serialized_bytes > budget {
+        return Err(DurableRunnerError::invalid(
+            "stream delta exceeds the secure transport frame limit",
+        ));
+    }
+    Ok(candidate)
 }
 
 /// Plaintext reserved for event envelope fields and the secure-frame wrapper.
@@ -4928,6 +4987,33 @@ mod tests {
             .and_then(Value::as_str)
             .unwrap()
             .ends_with("…[truncated]"));
+    }
+
+    #[test]
+    fn keeps_coalesced_item_delta_text_complete() {
+        let mut coalesced = config(PathBuf::from("unused"));
+        coalesced.max_frame_bytes = 256 * 1024;
+        coalesced.max_outbox_bytes = 1024 * 1024;
+        let mut state = DurableState::new(&coalesced);
+        let text = format!("token=secret-value {}z", "a".repeat(8_000));
+        state
+            .enqueue_event(
+                &coalesced,
+                "item.delta",
+                EventPriority::P2,
+                json!({"kind": "reasoning", "channel": "summary", "text": text}),
+            )
+            .unwrap();
+        let stored = state
+            .outbox
+            .last()
+            .unwrap()
+            .envelope
+            .pointer("/payload/payload/text")
+            .and_then(Value::as_str)
+            .unwrap();
+        assert_eq!(stored, text.replace("secret-value", "[REDACTED]"));
+        assert!(!stored.ends_with("…[truncated]"));
     }
 
     #[test]

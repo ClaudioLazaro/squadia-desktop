@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { renderPaperclipWakePrompt } from "@paperclipai/adapter-utils/server-utils";
 import {
@@ -2420,6 +2420,37 @@ suite("fresh-continuation fallback", () => {
   }
   const pluginFailure = (runId: string) =>
     `Plugin-provided Runner execution operation unavailable (operation=describe, run ${runId}, attempt 2)`;
+
+  it("opens a provider/harness circuit breaker for repeated deterministic overflow failures across tasks", async () => {
+    const now = new Date();
+    const overflow = 'ACPX sidecar exited at event.poll: exitCode=Some(1) signal=None'
+      + ' stderrCategories=sidecar_output_buffer_limit_exceeded,sidecar_shutdown_requested stderrTail="[REDACTED]"';
+    const prior = await unfinishedRun({ runtime: "native", errorCode: "native_provider_terminal_failed", error: overflow });
+    const current = await unfinishedRun({ runtime: "native", errorCode: "native_provider_terminal_failed", error: overflow });
+    await db.update(heartbeatRuns).set({ driverKind: "acpx_runtime" })
+      .where(inArray(heartbeatRuns.id, [prior.runId, current.runId]));
+    const warn = vi.spyOn(logger, "warn");
+    onTestFinished(() => warn.mockRestore());
+    expect(await ensureFreshContinuation(db, { companyId, runId: current.runId, trigger: "recovery_refused", now }))
+      .toEqual({ kind: "person_owned", reason: "harness_circuit_breaker_open" });
+    expect(await successors(current.runId)).toHaveLength(0);
+    await settleUnrecoverableExecutions(db, now);
+    expect(await issue(current.issueId)).toMatchObject({ status: "blocked" });
+    expect(await nextFreshContinuationCheckAt(db, now)).toBeNull();
+    expect(warn.mock.calls.some(([, message]) => message === "Fresh continuation stopped: provider/harness circuit breaker is open")).toBe(true);
+  }, 60_000);
+
+  it("continues a first deterministic harness failure until the circuit breaker threshold is reached", async () => {
+    const now = new Date();
+    const overflow = "ACPX sidecar exited at event.poll: exitCode=Some(1) signal=None stderrCategories=sidecar_output_buffer_limit_exceeded";
+    const current = await unfinishedRun({ runtime: "native", errorCode: "native_provider_terminal_failed", error: overflow });
+    await db.update(heartbeatRuns).set({ driverKind: "acpx_runtime" }).where(eq(heartbeatRuns.id, current.runId));
+    // A transient failure of another driver kind does not count toward this breaker.
+    const other = await unfinishedRun({ runtime: "native", errorCode: "native_provider_terminal_failed", error: overflow });
+    await db.update(heartbeatRuns).set({ driverKind: "codex_app_server" }).where(eq(heartbeatRuns.id, other.runId));
+    expect(await ensureFreshContinuation(db, { companyId, runId: current.runId, trigger: "recovery_refused", now }))
+      .toMatchObject({ kind: "continued" });
+  }, 60_000);
 
   it("stops fresh continuations once the task failed the same way on consecutive runs", async () => {
     const now = new Date();

@@ -234,7 +234,7 @@ if sys.argv[1] != "completion":
 
   it("advertises only available tools in the current work mode", () => {
     const tools = runnerBridgeDefinitions({ workspace: false, skills: false, api: false, mode: "ask" }).map(tool => tool.name);
-    expect(tools).toEqual(["get_identity", "list_people"]);
+    expect(tools).toEqual(["get_identity", "list_people", "get_execution_diagnostics"]);
     expect(runnerBridgeDefinitions({ workspace: true, skills: true, api: true, mode: "planning" }).map(tool => tool.name)).not.toContain("workspace_run");
   });
 });

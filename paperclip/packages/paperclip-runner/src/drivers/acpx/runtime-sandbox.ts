@@ -519,6 +519,11 @@ export async function prepareAcpxRuntimeSandbox(input: {
         ...(input.environment?.PAPERCLIP_OBSERVABILITY_CODEX_CONFIG ? [codexObservabilityToml(JSON.parse(input.environment.PAPERCLIP_OBSERVABILITY_CODEX_CONFIG))] : []),
         "[features]",
         "shell_snapshot = false",
+        // Keep host account plugins/apps/MCP servers out of isolated agents.
+        "plugins = false",
+        "remote_plugin = false",
+        "apps = false",
+        "plugin_sharing = false",
         ...(input.environment?.PAPERCLIP_AGENT_KEY_ID || taskEnvironmentKeys.length > 0 ? [
           "[shell_environment_policy]", 'inherit = "all"', "ignore_default_excludes = true",
           `include_only = ${JSON.stringify([...new Set([

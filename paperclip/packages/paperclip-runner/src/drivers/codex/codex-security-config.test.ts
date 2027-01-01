@@ -30,6 +30,23 @@ describe("Codex security configuration", () => {
     }
   });
 
+  it("disables host remote plugins, apps and MCP servers for isolated app-server launches", () => {
+    const isolated = createIsolatedCodexAppServerArgs({ HOME: "/host/home", CODEX_HOME: "/host/codex" });
+    const serialized = isolated.join("\n");
+    for (const feature of ["plugins", "remote_plugin", "apps", "plugin_sharing"]) {
+      const flag = isolated.findIndex((value, index) => value === "--disable" && isolated[index + 1] === feature);
+      expect(flag, feature).toBeGreaterThanOrEqual(0);
+      expect(flag).toBeLessThan(isolated.indexOf("app-server"));
+    }
+    expect(isolated.at(-1)).toBe("app-server");
+    const preconfigured = createIsolatedCodexAppServerArgs({
+      HOME: "/users/executor", CODEX_HOME: "/users/executor/.codex", PAPERCLIP_RUNNER_HOME_MODE: "preconfigured",
+    });
+    expect(preconfigured.join("\n")).not.toContain("--disable\nplugins");
+    expect(preconfigured.at(-1)).toBe("app-server");
+    void serialized;
+  });
+
   it("uses the same actual pinned executable for native defaults and direct evals without a global Codex PATH", () => {
     const command = resolvePinnedCodexCommand();
     expect(evalProviderTransportOptions("codex").codexCommand).toBe(command);

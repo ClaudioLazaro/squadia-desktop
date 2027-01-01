@@ -839,3 +839,38 @@ fn claude_status_notices_pair_by_key_and_keep_details() {
     );
     assert!(plain[0].payload.get("details").is_none());
 }
+
+#[test]
+fn keeps_coalesced_stream_deltas_untruncated() {
+    use paperclip_runner_core::provider_events::normalize_codex_notification;
+
+    let text = format!("{}{}", "a".repeat(12_288), "z".repeat(3_000));
+    assert!(text.chars().count() > 12_000);
+    let acpx_text = normalize(
+        AcpxRuntimeEventKind::TextDelta,
+        json!({"type":"text_delta","text":text,"messageId":"message-1"}),
+    );
+    assert_eq!(acpx_text[0].payload["text"].as_str(), Some(text.as_str()));
+    let acpx_thinking = normalize(
+        AcpxRuntimeEventKind::Thinking,
+        json!({"type":"thinking","text":text,"messageId":"reasoning-1"}),
+    );
+    assert_eq!(
+        acpx_thinking[0].payload["text"].as_str(),
+        Some(text.as_str())
+    );
+
+    let codex = normalize_codex_notification(
+        "item/agentMessage/delta",
+        &json!({"itemId":"codex-message","delta":text}),
+    );
+    assert_eq!(codex[0].payload["text"].as_str(), Some(text.as_str()));
+    let codex_reasoning = normalize_codex_notification(
+        "item/reasoning/summaryTextDelta",
+        &json!({"itemId":"codex-reasoning","delta":text}),
+    );
+    assert_eq!(
+        codex_reasoning[0].payload["text"].as_str(),
+        Some(text.as_str())
+    );
+}

@@ -31,6 +31,29 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { initializeRequest, SidecarProcess } from "../test-support/acpx-sidecar-process.js";
 
 describe("live sidecar pending request snapshots", () => {
+  it("bounds a large HTML tool output to a 64 KiB tail while preserving byte count and digest", () => {
+    const source = readFileSync(new URL("./acpx-runtime-sidecar.ts", import.meta.url), "utf8");
+    const start = source.indexOf("function safeOutput(");
+    const end = source.indexOf("// Generated from the sidecar schema", start);
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    const safeOutput = new Function("createHash", "redactSecrets",
+      `${stripTypeScriptTypes(source.slice(start, end))}; return safeOutput;`)(
+      createHash, (value: string) => value,
+    ) as (value: unknown) => { output: string | null; outputBytes: number; outputTruncated: boolean; outputDigest: string | null };
+    const html = `<html><body>${"x".repeat(512 * 1024)}</body></html>`;
+    const bounded = safeOutput(html);
+    expect(bounded.outputBytes).toBe(Buffer.byteLength(html));
+    expect(bounded.outputTruncated).toBe(true);
+    expect(Buffer.byteLength(bounded.output ?? "")).toBeLessThanOrEqual(64 * 1024);
+    expect(bounded.output?.endsWith("</body></html>")).toBe(true);
+    expect(bounded.outputDigest).toBe(`sha256:${createHash("sha256").update(html).digest("hex")}`);
+    const reference = safeOutput(JSON.stringify({ artifactId: "art_123", path: "artifacts/landing/index.html", bytes: 524288 }));
+    expect(reference.outputTruncated).toBe(false);
+    expect(reference.outputBytes).toBeLessThan(512);
+    expect(JSON.parse(reference.output ?? "{}")).toMatchObject({ artifactId: "art_123", path: "artifacts/landing/index.html" });
+  });
+
   it("preserves explicit turn cost through the sidecar's closed usage projection", () => {
     const source = readFileSync(new URL("./acpx-runtime-sidecar.ts", import.meta.url), "utf8");
     const start = source.indexOf("function safeUsage(");
@@ -906,6 +929,149 @@ describe("qualified ACPX runtime sidecar", () => {
     }
   }, 15_000);
 
+  it("coalesces the real ACPX tagged reasoning delta shape and completes the turn", async () => {
+    const { TAGGED_BURST_CHUNK_COUNT, TAGGED_BURST_TOTAL_CHARS } = await import("../test-support/acpx-tagged-delta-burst-host.mjs");
+    const root = mkdtempSync(join(tmpdir(), "acpx-sidecar-tagged-delta-burst-"));
+    const loader = join(root, "provider-loader.mjs");
+    const fakeHost = new URL("../test-support/acpx-tagged-delta-burst-host.mjs", import.meta.url).href;
+    writeFileSync(loader, `import { registerHooks } from "node:module";
+      registerHooks({ resolve(specifier, context, next) {
+        if (context.parentURL?.includes("/acpx-runtime-sidecar.") && specifier.endsWith("/runtime-host.js")) {
+          return { url: ${JSON.stringify(fakeHost)}, shortCircuit: true };
+        }
+        return next(specifier, context);
+      } });`);
+    const child = spawn(process.execPath, ["--import", "tsx", "--import", loader,
+      fileURLToPath(new URL("./acpx-runtime-sidecar.ts", import.meta.url))],
+    { stdio: ["pipe", "pipe", "pipe"], env: { PATH: process.env.PATH, PAPERCLIP_TEST_OUTPUT_ROOT: root } });
+    const exited = once(child, "exit");
+    let stderr = "", stdout = "";
+    child.stderr.setEncoding("utf8").on("data", text => { stderr += text; });
+    child.stdout.setEncoding("utf8").on("data", text => { stdout += text; });
+    const send = (id: number, command: string, params: Record<string, unknown>) => {
+      child.stdin.write(`${JSON.stringify({ protocolVersion: ACPX_SIDECAR_PROTOCOL_VERSION, id, command, params })}\n`);
+    };
+    const response = async (id: number) => {
+      await vi.waitFor(() => {
+        expect(child.exitCode, stderr).toBeNull();
+        expect(stdout.split("\n").some(line => line && JSON.parse(line).id === id), stderr).toBe(true);
+      }, { timeout: 5000 });
+      const frame = stdout.split("\n").filter(Boolean).map(line => JSON.parse(line)).find(frame => frame.id === id);
+      expect(frame.ok, JSON.stringify(frame)).toBeTruthy();
+    };
+    try {
+      send(1, "initialize", { agent: "codex", model: "gpt-5.6-sol" }); await response(1);
+      send(2, "session.open", { agent: "codex", model: "gpt-5.6-sol", runtimeDirectory: root,
+        workingDirectory: root, normalizedSessionId: "tagged-delta-burst-session", permissionMode: "deny-all",
+        systemInstructions: "Generate synthetic local output.", tools: [] }); await response(2);
+      send(3, "run.attach", { runId: "tagged-delta-burst-run", catalogRevision: 1, tools: [] }); await response(3);
+      send(4, "turn.start", { turnId: "tagged-delta-burst-turn", message: "Emit a long tagged reasoning burst." });
+      await vi.waitFor(() => {
+        const frames = stdout.split("\n").filter(Boolean).map(line => JSON.parse(line));
+        expect(frames.some(frame => frame.eventType === "runtime.turn_terminal" && frame.payload?.status === "completed"), stderr).toBe(true);
+      }, { timeout: 8000 });
+      const frames = stdout.trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
+      const events = frames.filter(frame => typeof frame.sequence === "number");
+      const deltas = events.filter(frame => frame.eventType === "runtime.event");
+      expect(deltas.every(frame => frame.payload?.type === "thinking" && frame.payload?.tag === "agent_thought_chunk")).toBe(true);
+      expect(deltas.map(frame => String(frame.payload?.text ?? "")).join("")).toHaveLength(TAGGED_BURST_TOTAL_CHARS);
+      expect(deltas.length).toBeGreaterThan(0);
+      expect(deltas.length).toBeLessThan(64);
+      expect(deltas.length).toBeLessThan(TAGGED_BURST_CHUNK_COUNT / 100);
+      expect(events.map(frame => frame.sequence)).toEqual(events.map((_frame, index) => index + 1));
+      expect(stderr).not.toContain("output_buffer_limit_exceeded");
+      expect(stderr).not.toContain("output_frame_too_large");
+      child.stdin.end();
+      expect(await exited).toEqual([0, null]);
+      const cleanup = JSON.parse(readFileSync(join(root, "provider-cleanup.json"), "utf8"));
+      expect(cleanup).toMatchObject({ closeCount: 1, code: 0, signal: null });
+    } finally {
+      child.stdin.end();
+      if (child.exitCode === null) child.kill("SIGKILL");
+      await exited.catch(() => undefined);
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 15_000);
+
+  it("pauses provider output under transient stdout backpressure, drains, and completes without aborting", async () => {
+    const { SLOW_DRAIN_CHUNK_COUNT, SLOW_DRAIN_CHUNK_BYTES, SLOW_DRAIN_TOTAL_BYTES } =
+      await import("../test-support/acpx-slow-drain-host.mjs");
+    const root = mkdtempSync(join(tmpdir(), "acpx-sidecar-slow-drain-"));
+    const loader = join(root, "provider-loader.mjs");
+    const fakeHost = new URL("../test-support/acpx-slow-drain-host.mjs", import.meta.url).href;
+    writeFileSync(loader, `import { registerHooks } from "node:module";
+      registerHooks({ resolve(specifier, context, next) {
+        if (context.parentURL?.includes("/acpx-runtime-sidecar.") && specifier.endsWith("/runtime-host.js")) {
+          return { url: ${JSON.stringify(fakeHost)}, shortCircuit: true };
+        }
+        return next(specifier, context);
+      } });`);
+    const child = spawn(process.execPath, ["--import", "tsx", "--import", loader,
+      fileURLToPath(new URL("./acpx-runtime-sidecar.ts", import.meta.url))],
+    { stdio: ["pipe", "pipe", "pipe"], env: {
+      PATH: process.env.PATH,
+      PAPERCLIP_TEST_OUTPUT_ROOT: root,
+      PAPERCLIP_ACPX_OUTPUT_DRAIN_TIMEOUT_MS: "15000",
+    } });
+    const exited = once(child, "exit");
+    let stderr = "", stdout = "";
+    child.stderr.setEncoding("utf8").on("data", text => { stderr += text; });
+    child.stdout.setEncoding("utf8").on("data", text => { stdout += text; });
+    const send = (id: number, command: string, params: Record<string, unknown>) => {
+      child.stdin.write(`${JSON.stringify({ protocolVersion: ACPX_SIDECAR_PROTOCOL_VERSION, id, command, params })}\n`);
+    };
+    const response = async (id: number) => {
+      await vi.waitFor(() => {
+        expect(child.exitCode, stderr).toBeNull();
+        expect(stdout.split("\n").some(line => line && JSON.parse(line).id === id), stderr).toBe(true);
+      }, { timeout: 5000 });
+      const frame = stdout.split("\n").filter(Boolean).map(line => JSON.parse(line)).find(frame => frame.id === id);
+      expect(frame.ok, JSON.stringify(frame)).toBeTruthy();
+    };
+    try {
+      send(1, "initialize", { agent: "codex", model: "gpt-5.6-sol" }); await response(1);
+      send(2, "session.open", { agent: "codex", model: "gpt-5.6-sol", runtimeDirectory: root,
+        workingDirectory: root, normalizedSessionId: "slow-drain-session", permissionMode: "deny-all",
+        systemInstructions: "Generate synthetic local output.", tools: [] }); await response(2);
+      send(3, "run.attach", { runId: "slow-drain-run", catalogRevision: 1, tools: [] }); await response(3);
+      child.stdout.pause();
+      send(4, "turn.start", { turnId: "slow-drain-turn", message: "Emit more than four megabytes." });
+      await new Promise(resolve => setTimeout(resolve, 500));
+      expect(child.exitCode, stderr).toBeNull();
+      expect(existsSync(join(root, "provider-cleanup.json"))).toBe(false);
+      child.stdout.resume();
+      await vi.waitFor(() => {
+        const frames = stdout.split("\n").filter(Boolean).map(line => JSON.parse(line));
+        expect(frames.some(frame => frame.eventType === "runtime.turn_terminal" && frame.payload?.status === "completed"), stderr).toBe(true);
+      }, { timeout: 15000 });
+      const frames = stdout.trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
+      const events = frames.filter(frame => typeof frame.sequence === "number");
+      const deltas = events.filter(frame => frame.eventType === "runtime.event");
+      let expected = "";
+      for (let index = 0; index < SLOW_DRAIN_CHUNK_COUNT; index += 1) {
+        expected += String.fromCharCode(97 + (index % 26)).repeat(SLOW_DRAIN_CHUNK_BYTES);
+      }
+      expect(expected.length).toBe(SLOW_DRAIN_TOTAL_BYTES);
+      expect(deltas.map(frame => String(frame.payload?.text ?? "")).join("")).toBe(expected);
+      expect(deltas.length).toBeLessThanOrEqual(
+        Math.ceil(SLOW_DRAIN_TOTAL_BYTES / (8 * 1024)) + 4,
+      );
+      expect(events.map(frame => frame.sequence)).toEqual(events.map((_frame, index) => index + 1));
+      expect(stderr).not.toContain("output_buffer_limit_exceeded");
+      expect(stderr).not.toContain("output_frame_too_large");
+      child.stdin.end();
+      expect(await exited).toEqual([0, null]);
+      const cleanup = JSON.parse(readFileSync(join(root, "provider-cleanup.json"), "utf8"));
+      expect(cleanup).toMatchObject({ closeCount: 1, code: 0, signal: null });
+    } finally {
+      child.stdout.resume();
+      child.stdin.end();
+      if (child.exitCode === null) child.kill("SIGKILL");
+      await exited.catch(() => undefined);
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 20_000);
+
   it("stops its owned provider under real stdout backpressure and exits with failure after draining", async () => {
     const root = mkdtempSync(join(tmpdir(), "acpx-sidecar-output-pressure-"));
     const loader = join(root, "provider-loader.mjs");
@@ -919,7 +1085,11 @@ describe("qualified ACPX runtime sidecar", () => {
       } });`);
     const child = spawn(process.execPath, ["--import", "tsx", "--import", loader,
       fileURLToPath(new URL("./acpx-runtime-sidecar.ts", import.meta.url))],
-    { stdio: ["pipe", "pipe", "pipe"], env: { PATH: process.env.PATH, PAPERCLIP_TEST_OUTPUT_ROOT: root } });
+    { stdio: ["pipe", "pipe", "pipe"], env: {
+      PATH: process.env.PATH,
+      PAPERCLIP_TEST_OUTPUT_ROOT: root,
+      PAPERCLIP_ACPX_OUTPUT_DRAIN_TIMEOUT_MS: "250",
+    } });
     const exited = once(child, "exit");
     let stderr = "", stdout = "";
     child.stderr.setEncoding("utf8").on("data", text => { stderr += text; });

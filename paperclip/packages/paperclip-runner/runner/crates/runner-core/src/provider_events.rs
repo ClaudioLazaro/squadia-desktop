@@ -11,6 +11,11 @@ use crate::stable_identity::{
 };
 
 const MAX_TEXT_CHARS: usize = 4_000;
+/// Incremental answer/reasoning deltas are concatenated into the delivered
+/// message, so a transport-sized chunk must never be shortened at this layer.
+/// The ACPX sidecar coalesces deltas up to 8 KiB per frame; keep a 32 K char
+/// transport-safe bound (with redaction headroom) above that coalescing cap.
+const MAX_STREAM_DELTA_TEXT_CHARS: usize = 32_000;
 /// A completed final answer is the reply the person receives, not a run-log
 /// preview. It keeps its complete (redacted) text up to this transport-safe
 /// bound; the durable outbox applies its own frame check.
@@ -675,7 +680,10 @@ fn final_agent_message_text(value: &str) -> String {
 }
 
 fn bounded_text(value: &str, max_chars: usize) -> String {
-    let redacted = redact_text(value);
+    // `redact_text` is the 4 KiB diagnostic/log preview bound. Callers here
+    // pass their own field-specific bound (including stream deltas and final
+    // answers above 4 KiB), so redact without imposing the preview cap.
+    let redacted = redact_sensitive_text_values(value);
     if redacted.chars().count() <= max_chars {
         return redacted;
     }
@@ -2054,7 +2062,7 @@ pub fn normalize_codex_notification_with_subagents(
                 "kind": "agentMessage",
                 "channel": "progress",
                 "providerMethod": method,
-                "text": bounded_text(string(params.get("delta")), MAX_TEXT_CHARS),
+                "text": bounded_text(string(params.get("delta")), MAX_STREAM_DELTA_TEXT_CHARS),
             }),
         ),
         // Provider-written reasoning summaries. Each later summary part starts
@@ -2071,7 +2079,7 @@ pub fn normalize_codex_notification_with_subagents(
                 }
                 "\n\n".to_owned()
             } else {
-                bounded_text(string(params.get("delta")), MAX_TEXT_CHARS)
+                bounded_text(string(params.get("delta")), MAX_STREAM_DELTA_TEXT_CHARS)
             };
             push(
                 &mut events,
@@ -2419,7 +2427,7 @@ pub fn normalize_acpx_runtime_event(
                 "kind": "agentMessage",
                 "channel": "progress",
                 "providerMethod": "runtime.event",
-                "text": bounded_text(string(payload.get("text")), MAX_TEXT_CHARS),
+                "text": bounded_text(string(payload.get("text")), MAX_STREAM_DELTA_TEXT_CHARS),
             }),
         }],
         AcpxRuntimeEventKind::Thinking => vec![NormalizedProviderEvent {
@@ -2431,7 +2439,7 @@ pub fn normalize_acpx_runtime_event(
                 "kind": "reasoning",
                 "channel": "summary",
                 "providerMethod": "runtime.event",
-                "text": bounded_text(string(payload.get("text")), MAX_TEXT_CHARS),
+                "text": bounded_text(string(payload.get("text")), MAX_STREAM_DELTA_TEXT_CHARS),
             }),
         }],
         AcpxRuntimeEventKind::Plan => normalize_acpx_plan(payload, &item_id),

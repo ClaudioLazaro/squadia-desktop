@@ -1,0 +1,250 @@
+{
+  "schema": "squadia.execution_failure_root_cause.evidence.v1",
+  "generatedAt": "2027-01-01T17:01:37-03:00",
+  "incident": "SQU-1/SQU-5/SQU-6 native ACPX runs failed with sidecar_output_buffer_limit_exceeded",
+  "rootCause": {
+    "dominant": "stale ACPX sidecar build without delta coalescer plus coalescer rejecting real ACPX text tags (agent_thought_chunk/agent_message_chunk)",
+    "secondary": "no soft output backpressure before hard 4 MiB sidecar output limit; hidden 4096-byte redact_text caps in Rust would truncate coalesced deltas; Codex isolated home inherited personal remote plugins/MCPs",
+    "exceededLimit": {
+      "name": "MAX_BUFFERED_OUTPUT_BYTES",
+      "valueBytes": 4194304,
+      "layer": "acpx-runtime-sidecar writeFrame stdout.writableLength guard"
+    },
+    "stderrCategories": [
+      "sidecar_output_buffer_limit_exceeded",
+      "sidecar_shutdown_requested"
+    ],
+    "sidecarExitCode": 1,
+    "runErrorCode": "native_provider_terminal_failed"
+  },
+  "forensicTimeline": [
+    {
+      "at": "2026-12-28T00:09:10-03:00",
+      "fact": "packaged sidecar copy coalescer=0"
+    },
+    {
+      "at": "2026-12-31T15:03:31-03:00",
+      "fact": "coalescer source mtime (present in source)"
+    },
+    {
+      "at": "2027-01-01T11:06:32-03:00",
+      "fact": "first observed repeated ACPX sidecar output buffer failure"
+    },
+    {
+      "at": "2027-01-01T12:47:54-03:00",
+      "fact": "last failed run finished before rebuild"
+    },
+    {
+      "at": "2027-01-01T12:49:07-03:00",
+      "fact": "runner dist sidecar rebuilt with coalescer"
+    },
+    {
+      "at": "2027-01-01T13:10:25-03:00",
+      "fact": "server vendor sidecar rebuilt"
+    },
+    {
+      "at": "2027-01-01T13:31:58-03:00",
+      "fact": "local app restarted with rebuilt runtime"
+    }
+  ],
+  "affectedTasks": [
+    {
+      "identifier": "SQU-1",
+      "issueId": "23f87ba9-c4e0-48c8-8eae-5a2daf481f5a",
+      "agent": "Landing Page Agent",
+      "lastRunId": "e7d3bfa6-d066-45f9-aeac-1a63aec6fc46",
+      "itemDeltaEvents": 18133,
+      "payloadBytes": 18767724,
+      "maxPayloadBytes": 1073,
+      "maxContextUsedTokens": 100052,
+      "lastCompletedTool": "Bash",
+      "recoveryResult": "blocked / fresh_continuation_limit_reached"
+    },
+    {
+      "identifier": "SQU-5",
+      "issueId": "ef37b218-aa64-4ff8-94bb-e149482794b0",
+      "agent": "Diretor Criativo",
+      "lastRunId": "8a7a7017-cee7-4d96-8d13-5c0cbccd4145",
+      "itemDeltaEvents": 14334,
+      "payloadBytes": 14823634,
+      "maxPayloadBytes": 1077,
+      "maxContextUsedTokens": 74449,
+      "lastCompletedTool": "Bash",
+      "recoveryResult": "blocked / fresh_continuation_limit_reached"
+    },
+    {
+      "identifier": "SQU-6",
+      "issueId": "45c3e25e-274e-40c7-a654-70b969a80248",
+      "agent": "Copywriter / Copy Lead",
+      "lastRunId": "f12e7c8a-a63e-4ba6-a665-2fa6e0be348b",
+      "itemDeltaEvents": 14430,
+      "payloadBytes": 14933398,
+      "maxPayloadBytes": 1077,
+      "maxContextUsedTokens": 52245,
+      "lastCompletedTool": "Bash",
+      "recoveryResult": "blocked / fresh_continuation_limit_reached"
+    }
+  ],
+  "runTotals": {
+    "failed": 36,
+    "succeeded": 10,
+    "active": 0
+  },
+  "ceoHarness": {
+    "agentId": "62031dca-1172-426b-94b4-3dde4e383560",
+    "lastSuccessfulRunId": "e0dfdc11-446a-4ecb-8bff-a79087ab9ed7",
+    "driverKind": "codex_app_server",
+    "provider": "codex",
+    "model": "gpt-6.1-sol",
+    "inputTokens": 122696,
+    "outputTokens": 1593,
+    "mcpPlaneFailure": {
+      "server": "plane",
+      "category": "mcp_server_startup_failed",
+      "httpStatus": 503,
+      "origin": "personal remote Codex plugin created-by-me-remote/plane-deliverydata inherited into isolated codex-home cache",
+      "blocking": false
+    }
+  },
+  "fixes": [
+    "coalescer accepts real ACPX text tags and keys by tag",
+    "sidecar soft backpressure at 1 MiB with bounded drain timeout, hard 4 MiB guard retained",
+    "Rust bounded_text uses redaction without 4096 preview cap; stream delta bound 32000 chars",
+    "durable outbox preserves item.delta text/delta within secure frame budget",
+    "deterministic harness circuit breaker (2 failures, 2h window, company+driverKind)",
+    "Codex isolated launches disable plugins/remote_plugin/apps/plugin_sharing and clear isolated plugin cache without touching host config",
+    "assigned stdio MCP bindings non-blocking (required=false)",
+    "single-call get_execution_diagnostics agent tool"
+  ],
+  "validation": {
+    "coalescer13_558TaggedDeltasBefore": {
+      "frames": 13558,
+      "reconstructedChars": null
+    },
+    "coalescer13_558TaggedDeltasAfter": {
+      "frames": 7,
+      "reconstructedChars": 49251,
+      "maxFrameChars": 8192
+    },
+    "slowDrain6_291_456Bytes": {
+      "before": "provider aborted at 4 MiB hard limit",
+      "afterFrames": 769,
+      "reconstructedExact": true
+    },
+    "rustStreamDeltaBound": {
+      "beforeChars": 4108,
+      "afterChars": 15288,
+      "preservedExact": true
+    },
+    "durableOutboxDelta8000Chars": {
+      "preservedExact": true,
+      "secretRedacted": true
+    },
+    "controlPlaneStreamingBatch": {
+      "chunks": 8,
+      "persistedInOrder": true,
+      "truncated": false
+    },
+    "recoveryCircuitBreaker": {
+      "threshold": 2,
+      "windowMs": 7200000,
+      "openReason": "harness_circuit_breaker_open"
+    },
+    "tests": {
+      "runnerTypeScript": {
+        "files": 7,
+        "tests": 323,
+        "passed": 323
+      },
+      "rustAcpxProviderEvents": {
+        "passed": 19
+      },
+      "rustDurableState": {
+        "passed": 51
+      },
+      "rustStdioMcp": {
+        "passed": 3
+      },
+      "serverDiagnosticsRecoveryBridge": {
+        "files": 4,
+        "passed": 23
+      },
+      "serverToolCatalogRegression": {
+        "files": 3,
+        "passed": 126
+      },
+      "serverRealRunnerCodex": {
+        "files": 1,
+        "passed": 1
+      },
+      "runnerdAcpxProviderTurn": {
+        "files": 1,
+        "passed": 37
+      },
+      "rootScriptTests": {
+        "passed": 23
+      },
+      "syntheticMultiAgentE2E": {
+        "passed": 2
+      },
+      "e2eHeadlessShell": "PASS"
+    },
+    "liveApp": {
+      "status": "ok",
+      "startupRecoveryPhase": "ready",
+      "errorsInLog": 0,
+      "port": 40939,
+      "nativeRecoveryBlockedPreserved": 36,
+      "tasksPreservedBlocked": [
+        "SQU-1",
+        "SQU-5",
+        "SQU-6"
+      ],
+      "pluginToolsRegistered": 109
+    }
+  },
+  "artifacts": [
+    {
+      "path": "paperclip/packages/paperclip-runner/src/cli/acpx-runtime-delta-coalescer.ts",
+      "bytes": 6866,
+      "mtime": "2027-01-01T14:23:54-03:00",
+      "sha256": "a77768bf70dd9ea84fa82f6103031b7fd86daa01d53580a2fc5f3f3abe2e0b95"
+    },
+    {
+      "path": "paperclip/packages/paperclip-runner/src/cli/acpx-runtime-sidecar.ts",
+      "bytes": 103892,
+      "mtime": "2027-01-01T14:24:04-03:00",
+      "sha256": "65692aa00c64320db6d7904c60216d46e5a008efe0aa93e8349255a6eea8213d"
+    },
+    {
+      "path": "paperclip/packages/paperclip-runner/dist/cli/acpx-runtime-sidecar.cjs",
+      "bytes": 5636559,
+      "mtime": "2027-01-01T16:50:57-03:00",
+      "sha256": "fdea14164950250cb9c96a44ff2b9102e2d59f7d2de596cb5b6c2ab60f6871e5"
+    },
+    {
+      "path": "paperclip/server/dist/vendor/paperclip-runner/cli/acpx-runtime-sidecar.cjs",
+      "bytes": 5636559,
+      "mtime": "2027-01-01T16:58:24-03:00",
+      "sha256": "fdea14164950250cb9c96a44ff2b9102e2d59f7d2de596cb5b6c2ab60f6871e5"
+    },
+    {
+      "path": "paperclip/packages/paperclip-runner/dist/bin/paperclip-runnerd",
+      "bytes": 40796664,
+      "mtime": "2027-01-01T16:50:57-03:00",
+      "sha256": "3de05a238c274ba57387fdd5ac4d285447326dee8a7853f4c297f73626fa8fbf"
+    },
+    {
+      "path": "paperclip/server/dist/vendor/paperclip-runner/bin/paperclip-runnerd",
+      "bytes": 40796664,
+      "mtime": "2027-01-01T16:58:24-03:00",
+      "sha256": "3de05a238c274ba57387fdd5ac4d285447326dee8a7853f4c297f73626fa8fbf"
+    },
+    {
+      "path": "paperclip/server/dist-runtime/index.mjs",
+      "bytes": 337,
+      "mtime": "2027-01-01T16:58:34-03:00",
+      "sha256": "c6677a8cf067c35a03e2f608d2e52ace091d50f33375dcd0c4e721bf139ee201"
+    }
+  ]
+}
