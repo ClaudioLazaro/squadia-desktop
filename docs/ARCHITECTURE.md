@@ -53,7 +53,7 @@ A estrutura é referência; a migração é incremental e preserva caminhos/coma
 | `packages/observability` | `LocalTelemetry` (contadores/gauges/histogramas P50/P95/P99) + redaction | `test/observability.test.ts` |
 | `packages/runtime-profile` | Perfis `desktop/self-hosted/cloud`, validação e `assertTenantAccess` | `test/runtime-profile.test.ts` |
 | `packages/db-sqlite` | Provider SQLite (`node:sqlite`), UoW, migrations, journal, leases com fencing, repositório por empresa, importador JSON legado | `test/db-sqlite.test.ts` |
-| `packages/queue` | `SqliteJobQueue` durável (lease/fencing/retry/DLQ/deps/outbox) | `test/queue.test.ts` |
+| `packages/queue` | `SqliteJobQueue` + `JobWorker` + `SqliteEventBus`/outbox (lease/fencing/retry/DLQ/deps/unknown/outbox/telemetria) | `test/queue.test.ts`, `test/worker.test.ts`, `test/events.test.ts` |
 | `scripts/packaging/runtime-manifest.mjs` | Manifesto SHA-256/allowlist | `scripts/runtime-manifest.test.mjs` |
 | `scripts/audit-pg-features.mjs` | Auditoria PG somente leitura | `scripts/audit-pg-features.test.mjs` |
 | `scripts/sqlite-benchmark.mjs` | Micro-benchmark SQLite/fila | evidência JSON |
