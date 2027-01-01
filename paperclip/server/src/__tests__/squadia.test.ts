@@ -871,6 +871,9 @@ describe("SquadIA API", () => {
       expect(diag.body.integrations.crmConfigured).toBe(true);
       expect(diag.body.counts.leads).toBe(0);
       expect(Array.isArray(diag.body.recentErrors)).toBe(true);
+      expect(diag.body.runtimeProfile.profile).toBe("desktop");
+      expect(diag.body.telemetry.counters["squadia.http.status_2xx"]).toBeGreaterThanOrEqual(1);
+      expect(diag.body.resourceBudget.limits.agent).toBeGreaterThanOrEqual(1);
     });
   });
 });

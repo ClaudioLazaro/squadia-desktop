@@ -71,6 +71,7 @@ import { listAgencyOperations, operationPendingReport } from "./operations.js";
 import { describeRuntimeProfile } from "@squadia/runtime-profile";
 import { resolveSquadiaRuntimeProfile } from "../../services/squadia/runtime-profile.js";
 import { squadiaTelemetrySnapshot } from "../../services/squadia/telemetry.js";
+import { getAgentResourceBudget } from "../../services/agent-resource-budget.js";
 
 function applyGoogleValues(
   target: { accessToken: string; refreshToken: string; tokenExpiresAt: number },
@@ -674,6 +675,7 @@ export function registerCoreRoutes(
       res.json({
         runtimeProfile: describeRuntimeProfile(profile),
         telemetry: squadiaTelemetrySnapshot(),
+        resourceBudget: getAgentResourceBudget().diagnostics(),
         app: {
           version: process.env.SQUADIA_APP_VERSION?.trim() || "1.0.0",
           node: process.version,

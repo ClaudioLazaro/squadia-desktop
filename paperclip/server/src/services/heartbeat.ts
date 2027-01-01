@@ -1,4 +1,6 @@
 import { registerHeldPreparationResumer } from "./interrupted-preparation-hold-settlement.js";
+import { getAgentResourceBudget } from "./agent-resource-budget.js";
+import type { ResourceLease } from "@squadia/resource-manager";
 import { getRegisteredPluginWorkerManager } from "./plugin-worker-registry.js";
 import { antigravitySwarmQuotaScope } from "./antigravity-swarm.js";
 import { registerCompletedTurnCleanupResumer } from "./native-runtime/completed-turn-cleanup-hold-settlement.js";
@@ -2317,8 +2319,17 @@ export function heartbeatService(
     let providerTraceFinalized = false;
     let readFailureReportSecrets: () => string[] = () => [];
     let identityRedactor = createAgentIdentityRedactor();
+    let runResourceLease: ResourceLease | null = null;
+    const releaseRunResourceLease = () => {
+      runResourceLease?.release();
+      runResourceLease = null;
+    };
 
     try {
+      runResourceLease = await getAgentResourceBudget().acquire({
+        companyId: run.companyId,
+        signal: executionControl.controller.signal,
+      });
       const dispatchIssueId = readNonEmptyString(parseObject(run.contextSnapshot).issueId);
       const resumingAdmittedConversationTurn = !!runOptions.nativeLeaseOwner
         && typeof run.contextSnapshot?.conversationSessionGeneration === "number";
@@ -4769,6 +4780,7 @@ export function heartbeatService(
             logger.warn({ err: error, runId: run.id }, "Failed native recovery preparation could not be settled"));
       }
     } finally {
+      releaseRunResourceLease();
       let legacyCleanupSettled = false;
       let failedProcessCancellationSeen = failedProcessRunCancellations.has(run.id);
       await instructionWorkingCopy?.nativeInstructionReservation?.release().catch(error => logger.warn({ runId: run.id, err: error }, "Managed warm session preparation cleanup failed"));
@@ -5039,6 +5051,7 @@ export function heartbeatService(
         clearPrefetchedLiveAppsForRun(run.id);
         controllerLease.stop();
         unregisterPreparationAbort();
+        releaseRunResourceLease();
         activeRunExecutions.delete(run.id);
         try { finishRunStartupStages(run.id); } catch { /* Status display never blocks settlement. */ }
         drainRunPreparationPhases(run.id);
