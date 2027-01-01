@@ -71,6 +71,13 @@ export class AgencyRepository {
     }));
   }
 
+  /** Complete tenant collection (no arbitrary count cap) for canonical reads/export/migration. */
+  listLeadsAll(companyId: string): Array<{ id: string; name: string; status: string; data: unknown; updatedAt: number }> {
+    return this.#provider.querySync<Row>("SELECT id, name, status, data, updated_at FROM agency_leads WHERE company_id = ? ORDER BY updated_at DESC, id ASC", [requireCompany(companyId)]).rows.map((row) => ({
+      id: String(row.id), name: String(row.name), status: String(row.status), data: parseJson(row.data), updatedAt: Number(row.updated_at),
+    }));
+  }
+
   saveProjectSync(companyId: string, input: { id?: string; clientId?: string | null; name: string; status?: string; data?: unknown }, now = Date.now()): { id: string; companyId: string; status: string } {
     const company = requireCompany(companyId);
     const id = input.id ?? randomUUID();
@@ -101,6 +108,12 @@ export class AgencyRepository {
   listProjects(companyId: string, limit = 100): Array<{ id: string; name: string; status: string; data: unknown; updatedAt: number }> {
     const safe = Math.max(1, Math.min(1000, Math.trunc(limit)));
     return this.#provider.querySync<Row>("SELECT id, name, status, data, updated_at FROM agency_projects WHERE company_id = ? ORDER BY updated_at DESC, id ASC LIMIT ?", [requireCompany(companyId), safe]).rows.map((row) => ({
+      id: String(row.id), name: String(row.name), status: String(row.status), data: parseJson(row.data), updatedAt: Number(row.updated_at),
+    }));
+  }
+
+  listProjectsAll(companyId: string): Array<{ id: string; name: string; status: string; data: unknown; updatedAt: number }> {
+    return this.#provider.querySync<Row>("SELECT id, name, status, data, updated_at FROM agency_projects WHERE company_id = ? ORDER BY updated_at DESC, id ASC", [requireCompany(companyId)]).rows.map((row) => ({
       id: String(row.id), name: String(row.name), status: String(row.status), data: parseJson(row.data), updatedAt: Number(row.updated_at),
     }));
   }
@@ -196,6 +209,13 @@ export class AgencyRepository {
   listOperationRecords(companyId: string, limit = 1000): Array<{ operation: AgencyOperation; data: unknown }> {
     const safe = Math.max(1, Math.min(2000, Math.trunc(limit)));
     return this.#provider.querySync<Row>("SELECT * FROM agency_operations WHERE company_id = ? ORDER BY updated_at DESC, id ASC LIMIT ?", [requireCompany(companyId), safe]).rows.map((row) => ({
+      operation: this.#mapOperation(row)!,
+      data: parseJson(row.data),
+    }));
+  }
+
+  listOperationRecordsAll(companyId: string): Array<{ operation: AgencyOperation; data: unknown }> {
+    return this.#provider.querySync<Row>("SELECT * FROM agency_operations WHERE company_id = ? ORDER BY updated_at DESC, id ASC", [requireCompany(companyId)]).rows.map((row) => ({
       operation: this.#mapOperation(row)!,
       data: parseJson(row.data),
     }));
@@ -299,6 +319,12 @@ export class AgencyRepository {
   listMemory(companyId: string, limit = 1000): Array<{ id: string; scope: string; key: string; value: unknown; updatedAt: number }> {
     const safe = Math.max(1, Math.min(2000, Math.trunc(limit)));
     return this.#provider.querySync<Row>("SELECT id, scope, key, value, updated_at FROM agency_memory WHERE company_id = ? ORDER BY updated_at DESC, id ASC LIMIT ?", [requireCompany(companyId), safe]).rows.map((row) => ({
+      id: String(row.id), scope: String(row.scope), key: String(row.key), value: parseJson(row.value), updatedAt: Number(row.updated_at),
+    }));
+  }
+
+  listMemoryAll(companyId: string): Array<{ id: string; scope: string; key: string; value: unknown; updatedAt: number }> {
+    return this.#provider.querySync<Row>("SELECT id, scope, key, value, updated_at FROM agency_memory WHERE company_id = ? ORDER BY updated_at DESC, id ASC", [requireCompany(companyId)]).rows.map((row) => ({
       id: String(row.id), scope: String(row.scope), key: String(row.key), value: parseJson(row.value), updatedAt: Number(row.updated_at),
     }));
   }

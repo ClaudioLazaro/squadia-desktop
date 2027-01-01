@@ -53,6 +53,7 @@ import {
   runIdempotentOperation,
 } from "../routes/squadia/operations.js";
 import { createLead, loadLeads, updateLeadStatus } from "../routes/squadia/storage.js";
+import { mutateAgencyCollection } from "../routes/squadia/agency-store.js";
 import { squadiaTelemetrySnapshot } from "../services/squadia/telemetry.js";
 import { performance, type MediaRow } from "../routes/squadia/performance.js";
 
@@ -375,11 +376,14 @@ describe("agency domain modules", () => {
       for (const lead of variantLeads) updateLeadStatus(lead.id, "ganho", 10000);
       updateLeadStatus(controlLeads[0]!.id, "ganho", 10000);
     });
-    // Fake the start date to satisfy minimumDays once.
-    const experimentFile = path.join(tmpDir, "squadia", "companies", COMPANY_A, "agency-experiments.json");
-    const rows = JSON.parse(fs.readFileSync(experimentFile, "utf8"));
-    rows[0].startAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
-    fs.writeFileSync(experimentFile, JSON.stringify(rows));
+    // Move the start date back through the canonical store to satisfy minimumDays once.
+    runWithSquadiaCompany(COMPANY_A, () => {
+      mutateAgencyCollection<Record<string, unknown>>("agency-experiments.json", (rows) => {
+        const target = rows.find((row) => row.id === experiment.id);
+        if (target) target.startAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
+        return { rows, result: null };
+      });
+    });
     const evaluation = runWithSquadiaCompany(COMPANY_A, () => evaluateAgencyExperiment(experiment.id));
     expect(evaluation.minimumSampleReached).toBe(true);
     expect(evaluation.minimumDaysReached).toBe(true);

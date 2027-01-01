@@ -8,7 +8,8 @@ import { squadiaRoutes } from "../routes/squadia/index.js";
 import { AgencyRepository, SqliteDatabaseProvider, exportAgencyCompanyData, importAgencyCompanyExport } from "@squadia/db-sqlite";
 import { closeAgencyRepositoryHandles } from "../routes/squadia/agency-repository-bridge.js";
 import { closeLandingWebhookOutboxHandles } from "../routes/squadia/landing-webhook-outbox.js";
-import { companySquadiaDataDir, migrateLegacySquadiaData } from "../routes/squadia/storage.js";
+import { companySquadiaDataDir, migrateLegacySquadiaData, runWithSquadiaCompany } from "../routes/squadia/storage.js";
+import { mutateAgencyCollection } from "../routes/squadia/agency-store.js";
 
 const COMPANY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -353,10 +354,13 @@ describe("SquadIA acceptance scenario: pizzeria owner with R$ 1.500 / 30 days", 
     }).expect(201);
     const experimentId = experimentResponse.body.experiment.id as string;
     await request(app).post(`/api/squadia/agency/experiments/${experimentId}/start`).set(headers).send({}).expect(200);
-    const experimentFile = path.join(tmpDir, "squadia", "companies", COMPANY, "agency-experiments.json");
-    const experimentRows = JSON.parse(fs.readFileSync(experimentFile, "utf8"));
-    experimentRows[0].startAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
-    fs.writeFileSync(experimentFile, JSON.stringify(experimentRows));
+    runWithSquadiaCompany(COMPANY, () => {
+      mutateAgencyCollection<Record<string, unknown>>("agency-experiments.json", (rows) => {
+        const target = rows.find((row) => row.id === experimentId);
+        if (target) target.startAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
+        return { rows, result: null };
+      });
+    });
     const evaluation = await request(app).get(`/api/squadia/agency/experiments/${experimentId}/evaluate`).set(headers).expect(200);
     expect(evaluation.body.evaluation.minimumSampleReached).toBe(true);
     expect(evaluation.body.evaluation.minimumDaysReached).toBe(true);

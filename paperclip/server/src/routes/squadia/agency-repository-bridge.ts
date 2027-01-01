@@ -48,8 +48,88 @@ const RECORD_COLLECTIONS: Record<string, string> = {
 };
 
 const handles = new Map<string, RepositoryHandle>();
+/** Legacy JSON files that exist but are not a valid JSON array (never overwritten silently). */
+const corruptedLegacyFiles = new Map<string, string>();
 
 type JsonRecord = Record<string, unknown>;
+
+function corruptionKey(handle: RepositoryHandle, fileName: string): string {
+  return `${handle.filePath}\u0000${fileName}`;
+}
+
+export function legacyAgencyJsonCorruption(filePath: string, fileName: string): string | null {
+  return corruptedLegacyFiles.get(`${filePath}\u0000${fileName}`) ?? null;
+}
+
+export class AgencyStorageCorruptionError extends Error {
+  readonly code = "agency_storage_corrupt";
+  readonly fileName: string;
+  readonly filePath: string;
+  constructor(filePath: string, fileName: string, detail: string) {
+    super(`Arquivo de dados corrompido (${fileName}): ${detail}. O arquivo original foi preservado e não será sobrescrito.`);
+    this.name = "AgencyStorageCorruptionError";
+    this.filePath = filePath;
+    this.fileName = fileName;
+  }
+}
+
+/**
+ * Validates a legacy/export JSON file without mutating it. Throws on corrupt
+ * JSON so callers never treat corruption as an empty collection or overwrite it.
+ */
+export function assertLegacyAgencyJsonReadable(filePath: string, fileName: string): { exists: boolean; rows: unknown[]; raw: string | null } {
+  if (!fs.existsSync(filePath)) return { exists: false, rows: [], raw: null };
+  let raw: string;
+  try {
+    raw = fs.readFileSync(filePath, "utf8");
+  } catch (error) {
+    throw new AgencyStorageCorruptionError(filePath, fileName, `falha de leitura: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    throw new AgencyStorageCorruptionError(filePath, fileName, `JSON inválido: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (!Array.isArray(parsed)) {
+    throw new AgencyStorageCorruptionError(filePath, fileName, "conteúdo não é uma lista JSON");
+  }
+  return { exists: true, rows: parsed, raw };
+}
+
+/** Atomically writes and verifies a JSON export snapshot of the canonical SQLite state. */
+export function writeAgencyJsonSnapshot(
+  companyId: string,
+  dataDir: string,
+  fileName: string,
+  rows: unknown[],
+  now = Date.now(),
+): { path: string; checksum: string; bytes: number } {
+  const filePath = path.join(dataDir, fileName);
+  // Never overwrite a corrupted legacy file silently: fail closed first.
+  assertLegacyAgencyJsonReadable(filePath, fileName);
+  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  const serialized = JSON.stringify(rows, null, 2);
+  const checksum = sha256(serialized);
+  const temp = `${filePath}.tmp-${process.pid}-${now}-${Math.random().toString(36).slice(2, 8)}`;
+  try {
+    fs.writeFileSync(temp, serialized, { mode: 0o600 });
+    const readBack = fs.readFileSync(temp, "utf8");
+    if (readBack !== serialized || sha256(readBack) !== checksum) {
+      throw new Error("export_checksum_mismatch");
+    }
+    fs.renameSync(temp, filePath);
+  } catch (error) {
+    try { fs.rmSync(temp, { force: true }); } catch { /* ignore */ }
+    markAgencyJsonExport(companyId, dataDir, fileName, checksum, {
+      error: error instanceof Error ? error.message : String(error),
+      now,
+    });
+    throw error;
+  }
+  markAgencyJsonExport(companyId, dataDir, fileName, checksum, { now });
+  return { path: filePath, checksum, bytes: Buffer.byteLength(serialized) };
+}
 
 function asRecord(value: unknown): JsonRecord | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonRecord) : null;
@@ -156,7 +236,7 @@ function repositoryFor(companyId: string, dataDir: string): RepositoryHandle {
   return handle;
 }
 
-function syncLegacyJsonFiles(companyId: string, dataDir: string, handle: RepositoryHandle): void {
+function ensureAgencyMetaTables(handle: RepositoryHandle): void {
   handle.provider.runSync(`CREATE TABLE IF NOT EXISTS squadia_agency_json_imports (
     company_id TEXT NOT NULL,
     file_name TEXT NOT NULL,
@@ -164,13 +244,34 @@ function syncLegacyJsonFiles(companyId: string, dataDir: string, handle: Reposit
     imported_at INTEGER NOT NULL,
     PRIMARY KEY (company_id, file_name)
   );`);
+  handle.provider.runSync(`CREATE TABLE IF NOT EXISTS squadia_agency_tombstones (
+    company_id TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    record_id TEXT NOT NULL,
+    deleted_at INTEGER NOT NULL,
+    PRIMARY KEY (company_id, file_name, record_id)
+  );`);
+  handle.provider.runSync(`CREATE TABLE IF NOT EXISTS squadia_agency_json_exports (
+    company_id TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    checksum TEXT NOT NULL,
+    exported_at INTEGER NOT NULL,
+    last_error TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (company_id, file_name)
+  );`);
+}
+
+function syncLegacyJsonFiles(companyId: string, dataDir: string, handle: RepositoryHandle): void {
+  ensureAgencyMetaTables(handle);
   for (const fileName of AGENCY_REPOSITORY_FILES) {
     const filePath = path.join(dataDir, fileName);
     if (!fs.existsSync(filePath)) continue;
     let raw: string;
     try {
       raw = fs.readFileSync(filePath, "utf8");
-    } catch {
+    } catch (error) {
+      corruptedLegacyFiles.set(corruptionKey(handle, fileName), `read_failed: ${error instanceof Error ? error.message : String(error)}`);
       continue;
     }
     const checksum = sha256(raw);
@@ -178,17 +279,30 @@ function syncLegacyJsonFiles(companyId: string, dataDir: string, handle: Reposit
       "SELECT checksum FROM squadia_agency_json_imports WHERE company_id = ? AND file_name = ?",
       [companyId, fileName],
     ).rows[0];
-    if (previous?.checksum === checksum) continue;
+    if (previous?.checksum === checksum) {
+      corruptedLegacyFiles.delete(corruptionKey(handle, fileName));
+      continue;
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
-    } catch {
-      // Keep corrupted legacy files untouched; reads stay JSON-first and fail as before.
+    } catch (error) {
+      // Keep corrupted legacy files untouched; canonical reads use SQLite and
+      // fail closed only when SQLite has no recoverable data.
+      corruptedLegacyFiles.set(corruptionKey(handle, fileName), `json_parse_failed: ${error instanceof Error ? error.message : String(error)}`);
+      squadiaTelemetry.increment("squadia.repository.corrupted_json");
+      squadiaTelemetry.log("error", "squadia.repository.corrupted_json", { companyId, fileName });
       continue;
     }
-    if (!Array.isArray(parsed)) continue;
+    if (!Array.isArray(parsed)) {
+      corruptedLegacyFiles.set(corruptionKey(handle, fileName), "json_not_array");
+      squadiaTelemetry.increment("squadia.repository.corrupted_json");
+      squadiaTelemetry.log("error", "squadia.repository.corrupted_json", { companyId, fileName });
+      continue;
+    }
+    corruptedLegacyFiles.delete(corruptionKey(handle, fileName));
     const rows = parsed.map(asRecord).filter((row): row is JsonRecord => row !== null);
-    applyRows(handle, fileName, companyId, rows, { deleteMissing: false });
+    applyRows(handle, fileName, companyId, rows, { deleteMissing: false, source: "legacy_import" });
     handle.provider.runSync(
       `INSERT INTO squadia_agency_json_imports (company_id, file_name, checksum, imported_at)
        VALUES (?, ?, ?, ?)
@@ -204,17 +318,44 @@ function applyRows(
   fileName: string,
   companyId: string,
   rows: JsonRecord[],
-  options: { deleteMissing: boolean },
+  options: { deleteMissing: boolean; source?: "canonical" | "legacy_import" },
 ): void {
   const { repo } = handle;
   const now = Date.now();
+  const source = options.source ?? "canonical";
   handle.provider.transactionSync(() => {
+    const tombstoned = new Set<string>();
+    if (source === "legacy_import") {
+      for (const row of handle.provider.querySync<{ record_id: string }>(
+        "SELECT record_id FROM squadia_agency_tombstones WHERE company_id = ? AND file_name = ?",
+        [companyId, fileName],
+      ).rows) tombstoned.add(String(row.record_id));
+    }
+    const clearTombstone = (id: string) => {
+      if (source !== "canonical") return;
+      handle.provider.runSync(
+        "DELETE FROM squadia_agency_tombstones WHERE company_id = ? AND file_name = ? AND record_id = ?",
+        [companyId, fileName, id],
+      );
+    };
+    const markTombstone = (id: string) => {
+      if (source !== "canonical") return;
+      handle.provider.runSync(
+        `INSERT INTO squadia_agency_tombstones (company_id, file_name, record_id, deleted_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(company_id, file_name, record_id) DO UPDATE SET deleted_at = excluded.deleted_at`,
+        [companyId, fileName, id, now],
+      );
+    };
+    const shouldSkip = (id: string): boolean => source === "legacy_import" && tombstoned.has(id);
+
     if (fileName === "squadia-leads.json") {
       const ids = new Set<string>();
       for (const row of rows) {
         const id = rowId(row);
-        if (!id) continue;
+        if (!id || shouldSkip(id)) continue;
         ids.add(id);
+        clearTombstone(id);
         const name = typeof row.name === "string" && row.name.trim()
           ? row.name
           : String(row.email ?? row.phone ?? "Lead");
@@ -226,8 +367,11 @@ function applyRows(
         }, parseTime(row.updatedAt) ?? parseTime(row.createdAt) ?? now);
       }
       if (options.deleteMissing) {
-        for (const existing of repo.listLeads(companyId, 1000)) {
-          if (!ids.has(existing.id)) repo.deleteLeadSync(companyId, existing.id);
+        for (const existing of repo.listLeadsAll(companyId)) {
+          if (!ids.has(existing.id)) {
+            repo.deleteLeadSync(companyId, existing.id);
+            markTombstone(existing.id);
+          }
         }
       }
       return;
@@ -236,8 +380,9 @@ function applyRows(
       const ids = new Set<string>();
       for (const row of rows) {
         const id = rowId(row);
-        if (!id) continue;
+        if (!id || shouldSkip(id)) continue;
         ids.add(id);
+        clearTombstone(id);
         repo.saveProjectSync(companyId, {
           id,
           name: typeof row.name === "string" && row.name.trim() ? row.name : id,
@@ -246,8 +391,11 @@ function applyRows(
         }, parseTime(row.updatedAt) ?? parseTime(row.createdAt) ?? now);
       }
       if (options.deleteMissing) {
-        for (const existing of repo.listProjects(companyId, 1000)) {
-          if (!ids.has(existing.id)) repo.deleteProjectSync(companyId, existing.id);
+        for (const existing of repo.listProjectsAll(companyId)) {
+          if (!ids.has(existing.id)) {
+            repo.deleteProjectSync(companyId, existing.id);
+            markTombstone(existing.id);
+          }
         }
       }
       return;
@@ -256,13 +404,17 @@ function applyRows(
       const ids = new Set<string>();
       for (const row of rows) {
         const id = rowId(row);
-        if (!id) continue;
+        if (!id || shouldSkip(id)) continue;
         ids.add(id);
+        clearTombstone(id);
         repo.upsertApprovalSync(companyId, toCoreApproval(companyId, row, id, parseTime(row.createdAt) ?? now));
       }
       if (options.deleteMissing) {
         for (const existing of repo.listApprovals(companyId)) {
-          if (!ids.has(existing.id)) repo.deleteApprovalSync(companyId, existing.id);
+          if (!ids.has(existing.id)) {
+            repo.deleteApprovalSync(companyId, existing.id);
+            markTombstone(existing.id);
+          }
         }
       }
       return;
@@ -271,8 +423,9 @@ function applyRows(
       const ids = new Set<string>();
       for (const row of rows) {
         const id = rowId(row);
-        if (!id) continue;
+        if (!id || shouldSkip(id)) continue;
         ids.add(id);
+        clearTombstone(id);
         // Scope/key can change when a memory entry is edited; key on id and
         // replace the previous row so the unique index never keeps a stale copy.
         repo.deleteMemoryByIdSync(companyId, id);
@@ -284,8 +437,11 @@ function applyRows(
         }, parseTime(row.updatedAt) ?? parseTime(row.createdAt) ?? now);
       }
       if (options.deleteMissing) {
-        for (const existing of repo.listMemory(companyId, 1000)) {
-          if (!ids.has(existing.id)) repo.deleteMemoryByIdSync(companyId, existing.id);
+        for (const existing of repo.listMemoryAll(companyId)) {
+          if (!ids.has(existing.id)) {
+            repo.deleteMemoryByIdSync(companyId, existing.id);
+            markTombstone(existing.id);
+          }
         }
       }
       return;
@@ -294,13 +450,17 @@ function applyRows(
       const ids = new Set<string>();
       for (const row of rows) {
         const id = rowId(row);
-        if (!id) continue;
+        if (!id || shouldSkip(id)) continue;
         ids.add(id);
+        clearTombstone(id);
         repo.upsertOperationSync(companyId, toCoreOperation(companyId, row, id, now), row);
       }
       if (options.deleteMissing) {
-        for (const existing of repo.listOperationRecords(companyId, 2000)) {
-          if (!ids.has(existing.operation.id)) repo.deleteOperationSync(companyId, existing.operation.id);
+        for (const existing of repo.listOperationRecordsAll(companyId)) {
+          if (!ids.has(existing.operation.id)) {
+            repo.deleteOperationSync(companyId, existing.operation.id);
+            markTombstone(existing.operation.id);
+          }
         }
       }
       return;
@@ -310,13 +470,17 @@ function applyRows(
       const ids = new Set<string>();
       for (const row of rows) {
         const id = rowId(row);
-        if (!id) continue;
+        if (!id || shouldSkip(id)) continue;
         ids.add(id);
+        clearTombstone(id);
         handle.records.upsert(collection, companyId, id, row, parseTime(row.updatedAt) ?? parseTime(row.createdAt) ?? now);
       }
       if (options.deleteMissing) {
-        for (const existing of handle.records.list(collection, companyId, 1000)) {
-          if (!ids.has(existing.id)) handle.records.delete(collection, companyId, existing.id);
+        for (const existing of handle.records.listAll(collection, companyId)) {
+          if (!ids.has(existing.id)) {
+            handle.records.delete(collection, companyId, existing.id);
+            markTombstone(existing.id);
+          }
         }
       }
     }
@@ -326,7 +490,7 @@ function applyRows(
 function rowsFromRepository(handle: RepositoryHandle, fileName: string, companyId: string): JsonRecord[] {
   const { repo } = handle;
   if (fileName === "squadia-leads.json") {
-    return repo.listLeads(companyId, 1000).map((entry) => {
+    return repo.listLeadsAll(companyId).map((entry) => {
       const data = asRecord(entry.data);
       return data && typeof data.id === "string"
         ? data
@@ -334,7 +498,7 @@ function rowsFromRepository(handle: RepositoryHandle, fileName: string, companyI
     });
   }
   if (fileName === "agency-projects.json") {
-    return repo.listProjects(companyId, 1000).map((entry) => {
+    return repo.listProjectsAll(companyId).map((entry) => {
       const data = asRecord(entry.data);
       return data && typeof data.id === "string"
         ? data
@@ -358,7 +522,7 @@ function rowsFromRepository(handle: RepositoryHandle, fileName: string, companyI
     });
   }
   if (fileName === "agency-memory.json") {
-    return repo.listMemory(companyId, 1000).map((entry) => {
+    return repo.listMemoryAll(companyId).map((entry) => {
       const data = asRecord(entry.value);
       return data && typeof data.id === "string"
         ? data
@@ -373,7 +537,7 @@ function rowsFromRepository(handle: RepositoryHandle, fileName: string, companyI
     });
   }
   if (fileName === "agency-operations.json") {
-    return repo.listOperationRecords(companyId, 2000).map(({ operation, data }) => {
+    return repo.listOperationRecordsAll(companyId).map(({ operation, data }) => {
       const full = asRecord(data);
       if (full && typeof full.id === "string") return full;
       const localState = operation.state === "pending"
@@ -404,7 +568,7 @@ function rowsFromRepository(handle: RepositoryHandle, fileName: string, companyI
   }
   const collection = RECORD_COLLECTIONS[fileName];
   if (collection) {
-    return handle.records.list(collection, companyId, 1000).map((entry) => {
+    return handle.records.listAll(collection, companyId).map((entry) => {
       const data = asRecord(entry.data);
       return data && typeof data.id === "string" ? data : { id: entry.id };
     });
@@ -412,8 +576,12 @@ function rowsFromRepository(handle: RepositoryHandle, fileName: string, companyI
   return [];
 }
 
-function isMirroredFile(fileName: string): fileName is AgencyRepositoryFile {
+export function isMirroredAgencyFile(fileName: string): fileName is AgencyRepositoryFile {
   return (AGENCY_REPOSITORY_FILES as readonly string[]).includes(fileName);
+}
+
+function isMirroredFile(fileName: string): fileName is AgencyRepositoryFile {
+  return isMirroredAgencyFile(fileName);
 }
 
 function mergeById<T>(
@@ -517,6 +685,129 @@ export function mergeAgencyCollection<T>(
   return mergeById(jsonRows, repoRows, mode === "sqlite" ? "repo" : "json");
 }
 
+/**
+ * Canonical SQLite read for an agency collection (all rows, no count cap).
+ * Legacy JSON files are imported once per checksum; corrupted JSON never
+ * becomes an empty collection (callers check corruption state and fail closed
+ * when SQLite also has no data).
+ */
+export function readCanonicalAgencyCollection<T>(
+  fileName: string,
+  companyId: string,
+  dataDir: string,
+  env: Record<string, string | undefined> = process.env,
+): T[] {
+  if (!isMirroredFile(fileName)) throw new Error(`agency_collection_unknown:${fileName}`);
+  if (resolveAgencyRepositoryMode(env) === "off") throw new Error("agency_repository_mode_off");
+  const handle = repositoryFor(companyId, dataDir);
+  return rowsFromRepository(handle, fileName, companyId) as T[];
+}
+
+/**
+ * Runs a complete read-modify-write against SQLite inside one BEGIN IMMEDIATE
+ * transaction (serialized across processes by SQLite), replacing the
+ * collection snapshot and recording tombstones for deleted ids.
+ */
+export function mutateCanonicalAgencyCollection<T, R>(
+  fileName: string,
+  companyId: string,
+  dataDir: string,
+  mutate: (rows: T[]) => { rows: T[]; result: R },
+  env: Record<string, string | undefined> = process.env,
+): { result: R; rows: T[] } {
+  if (!isMirroredFile(fileName)) throw new Error(`agency_collection_unknown:${fileName}`);
+  if (resolveAgencyRepositoryMode(env) === "off") throw new Error("agency_repository_mode_off");
+  const handle = repositoryFor(companyId, dataDir);
+  return handle.provider.transactionSync(() => {
+    const current = rowsFromRepository(handle, fileName, companyId) as T[];
+    const outcome = mutate(current);
+    if (!outcome || !Array.isArray(outcome.rows)) throw new Error("agency_mutation_invalid");
+    const rows = outcome.rows.map(asRecord).filter((row): row is JsonRecord => row !== null);
+    applyRows(handle, fileName, companyId, rows, { deleteMissing: true, source: "canonical" });
+    squadiaTelemetry.increment("squadia.repository.mirrored");
+    return { result: outcome.result, rows: outcome.rows };
+  });
+}
+
+export function replaceCanonicalAgencyCollection<T>(
+  fileName: string,
+  companyId: string,
+  dataDir: string,
+  rows: T[],
+  env: Record<string, string | undefined> = process.env,
+): T[] {
+  return mutateCanonicalAgencyCollection<T, null>(fileName, companyId, dataDir, () => ({
+    rows: Array.isArray(rows) ? rows : [],
+    result: null,
+  }), env).rows;
+}
+
+/** Records the verified checksum of an exported JSON snapshot and advances the import ledger. */
+export function markAgencyJsonExport(
+  companyId: string,
+  dataDir: string,
+  fileName: string,
+  checksum: string,
+  options: { error?: string; now?: number } = {},
+): void {
+  if (!isMirroredFile(fileName)) return;
+  const handle = repositoryFor(companyId, dataDir);
+  ensureAgencyMetaTables(handle);
+  const now = options.now ?? Date.now();
+  if (options.error) {
+    handle.provider.runSync(
+      `INSERT INTO squadia_agency_json_exports (company_id, file_name, checksum, exported_at, last_error, attempts)
+       VALUES (?, ?, ?, ?, ?, 1)
+       ON CONFLICT(company_id, file_name) DO UPDATE SET checksum = excluded.checksum, exported_at = excluded.exported_at,
+         last_error = excluded.last_error, attempts = squadia_agency_json_exports.attempts + 1`,
+      [companyId, fileName, checksum, now, options.error.slice(0, 1000)],
+    );
+    return;
+  }
+  handle.provider.transactionSync(() => {
+    handle.provider.runSync(
+      `INSERT INTO squadia_agency_json_exports (company_id, file_name, checksum, exported_at, last_error, attempts)
+       VALUES (?, ?, ?, ?, NULL, 1)
+       ON CONFLICT(company_id, file_name) DO UPDATE SET checksum = excluded.checksum, exported_at = excluded.exported_at,
+         last_error = NULL, attempts = squadia_agency_json_exports.attempts + 1`,
+      [companyId, fileName, checksum, now],
+    );
+    // The exported snapshot is the current canonical view; prevent it from
+    // being re-imported as "new legacy data" and resurrecting deleted rows.
+    handle.provider.runSync(
+      `INSERT INTO squadia_agency_json_imports (company_id, file_name, checksum, imported_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(company_id, file_name) DO UPDATE SET checksum = excluded.checksum, imported_at = excluded.imported_at`,
+      [companyId, fileName, checksum, now],
+    );
+  });
+}
+
+export function readAgencyJsonExportState(
+  companyId: string,
+  dataDir: string,
+  fileName: string,
+): { checksum: string; exportedAt: number; lastError: string | null; attempts: number } | null {
+  if (!isMirroredFile(fileName)) return null;
+  try {
+    const handle = repositoryFor(companyId, dataDir);
+    ensureAgencyMetaTables(handle);
+    const row = handle.provider.querySync<Record<string, any>>(
+      "SELECT checksum, exported_at, last_error, attempts FROM squadia_agency_json_exports WHERE company_id = ? AND file_name = ?",
+      [companyId, fileName],
+    ).rows[0];
+    if (!row) return null;
+    return {
+      checksum: String(row.checksum),
+      exportedAt: Number(row.exported_at),
+      lastError: row.last_error === null || row.last_error === undefined ? null : String(row.last_error),
+      attempts: Number(row.attempts ?? 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function agencyRepositoryDiagnostics(
   companyId: string | null,
   dataDir: string,
@@ -527,6 +818,8 @@ export function agencyRepositoryDiagnostics(
   databasePath: string | null;
   openHandles: number;
   counts: Record<string, number> | null;
+  corruptedFiles?: string[];
+  exports?: Record<string, { checksum: string | null; lastError: string | null; attempts: number }>;
   error?: string;
 } {
   const mode = resolveAgencyRepositoryMode(env);
@@ -536,20 +829,39 @@ export function agencyRepositoryDiagnostics(
   }
   try {
     const handle = repositoryFor(companyId, dataDir);
+    const corruptedFiles: string[] = [];
+    const exports: Record<string, { checksum: string | null; lastError: string | null; attempts: number }> = {};
+    for (const fileName of AGENCY_REPOSITORY_FILES) {
+      const corruption = corruptedLegacyFiles.get(corruptionKey(handle, fileName));
+      if (corruption) corruptedFiles.push(`${fileName}: ${corruption}`);
+      const state = handle.provider.querySync<Record<string, any>>(
+        "SELECT checksum, last_error, attempts FROM squadia_agency_json_exports WHERE company_id = ? AND file_name = ?",
+        [companyId, fileName],
+      ).rows[0];
+      if (state) {
+        exports[fileName] = {
+          checksum: String(state.checksum),
+          lastError: state.last_error === null || state.last_error === undefined ? null : String(state.last_error),
+          attempts: Number(state.attempts ?? 0),
+        };
+      }
+    }
     return {
       mode,
       companyScoped: true,
       databasePath: handle.filePath,
       openHandles: handles.size,
       counts: {
-        leads: handle.repo.listLeads(companyId, 1000).length,
-        projects: handle.repo.listProjects(companyId, 1000).length,
+        leads: handle.repo.listLeadsAll(companyId).length,
+        projects: handle.repo.listProjectsAll(companyId).length,
         approvals: handle.repo.listApprovals(companyId).length,
-        memory: handle.repo.listMemory(companyId, 1000).length,
-        operations: handle.repo.listOperationRecords(companyId, 2000).length,
+        memory: handle.repo.listMemoryAll(companyId).length,
+        operations: handle.repo.listOperationRecordsAll(companyId).length,
         deliverables: handle.records.count("deliverables", companyId),
         experiments: handle.records.count("experiments", companyId),
       },
+      corruptedFiles,
+      exports,
     };
   } catch (error) {
     return {
@@ -573,4 +885,5 @@ export function closeAgencyRepositoryHandles(): void {
     }
   }
   handles.clear();
+  corruptedLegacyFiles.clear();
 }

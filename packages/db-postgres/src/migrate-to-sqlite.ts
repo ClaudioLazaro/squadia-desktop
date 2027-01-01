@@ -99,6 +99,25 @@ export interface AgencyMigrationReport {
   migratedRows: number;
 }
 
+const MIGRATION_LEDGER_TABLE = "squadia_agency_migrations";
+const MIGRATION_ID = "pg_to_sqlite_v1";
+
+function checksumOfRows(rows: Record<AgencyTable, Array<Record<string, unknown>>>): {
+  counts: Record<AgencyTable, number>;
+  checksums: Record<AgencyTable, string>;
+  checksum: string;
+} {
+  const counts = {} as Record<AgencyTable, number>;
+  const checksums = {} as Record<AgencyTable, string>;
+  const digest = createHash("sha256");
+  for (const table of AGENCY_TABLES) {
+    counts[table] = rows[table].length;
+    checksums[table] = checksumRows(rows[table]);
+    digest.update(table).update(":").update(String(rows[table].length)).update(":").update(checksums[table]).update("\n");
+  }
+  return { counts, checksums, checksum: digest.digest("hex") };
+}
+
 export async function migrateAgencyToSqlite(options: {
   pg: PgQueryable;
   provider: SqliteDatabaseProvider | null;
@@ -117,11 +136,41 @@ export async function migrateAgencyToSqlite(options: {
   if (!options.provider) throw new Error("sqlite_provider_required_for_apply");
   const provider = options.provider;
   new AgencyRepository(provider); // ensures versioned schema/migrations exist
+  provider.runSync(`CREATE TABLE IF NOT EXISTS ${MIGRATION_LEDGER_TABLE} (
+    migration_id TEXT PRIMARY KEY,
+    source_checksum TEXT NOT NULL,
+    target_checksum TEXT NOT NULL,
+    migrated_rows INTEGER NOT NULL,
+    applied_at INTEGER NOT NULL
+  );`);
+
+  // Idempotent resume: an already-completed migration with the same source is a no-op.
+  const previous = provider.querySync<Record<string, unknown>>(
+    `SELECT source_checksum, target_checksum FROM ${MIGRATION_LEDGER_TABLE} WHERE migration_id = ?`,
+    [MIGRATION_ID],
+  ).rows[0];
+  if (previous) {
+    if (String(previous.source_checksum) !== source.checksum) {
+      throw new Error(`migration_already_applied_with_different_source:${String(previous.source_checksum)}`);
+    }
+    const current = readAgencyFromSqlite(provider);
+    if (current.checksum !== String(previous.target_checksum)) {
+      throw new Error(`migration_target_diverged:${current.checksum}`);
+    }
+    return {
+      dryRun: false,
+      source: { counts: source.counts, checksums: source.checksums, checksum: source.checksum },
+      target: { counts: current.counts, checksums: current.checksums, checksum: current.checksum },
+      migratedRows,
+    };
+  }
+
   // Non-destructive guard: refuse when the destination already has agency rows.
   for (const table of AGENCY_TABLES) {
     const existing = provider.querySync<{ total: number | string }>(`SELECT COUNT(*) AS total FROM ${table}`).rows[0];
     if (Number(existing?.total ?? 0) > 0) throw new Error(`target_not_empty:${table}`);
   }
+
   await provider.transaction((uow) => {
     for (const table of AGENCY_TABLES) {
       const columns = COLUMNS[table];
@@ -131,7 +180,26 @@ export async function migrateAgencyToSqlite(options: {
         uow.run(sql, columns.map((column) => row[column] as never));
       }
     }
+    // Verify counts + canonical SHA-256 BEFORE COMMIT: any mismatch rolls back
+    // the entire migration (no partially applied state).
+    const verifiedRows = {} as Record<AgencyTable, Array<Record<string, unknown>>>;
+    for (const table of AGENCY_TABLES) {
+      const columns = COLUMNS[table];
+      const result = uow.query<Record<string, unknown>>(
+        `SELECT ${columns.join(", ")} FROM ${table} ORDER BY company_id ASC, id ASC`,
+      );
+      verifiedRows[table] = result.rows.map((row) => normalizeRow(table, row));
+    }
+    const verified = checksumOfRows(verifiedRows);
+    if (verified.checksum !== source.checksum) {
+      throw new Error(`migration_checksum_mismatch:source=${source.checksum}:target=${verified.checksum}`);
+    }
+    uow.run(
+      `INSERT INTO ${MIGRATION_LEDGER_TABLE} (migration_id, source_checksum, target_checksum, migrated_rows, applied_at) VALUES (?, ?, ?, ?, ?)`,
+      [MIGRATION_ID, source.checksum, verified.checksum, migratedRows, Date.now()],
+    );
   });
+
   const target = readAgencyFromSqlite(provider);
   if (target.checksum !== source.checksum) {
     throw new Error(`migration_checksum_mismatch:source=${source.checksum}:target=${target.checksum}`);

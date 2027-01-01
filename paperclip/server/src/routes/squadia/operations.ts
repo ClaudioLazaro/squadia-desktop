@@ -139,10 +139,41 @@ export async function runIdempotentOperation<T>(
     assertRequestHashMatch(done.operation.requestHash, requestHash, "A chave de idempotência já está em uso com outro pedido.");
     return { operation: done.operation, result: done.result as T, replayed: true };
   }
-  const existing = readAgencyCollection<AgencyOperation>(AGENCY_OPERATIONS_FILE)
-    .find((row) => row.idempotencyKey === key);
-  if (existing) {
-    assertRequestHashMatch(existing.requestHash, requestHash, "A chave de idempotência já foi usada com parâmetros diferentes.");
+  // Lookup + insert happen inside one SQLite transaction (unique constraint on
+  // company_id/idempotency_key) so concurrent processes cannot create duplicates.
+  const begun = mutateAgencyCollection<AgencyOperation, { existing?: AgencyOperation; created?: AgencyOperation }>(
+    AGENCY_OPERATIONS_FILE,
+    (rows) => {
+      const existing = rows.find((row) => row.idempotencyKey === key);
+      if (existing) {
+        assertRequestHashMatch(existing.requestHash, requestHash, "A chave de idempotência já foi usada com parâmetros diferentes.");
+        return { rows, result: { existing } };
+      }
+      const now = agencyNow();
+      const created: AgencyOperation = {
+        id: agencyId("op"),
+        companyId: currentAgencyCompanyId(),
+        idempotencyKey: key,
+        action: input.action,
+        provider: input.provider,
+        resourceType: input.resourceType,
+        resourceId: input.resourceId?.trim() || null,
+        state: "requested",
+        requestHash,
+        requestSummary: input.requestSummary ?? {},
+        response: null,
+        error: null,
+        attempts: 1,
+        createdAt: now,
+        updatedAt: now,
+        confirmedAt: null,
+        reconciledAt: null,
+      };
+      return { rows: [created, ...rows], result: { created } };
+    },
+  );
+  if (begun.existing) {
+    const existing = begun.existing;
     if (existing.state === "confirmed" || existing.state === "reconciled") {
       squadiaTelemetry.increment("squadia.operations.replayed");
       return { operation: existing, result: existing.response as T, replayed: true };
@@ -156,30 +187,7 @@ export async function runIdempotentOperation<T>(
           : `Operação anterior falhou (${existing.error ?? "erro desconhecido"}); gere uma nova chave após corrigir o problema.`,
     );
   }
-
-  const operation = mutateAgencyCollection<AgencyOperation>(AGENCY_OPERATIONS_FILE, (rows) => {
-    const now = agencyNow();
-    const created: AgencyOperation = {
-      id: agencyId("op"),
-      companyId: currentAgencyCompanyId(),
-      idempotencyKey: key,
-      action: input.action,
-      provider: input.provider,
-      resourceType: input.resourceType,
-      resourceId: input.resourceId?.trim() || null,
-      state: "requested",
-      requestHash,
-      requestSummary: input.requestSummary ?? {},
-      response: null,
-      error: null,
-      attempts: 1,
-      createdAt: now,
-      updatedAt: now,
-      confirmedAt: null,
-      reconciledAt: null,
-    };
-    return { rows: [created, ...rows].slice(0, 1000), result: created };
-  });
+  const operation = begun.created!;
 
   const promise = (async () => {
     try {

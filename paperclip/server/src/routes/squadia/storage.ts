@@ -14,8 +14,12 @@ import {
   type ScheduledPost,
 } from "./types.js";
 import {
-  mergeAgencyCollection,
-  mirrorAgencyCollection,
+  assertLegacyAgencyJsonReadable,
+  isMirroredAgencyFile,
+  readCanonicalAgencyCollection,
+  replaceCanonicalAgencyCollection,
+  resolveAgencyRepositoryMode,
+  writeAgencyJsonSnapshot,
 } from "./agency-repository-bridge.js";
 
 export const INTEGRATIONS_FILE = "squadia-integrations.json";
@@ -852,23 +856,32 @@ export function readRecentAudit(limit = 100): AuditEntry[] {
 // ---------------------------------------------------------------------------
 
 export function loadLeads(): Lead[] {
-  const file=dataFile(LEADS_FILE);
-  let jsonRows: Lead[] = [];
-  if(fs.existsSync(file)) {
-    const list:unknown=JSON.parse(fs.readFileSync(file,"utf8"));
-    if(!Array.isArray(list))throw new Error("Arquivo de contatos inválido.");
-    jsonRows = list as Lead[];
-  }
+  const file = dataFile(LEADS_FILE);
   const companyId = currentSquadiaCompanyId();
-  if (!companyId) return jsonRows;
-  return mergeAgencyCollection(jsonRows, LEADS_FILE, companyId, resolveSquadiaDataDir());
+  if (companyId && isMirroredAgencyFile(LEADS_FILE) && resolveAgencyRepositoryMode() !== "off") {
+    assertLegacyAgencyJsonReadable(file, LEADS_FILE);
+    return readCanonicalAgencyCollection<Lead>(LEADS_FILE, companyId, resolveSquadiaDataDir());
+  }
+  const inspected = assertLegacyAgencyJsonReadable(file, LEADS_FILE);
+  return inspected.rows as Lead[];
 }
 
 export function saveLeads(leads: Lead[]): void {
-  writeFileAtomic(dataFile(LEADS_FILE), JSON.stringify(leads, null, 2), 0o600);
+  const file = dataFile(LEADS_FILE);
   const companyId = currentSquadiaCompanyId();
-  if (!companyId) return;
-  mirrorAgencyCollection(LEADS_FILE, companyId, resolveSquadiaDataDir(), leads);
+  if (companyId && isMirroredAgencyFile(LEADS_FILE) && resolveAgencyRepositoryMode() !== "off") {
+    const dataDir = resolveSquadiaDataDir();
+    assertLegacyAgencyJsonReadable(file, LEADS_FILE);
+    replaceCanonicalAgencyCollection(LEADS_FILE, companyId, dataDir, leads);
+    try {
+      writeAgencyJsonSnapshot(companyId, dataDir, LEADS_FILE, leads);
+    } catch (err) {
+      recordError("leads-export", err);
+    }
+    return;
+  }
+  assertLegacyAgencyJsonReadable(file, LEADS_FILE);
+  writeFileAtomic(file, JSON.stringify(leads, null, 2), 0o600);
 }
 
 export function createLead(

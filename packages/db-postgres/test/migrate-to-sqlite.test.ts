@@ -78,7 +78,9 @@ test("migrates agency data PG -> SQLite with dry-run, checksum validation, rollb
     assert.equal(sqliteRepo.getApproval("c1", "a1")?.status, "approved");
     assert.equal(sqliteRepo.getOperationByKey("c1", "k1")?.state, "completed");
 
-    await assert.rejects(() => migrateAgencyToSqlite({ pg: pgProvider!, provider: sqlite!, apply: true }), /target_not_empty:agency_leads/);
+    // Re-applying with the same source checksum is an idempotent no-op (resume).
+    const resumed = await migrateAgencyToSqlite({ pg: pgProvider!, provider: sqlite!, apply: true });
+    assert.equal(resumed.target!.checksum, resumed.source.checksum);
     assert.equal(readAgencyFromSqlite(sqlite).counts.agency_projects, 2);
 
     // Transactional rollback: a failing trigger aborts the migration and no partial rows remain.
