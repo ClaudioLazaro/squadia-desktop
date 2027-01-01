@@ -317,3 +317,28 @@ describe("job queue waiter notifications", () => {
     }
   });
 });
+
+
+describe("queue contract projection", () => {
+  it("lists contract records with unified states", async () => {
+    const { queue, cleanup } = await makeQueue({
+      executors: {
+        ok: async () => ({ done: true }),
+        fail: async () => { throw new CreativeError("boom", "falhou"); },
+      },
+    });
+    try {
+      const first = await queue.enqueue({ companyId: COMPANY_ID, toolName: "ok_tool", kind: "ok", params: { a: 1 } });
+      await queue.wait(first.id, 5000);
+      const second = await queue.enqueue({ companyId: COMPANY_ID, toolName: "fail_tool", kind: "fail", params: { b: 2 } });
+      await queue.wait(second.id, 5000);
+      const records = await queue.listContractRecords({ companyId: COMPANY_ID });
+      expect(records).toHaveLength(2);
+      const byId = new Map(records.map((record) => [record.id, record]));
+      expect(byId.get(first.id)).toMatchObject({ queue: "creative", kind: "ok", state: "succeeded", payload: { a: 1 } });
+      expect(byId.get(second.id)).toMatchObject({ kind: "fail", state: "failed", lastError: "falhou" });
+    } finally {
+      await cleanup();
+    }
+  });
+});
