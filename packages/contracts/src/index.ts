@@ -46,6 +46,8 @@ export interface TenantContext {
   userId?: string | null;
   requestId?: string | null;
   profile: RuntimeProfileName;
+  /** Optional company role carried by signed session tokens for RBAC. */
+  role?: "owner" | "admin" | "operator" | "viewer";
 }
 
 export type Result<T, E = Error> = { ok: true; value: T } | { ok: false; error: E };

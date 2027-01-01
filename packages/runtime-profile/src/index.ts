@@ -143,3 +143,9 @@ export * from "./rate-limit.ts";
 export * from "./auth.ts";
 
 export * from "./permissions.ts";
+
+export * from "./aws-sigv4.ts";
+export * from "./cloud-storage.ts";
+export * from "./cloud-secrets.ts";
+export * from "./session-auth.ts";
+export * from "./profile-adapters.ts";

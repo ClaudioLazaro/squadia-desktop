@@ -8,9 +8,11 @@
 import type { NextFunction, Request, Response } from "express";
 import {
   assertPermission,
+  isCompanyRole,
   type CompanyPermission,
   type CompanyRole,
 } from "@squadia/runtime-profile";
+import type { TenantContext } from "@squadia/contracts";
 import { normalizeHumanRole } from "../../services/company-member-roles.js";
 import { resolveSquadiaRuntimeProfile } from "../../services/squadia/runtime-profile.js";
 import { currentSquadiaCompanyId } from "./storage.js";
@@ -20,6 +22,7 @@ export type SquadiaActorAuthoritySource =
   | "local_implicit"
   | "instance_admin"
   | "membership"
+  | "session"
   | "agent";
 
 export interface SquadiaActorAuthority {
@@ -63,11 +66,19 @@ export function resolveSquadiaActorAuthority(
   req: Pick<Request, "actor">,
   companyId: string | null,
   env: Record<string, string | undefined> = process.env,
+  sessionTenant?: TenantContext | null,
 ): SquadiaActorAuthority | null {
   const profile = resolveSquadiaRuntimeProfile(env);
   const actor = req.actor;
   if (!actor || actor.type === "none") {
-    return profile === "desktop" ? { role: "owner", source: "desktop_implicit" } : null;
+    if (profile === "desktop") return { role: "owner", source: "desktop_implicit" };
+    if (sessionTenant && sessionTenant.companyId === companyId) {
+      return {
+        role: isCompanyRole(sessionTenant.role) ? sessionTenant.role : "operator",
+        source: "session",
+      };
+    }
+    return null;
   }
   if (actor.type === "board") {
     if (actor.source === "local_implicit") {
@@ -111,7 +122,8 @@ export function squadiaRbacMiddleware(
         return;
       }
       const companyId = currentSquadiaCompanyId();
-      const authority = resolveSquadiaActorAuthority(req, companyId, env);
+      const sessionTenant = (req as Request & { squadiaSessionTenant?: TenantContext }).squadiaSessionTenant ?? null;
+      const authority = resolveSquadiaActorAuthority(req, companyId, env, sessionTenant);
       if (!authority) {
         res.status(403).json({
           error: "Papel não reconhecido para esta operação.",
