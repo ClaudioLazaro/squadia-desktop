@@ -1988,6 +1988,42 @@ export class ComponentManager {
     };
   }
 
+  /** Reports managed component storage usage without following symlinks. */
+  async storageUsage(): Promise<{
+    componentsRoot: string;
+    totalBytes: number;
+    components: Array<{ componentId: string; bytes: number }>;
+  }> {
+    const root = this.layout.components;
+    const byComponent = new Map<string, number>();
+    const measure = async (dir: string, depth = 0): Promise<number> => {
+      if (depth > 10) return 0;
+      const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+      let bytes = 0;
+      for (const entry of entries) {
+        const full = path.join(dir, entry.name);
+        if (entry.isSymbolicLink()) {
+          bytes += (await stat(full).catch(() => null))?.size ?? 0;
+        } else if (entry.isDirectory()) {
+          bytes += await measure(full, depth + 1);
+        } else if (entry.isFile()) {
+          bytes += (await stat(full).catch(() => null))?.size ?? 0;
+        }
+      }
+      return bytes;
+    };
+    const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name === ".staging") continue;
+      const bytes = await measure(path.join(root, entry.name));
+      if (bytes > 0) byComponent.set(entry.name, bytes);
+    }
+    const components = [...byComponent.entries()]
+      .map(([componentId, bytes]) => ({ componentId, bytes }))
+      .sort((left, right) => right.bytes - left.bytes || left.componentId.localeCompare(right.componentId));
+    return { componentsRoot: root, totalBytes: components.reduce((sum, entry) => sum + entry.bytes, 0), components };
+  }
+
   async uninstallComponent(componentId: string): Promise<{ uninstalled: boolean; componentId: string; removedPath: string | null }> {
     const state = await this.getState(componentId);
     let trashPath: string | null = null;

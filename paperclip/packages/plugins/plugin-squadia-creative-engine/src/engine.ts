@@ -2690,10 +2690,12 @@ export class CreativeEngine {
 
   async componentsStatus(): Promise<JsonObject> {
     const components = await this.components.status();
+    const storage = await this.components.storageUsage();
     return {
       platform: this.components.platform,
       components,
       packs: packStatusFromComponents(components as unknown as Array<Record<string, unknown> & { id: string }>),
+      storage: { totalBytes: storage.totalBytes, components: storage.components },
     };
   }
 
