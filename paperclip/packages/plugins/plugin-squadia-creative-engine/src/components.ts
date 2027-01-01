@@ -6,7 +6,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { extractArchiveBuffer } from "./archive.js";
 import { CreativeError } from "./errors.js";
-import { downloadResumable } from "./component-download.js";
+import { createOfflineFetch, downloadResumable } from "./component-download.js";
 import { nowIso, type DataLayout } from "./paths.js";
 import { runProcess } from "./process-runner.js";
 import type { ComponentStateRow, CreativeDb } from "./types.js";
@@ -1051,6 +1051,7 @@ export class ComponentManager {
       fetchImpl?: typeof fetch;
       offlineArchivePath?: string;
       offlineFiles?: Record<string, string>;
+      offlineUrls?: Record<string, string>;
     } = {},
   ): Promise<{ installed: boolean; componentId: string; version: string; installPath: string; alreadyInstalled: boolean; status: ComponentStateRow }> {
     const entry = this.entryFor(componentId);
@@ -1239,16 +1240,17 @@ export class ComponentManager {
    */
   async installComponentFromOfflinePackage(
     componentId: string,
-    source: { archivePath?: string; files?: Record<string, string> },
+    source: { archivePath?: string; files?: Record<string, string>; urls?: Record<string, string> },
     options: { authorize?: boolean; onProgress?: (progress: InstallProgress) => void } = {},
   ): Promise<{ installed: boolean; componentId: string; version: string; installPath: string; alreadyInstalled: boolean; status: ComponentStateRow }> {
-    if (!source.archivePath && !(source.files && Object.keys(source.files).length > 0)) {
-      throw new CreativeError("offline_source_missing", "Informe archivePath ou files para instalar a partir de um pacote offline.");
+    if (!source.archivePath && !(source.files && Object.keys(source.files).length > 0) && !(source.urls && Object.keys(source.urls).length > 0)) {
+      throw new CreativeError("offline_source_missing", "Informe archivePath, files ou urls para instalar a partir de um pacote offline.");
     }
     return this.installComponent(componentId, {
       ...options,
       offlineArchivePath: source.archivePath,
       offlineFiles: source.files,
+      offlineUrls: source.urls,
     });
   }
 
@@ -1261,6 +1263,7 @@ export class ComponentManager {
       fetchImpl?: typeof fetch;
       offlineArchivePath?: string;
       offlineFiles?: Record<string, string>;
+      offlineUrls?: Record<string, string>;
     },
   ): Promise<ComponentStateRow> {
     const version = download.sha256 ? download.sha256.slice(0, 12) : `v-${Date.now()}`;
@@ -1269,7 +1272,9 @@ export class ComponentManager {
     const tmpDir = path.join(this.layout.tmp, `${entry.id}-${version}-${process.pid}`);
     await mkdir(stagingDir, { recursive: true });
     await mkdir(tmpDir, { recursive: true });
-    const fetchImpl = options.fetchImpl ?? this.fetchImpl;
+    const fetchImpl = options.offlineUrls && Object.keys(options.offlineUrls).length > 0
+      ? createOfflineFetch(options.offlineUrls)
+      : options.fetchImpl ?? this.fetchImpl;
     const progress = (phase: InstallProgress["phase"], percent: number, message: string) =>
       options.onProgress?.({ phase, percent, message });
 
@@ -1285,6 +1290,9 @@ export class ComponentManager {
       }
       if (download.archive === "files" && options.offlineFiles && Object.keys(options.offlineFiles).length === 0) {
         throw new CreativeError("offline_source_missing", "Nenhum arquivo offline informado.");
+      }
+      if (options.offlineUrls && Object.keys(options.offlineUrls).length === 0) {
+        throw new CreativeError("offline_source_missing", "Nenhuma URL offline informada.");
       }
       if (download.runtime && options.offlineArchivePath) {
         const runtimeKind = (download.runtime as { kind?: string }).kind ?? "unknown";
@@ -1450,13 +1458,13 @@ export class ComponentManager {
         componentId: entry.id,
         version,
         installPath: finalDir,
-        installSource: options.offlineArchivePath ? `offline:${path.basename(options.offlineArchivePath)}` : options.offlineFiles ? "offline:files" : download.url,
+        installSource: options.offlineArchivePath ? `offline:${path.basename(options.offlineArchivePath)}` : options.offlineFiles ? "offline:files" : options.offlineUrls ? "offline:urls" : download.url,
         sha256: primarySha,
         license: entry.license,
         status: "installed",
         metadata: {
           ...metadata,
-          ...(options.offlineArchivePath || options.offlineFiles ? { offlinePackage: true } : {}),
+          ...(options.offlineArchivePath || options.offlineFiles || options.offlineUrls ? { offlinePackage: true } : {}),
           title: entry.title,
           kind: entry.kind,
           platform: this.platformKey,

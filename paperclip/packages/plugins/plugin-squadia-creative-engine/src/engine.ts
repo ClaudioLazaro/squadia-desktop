@@ -2710,6 +2710,11 @@ export class CreativeEngine {
         .filter(([, value]) => typeof value === "string" && value.trim().length > 0)
         .map(([name, value]) => [name, String(value)]),
     );
+    const offlineUrls = Object.fromEntries(
+      Object.entries(asRecord(params.offlineUrls))
+        .filter(([url, value]) => /^https:\/\//i.test(url) && typeof value === "string" && value.trim().length > 0)
+        .map(([url, value]) => [url, String(value)]),
+    );
     return this.enqueueAndWait(
       "components.install",
       "creative_components_install",
@@ -2720,6 +2725,7 @@ export class CreativeEngine {
         waitMs: params.waitMs,
         ...(offlineArchivePath ? { offlineArchivePath } : {}),
         ...(Object.keys(offlineFiles).length > 0 ? { offlineFiles } : {}),
+        ...(Object.keys(offlineUrls).length > 0 ? { offlineUrls } : {}),
       },
       runCtx,
       { timeoutMs: 30 * 60_000 },
@@ -8311,7 +8317,12 @@ export class CreativeEngine {
         .filter(([, value]) => typeof value === "string" && value.trim().length > 0)
         .map(([name, value]) => [name, String(value)]),
     );
-    const hasOfflineSource = Boolean(offlineArchivePath) || Object.keys(offlineFiles).length > 0;
+    const offlineUrls = Object.fromEntries(
+      Object.entries(asRecord(params.offlineUrls))
+        .filter(([, value]) => typeof value === "string" && value.trim().length > 0)
+        .map(([url, value]) => [url, String(value)]),
+    );
+    const hasOfflineSource = Boolean(offlineArchivePath) || Object.keys(offlineFiles).length > 0 || Object.keys(offlineUrls).length > 0;
     if (hasOfflineSource && asBool(params.authorize) !== true) {
       throw new CreativeError(
         "authorization_required",
@@ -8327,6 +8338,7 @@ export class CreativeEngine {
       },
       ...(offlineArchivePath ? { offlineArchivePath } : {}),
       ...(Object.keys(offlineFiles).length > 0 ? { offlineFiles } : {}),
+      ...(Object.keys(offlineUrls).length > 0 ? { offlineUrls } : {}),
     });
     ctx.job.issueId;
     return {
