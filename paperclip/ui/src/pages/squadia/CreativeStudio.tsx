@@ -704,6 +704,26 @@ export function CreativeStudio() {
     }
   }, [companyId, componentInstalling, componentInstallAuthorize, pollVideoJob, loadComponents, showNotice, tr]);
 
+  const upgradeComponent = useCallback(async (componentId: string) => {
+    if (!companyId || componentInstalling) return;
+    if (!componentInstallAuthorize) {
+      showNotice("err", tr("Autorize a atualização do componente antes de continuar."));
+      return;
+    }
+    setComponentInstalling(true);
+    try {
+      const response = await creativeStudioApi.installComponent(companyId, componentId, true, "install");
+      showNotice("ok", tr("Atualizando componente {{component}}...", { component: componentId }));
+      pollVideoJob(response.jobId, async () => {
+        await loadComponents();
+        showNotice("ok", tr("Componente {{component}} verificado/atualizado.", { component: componentId }));
+      });
+    } catch (err) {
+      setComponentInstalling(false);
+      showNotice("err", errorMessage(err));
+    }
+  }, [companyId, componentInstalling, componentInstallAuthorize, pollVideoJob, loadComponents, showNotice, tr]);
+
   const uninstallComponent = useCallback(async (componentId: string) => {
     if (!companyId || componentInstalling) return;
     if (!componentInstallAuthorize) {
@@ -3056,6 +3076,14 @@ export function CreativeStudio() {
                     {componentStorage.components.slice(0, 8).map((entry) => (
                       <span key={entry.componentId} className="inline-flex items-center gap-1.5 rounded-md border border-border/70 px-1.5 py-0.5">
                         <span>{entry.componentId} · {formatComponentBytes(entry.bytes)}</span>
+                        <button
+                          type="button"
+                          onClick={() => void upgradeComponent(entry.componentId)}
+                          disabled={componentInstalling || !componentInstallAuthorize}
+                          className="rounded px-1 text-[10px] font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {tr("Atualizar")}
+                        </button>
                         <button
                           type="button"
                           onClick={() => void uninstallComponent(entry.componentId)}
