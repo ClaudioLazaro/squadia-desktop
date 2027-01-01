@@ -168,6 +168,14 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function formatComponentBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 MB";
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${Math.round(bytes)} B`;
+}
+
 function evalEasing(name: string | undefined, t: number): number {
   const x = Math.max(0, Math.min(1, t));
   switch (name) {
@@ -469,6 +477,7 @@ export function CreativeStudio() {
   const [videoCompareResult, setVideoCompareResult] = useState<Record<string, unknown> | null>(null);
   const [analysisAssetUrls, setAnalysisAssetUrls] = useState<Record<string, string>>({});
   const [reavideoInstalled, setReavideoInstalled] = useState<boolean | null>(null);
+  const [componentStorage, setComponentStorage] = useState<{ totalBytes: number; components: Array<{ componentId: string; bytes: number }> } | null>(null);
   const [componentInstallAuthorize, setComponentInstallAuthorize] = useState(false);
   const [componentInstalling, setComponentInstalling] = useState(false);
   const stageRef = useRef<Konva.Stage | null>(null);
@@ -601,8 +610,10 @@ export function CreativeStudio() {
     try {
       const response = await creativeStudioApi.listComponents(companyId);
       setReavideoInstalled(response.components.some((component) => component.componentId === "reavideo" && component.status === "installed"));
+      setComponentStorage(response.storage ?? null);
     } catch {
       setReavideoInstalled(null);
+      setComponentStorage(null);
     }
   }, [companyId]);
 
@@ -3010,6 +3021,27 @@ export function CreativeStudio() {
                 </div>
               )}
             </section>
+            {componentStorage && (
+              <section className="rounded-xl border border-border bg-card px-3 py-2 text-xs shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">{tr("Componentes gerenciados")}</span>
+                  <span className="text-muted-foreground">
+                    {componentStorage.components.length > 0
+                      ? tr("{{count}} instalados · {{size}} em disco", { count: componentStorage.components.length, size: formatComponentBytes(componentStorage.totalBytes) })
+                      : tr("Nenhum componente opcional instalado · {{size}} em disco", { size: formatComponentBytes(componentStorage.totalBytes) })}
+                  </span>
+                </div>
+                {componentStorage.components.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
+                    {componentStorage.components.slice(0, 8).map((entry) => (
+                      <span key={entry.componentId} className="rounded-md border border-border/70 px-1.5 py-0.5">
+                        {entry.componentId} · {formatComponentBytes(entry.bytes)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
             {reavideoInstalled === false && (
               <section className="rounded-2xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">

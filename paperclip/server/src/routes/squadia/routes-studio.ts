@@ -7,6 +7,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import type { Request, Response, Router } from "express";
 import { SquadiaError, sendError } from "./errors.js";
+import { measureComponentsStorage } from "./components-storage.js";
 
 const NAMESPACE = "plugin_squadia_creative_55108a1ae6";
 const T = {
@@ -1701,6 +1702,7 @@ export function registerStudioRoutes(router: Router, db?: Db): void {
         if (isTableMissing(err)) return [];
         throw err;
       });
+      const storage = await measureComponentsStorage(path.join(resolveCreativeDataDir(), "components"));
       res.json({
         components: rows.map((row) => ({
           componentId: String(row.component_id),
@@ -1715,6 +1717,7 @@ export function registerStudioRoutes(router: Router, db?: Db): void {
         catalog: [
           { id: "reavideo", title: "ReaVideo (inteligência audiovisual local)", requiresAuthorization: true, approxBytes: 720000000 },
         ],
+        storage,
       });
     }, res);
   });
@@ -1726,9 +1729,31 @@ export function registerStudioRoutes(router: Router, db?: Db): void {
       const componentId = asString(body.componentId).trim();
       if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(componentId)) throw new SquadiaError(400, "componentId inválido.");
       const action = asString(body.action) === "uninstall" || body.uninstall === true ? "uninstall" : "install";
+      const offlineArchivePath = (asString(body.offlineArchivePath) || asString(body.archivePath)).trim();
+      const offlineFiles = Object.fromEntries(
+        Object.entries(asRecord(body.offlineFiles))
+          .filter(([, value]) => typeof value === "string" && value.trim().length > 0)
+          .map(([name, value]) => [name, String(value)]),
+      );
+      const offlineUrls = Object.fromEntries(
+        Object.entries(asRecord(body.offlineUrls))
+          .filter(([url, value]) => /^https:\/\//i.test(url) && typeof value === "string" && value.trim().length > 0)
+          .map(([url, value]) => [url, String(value)]),
+      );
+      const hasOfflineSource = Boolean(offlineArchivePath) || Object.keys(offlineFiles).length > 0 || Object.keys(offlineUrls).length > 0;
+      if (hasOfflineSource && body.authorize !== true) {
+        throw new SquadiaError(400, "Instalação a partir de pacote offline exige authorize=true e confirmação do usuário.");
+      }
       const jobId = randomUUID();
       const now = nowIso();
-      const jobParams = { componentId, action, authorize: body.authorize === true };
+      const jobParams = {
+        componentId,
+        action,
+        authorize: body.authorize === true,
+        ...(offlineArchivePath ? { offlineArchivePath } : {}),
+        ...(Object.keys(offlineFiles).length > 0 ? { offlineFiles } : {}),
+        ...(Object.keys(offlineUrls).length > 0 ? { offlineUrls } : {}),
+      };
       await database.execute(sql`
         insert into ${sql.raw(T.jobs)}
           (id, company_id, issue_id, project_id, run_id, agent_id, tool_name, kind, status, progress, progress_label, params, result, error, error_code, attempts, max_attempts, timeout_ms, cancel_requested, work_dir, created_at, started_at, finished_at, updated_at)
