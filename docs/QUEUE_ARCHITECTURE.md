@@ -36,11 +36,13 @@ Status: **Fase 8 iniciada** — contrato em `packages/contracts`, adaptador dur�
   - `cancel` cooperativo: jobs em execução recebem `cancelRequested=1` (executor deve consultar `isCancelRequested`/`job.cancelRequested` e encerrar), jobs enfileirados são cancelados imediatamente;
   - `recoverExpired` recupera leases expirados (expiração inclusiva `<= now`) para `retrying` ou `dead_letter`; `events`, `listOutbox`, `markOutboxPublished` e `metrics` para diagnóstico;
 - Testes `packages/queue/test/queue.test.ts` (9): idempotência, agendamento/prioridade, fencing/lease stealing, retry/DLQ, dependências, cancelamento, recuperação, limite por empresa, outbox transacional + eventos/métricas.
+- `packages/queue/src/worker.ts` (`JobWorker`): executa jobs com `ResourceManager` (lease por tipo/empresa antes do handler; indisponível → `fail` retryable `resource_unavailable:<kind>` com backoff), heartbeat de lease periódico (perda de lease → aborta handler e não commita), polling de cancelamento cooperativo (aborta e chama `markCanceled` somente quando solicitado), timeout por job (retryable `job_timeout`), completion/outbox fencing e `drain` limitado; `markCanceled` adicionado ao adaptador.
+- Testes `packages/queue/test/worker.test.ts` (5): sucesso/outbox, retry/não-retryable/DLQ, cancelamento cooperativo, orçamento de recursos, timeout/drain limitado.
 - Benchmark inicial: `docs/evidence/sqlite-node-benchmark-2026-12-31.json` (2000 jobs: enqueue ~21,2k ops/s; claim+complete ~2,4k ops/s em Node v26.7, Linux x64 — não representa o workload completo).
 
 ## Pendências explícitas da Fase 8
 
 - Adaptador PostgreSQL e migração de `creative_jobs`/`agent_wakeup_requests`/`heartbeat_runs`/Native Runtime atrás do contrato (os fluxos atuais continuam usando seus mecanismos existentes; nenhum dado foi migrado).
-- Integração do claim com `ResourceManager` em processos (o limite por empresa/fila já existe; o worker deve adquirir lease de recurso antes de render/inferência).
+- Integrar `JobWorker` aos workers reais do Creative Engine/Native Runtime (o worker genérico + ResourceManager já existem e passam testes; os processos atuais ainda não foram migrados para ele).
 - Reconciliação de efeitos externos incertos (`unknown` não reenfileira automaticamente) e consumo do outbox pelo EventBus; timeout por etapa/checkpoint no executor.
 - Testes de crash/suspensão reais em processo separado e benchmark PostgreSQL vs SQLite.
