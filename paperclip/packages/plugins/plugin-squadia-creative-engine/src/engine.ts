@@ -88,6 +88,7 @@ import { CreativeError, errorMessageOf, serializeError } from "./errors.js";
 import { ResourceManager, type ResourceKind } from "../../../../../packages/resource-manager/src/index.js";
 import { packStatusFromComponents } from "./component-packs.js";
 import { RenderManager } from "./render-manager.js";
+import { LocalTelemetry } from "../../../../../packages/observability/src/index.js";
 import { artifactSummary, asArray, asBool, asNumber, asRecord, asString, assetSummaryLite, extensionFor, parseBrandRecord, textValue, truncateText } from "./engine-utils.js";
 import { asVec3Safe, hfArr, hfRec, kf, resolveHyperframesPaletteFromBrand, round2, roundMsToSeconds } from "./hyperframes-helpers.js";
 import { encodeImage, editImage, type CompositeLayer, type ImageOperationInput, type OutputImageFormat } from "./image-ops.js";
@@ -337,6 +338,7 @@ export class CreativeEngine {
   readonly queue: JobQueue;
   readonly resources: ResourceManager;
   readonly renderManager: RenderManager;
+  readonly telemetry: LocalTelemetry;
   readonly env: NodeJS.ProcessEnv;
   readonly logger: HostBridge["logger"];
   private pollTimer: NodeJS.Timeout | null = null;
@@ -379,6 +381,7 @@ export class CreativeEngine {
     this.registerExecutors(executors);
     this.resources = new ResourceManager({ env: this.env });
     this.renderManager = new RenderManager(this.resources);
+    this.telemetry = new LocalTelemetry();
     const envConcurrency = Number(this.env.SQUADIA_CREATIVE_CONCURRENCY);
     const concurrency = options.concurrency
       ?? (Number.isFinite(envConcurrency) && envConcurrency > 0 ? envConcurrency : this.resources.limits.creative);
@@ -389,6 +392,7 @@ export class CreativeEngine {
       concurrency,
       logger: this.logger,
       pollIntervalMs: options.pollIntervalMs,
+      telemetry: this.telemetry,
       tryAcquireResource: (job) => this.renderManager.tryAcquire({ id: job.id, kind: job.kind, companyId: job.companyId }),
     });
   }
@@ -2601,6 +2605,7 @@ export class CreativeEngine {
       hardware: hardwareProfile as unknown as JsonObject,
       capabilityReport,
       resourceManager: (() => { this.resources.refresh(); return this.resources.diagnostics() as unknown as JsonObject; })(),
+      telemetry: this.telemetry.snapshot(),
       gatewayProviders: describeGatewayProviders(config) as unknown as JsonObject[],
       studio: {
         renderer: "skia (@napi-rs/canvas)",

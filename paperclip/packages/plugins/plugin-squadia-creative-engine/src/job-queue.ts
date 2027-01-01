@@ -11,6 +11,7 @@ import { newId, nowIso, type DataLayout } from "./paths.js";
 import type { CreativeDb, HostLogger, JobPatch, JobRow, JsonObject } from "./types.js";
 import { creativeJobToContract } from "./job-contract.js";
 import type { JobRecord } from "../../../../../packages/contracts/src/index.js";
+import type { LocalTelemetry } from "../../../../../packages/observability/src/index.js";
 
 export interface JobExecutionContext {
   job: JobRow;
@@ -44,6 +45,7 @@ export interface JobQueueOptions {
   pollIntervalMs?: number;
   /** Fallback polling interval when waiting for a job if no completion notification arrives. */
   waitFallbackMs?: number;
+  telemetry?: LocalTelemetry;
   /** Optional shared resource lease; null means "no capacity now, retry later". */
   tryAcquireResource?: (job: JobRow) => { release(): void } | null;
 }
@@ -66,6 +68,7 @@ export class JobQueue {
   private readonly logger?: HostLogger;
   private readonly pollIntervalMs: number;
   private readonly waitFallbackMs: number;
+  private readonly telemetry?: LocalTelemetry;
   private readonly waiters = new Map<string, Set<() => void>>();
   private readonly tryAcquireResource?: (job: JobRow) => { release(): void } | null;
   private readonly active = new Map<string, ActiveJob>();
@@ -83,6 +86,7 @@ export class JobQueue {
     this.logger = options.logger;
     this.pollIntervalMs = options.pollIntervalMs ?? 150;
     this.waitFallbackMs = Math.max(this.pollIntervalMs, options.waitFallbackMs ?? 1000);
+    this.telemetry = options.telemetry;
     this.tryAcquireResource = options.tryAcquireResource;
   }
 
@@ -231,6 +235,8 @@ export class JobQueue {
     };
     await this.db.insertJob(job);
     await this.addEvent(job.id, "info", "Job enfileirado", { kind: job.kind });
+    this.telemetry?.increment("creative.jobs.enqueued", 1);
+    this.telemetry?.gauge("creative.jobs.active", this.active.size);
     this.kick();
     return job;
   }
@@ -403,6 +409,7 @@ export class JobQueue {
       active.releaseResource?.();
       active.releaseResource = undefined;
       this.active.delete(job.id);
+      this.telemetry?.gauge("creative.jobs.active", this.active.size);
       this.notifyWaiters(job.id);
       this.kick();
     });
@@ -489,6 +496,7 @@ export class JobQueue {
     if (fields.error !== undefined) patch.error = fields.error;
     if (fields.errorCode !== undefined) patch.errorCode = fields.errorCode;
     await this.updateJob(jobId, patch, false);
+    this.telemetry?.increment(`creative.jobs.${status}`, 1);
   }
 
   /** Wait until no local job is active and no queued job remains (tests/tools). */
