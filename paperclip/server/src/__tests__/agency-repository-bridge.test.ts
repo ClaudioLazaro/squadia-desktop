@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgencyRepository, SqliteDatabaseProvider } from "@squadia/db-sqlite";
+import { AgencyRepository, SqliteDatabaseProvider, SqliteRecordRepository } from "@squadia/db-sqlite";
 import {
   closeAgencyRepositoryHandles,
   AGENCY_REPOSITORY_DB_FILE,
@@ -11,6 +11,7 @@ import {
   resolveAgencyRepositoryMode,
 } from "../routes/squadia/agency-repository-bridge.js";
 import {
+  mutateAgencyCollection,
   readAgencyCollection,
 } from "../routes/squadia/agency-store.js";
 import {
@@ -252,5 +253,38 @@ describe("agency repository dual-read/dual-write bridge", () => {
     expect(fs.existsSync(path.join(companyDir, AGENCY_REPOSITORY_DB_FILE))).toBe(false);
     // readAgencyCollection still works through JSON when the mirror is off.
     expect(runWithSquadiaCompany(COMPANY_A, () => readAgencyCollection("agency-projects.json"))).toHaveLength(1);
+  });
+
+  it("mirrors deliverables and experiments in the generic record repository with dual-read fallback", () => {
+    const deliverable = { id: "del_1", title: "Copy aprovada", status: "draft", updatedAt: "2027-01-01T13:00:00.000Z", body: "x" };
+    const experiment = { id: "exp_1", name: "Teste A/B", status: "running", updatedAt: "2027-01-01T13:05:00.000Z" };
+    runWithSquadiaCompany(COMPANY_A, () => {
+      mutateAgencyCollection("agency-deliverables.json", () => ({ rows: [deliverable], result: deliverable }));
+      mutateAgencyCollection("agency-experiments.json", () => ({ rows: [experiment], result: experiment }));
+    });
+    const companyDir = companySquadiaDataDir(COMPANY_A, tmpDir);
+    const dbPath = path.join(companyDir, AGENCY_REPOSITORY_DB_FILE);
+    const provider = new SqliteDatabaseProvider(dbPath);
+    try {
+      const records = new SqliteRecordRepository(provider);
+      expect(records.get("deliverables", COMPANY_A, "del_1")).toMatchObject({ title: "Copy aprovada" });
+      expect(records.get("experiments", COMPANY_A, "exp_1")).toMatchObject({ name: "Teste A/B" });
+    } finally {
+      void provider.close();
+    }
+    // Repository fallback when the JSON files disappear.
+    fs.rmSync(path.join(companyDir, "agency-deliverables.json"));
+    fs.rmSync(path.join(companyDir, "agency-experiments.json"));
+    expect(runWithSquadiaCompany(COMPANY_A, () => readAgencyCollection<{ id: string }>("agency-deliverables.json")).map((row) => row.id))
+      .toEqual(["del_1"]);
+    expect(runWithSquadiaCompany(COMPANY_A, () => readAgencyCollection<{ id: string }>("agency-experiments.json")).map((row) => row.id))
+      .toEqual(["exp_1"]);
+    expect(runWithSquadiaCompany(COMPANY_A, () => readAgencyCollection<{ status: string }>("agency-deliverables.json"))[0]?.status).toBe("draft");
+    // Deletions propagate to the record repository mirror.
+    runWithSquadiaCompany(COMPANY_A, () => {
+      mutateAgencyCollection("agency-deliverables.json", () => ({ rows: [], result: null }));
+    });
+    const diagnostics = agencyRepositoryDiagnostics(COMPANY_A, companyDir);
+    expect(diagnostics.counts).toMatchObject({ deliverables: 0, experiments: 1 });
   });
 });
