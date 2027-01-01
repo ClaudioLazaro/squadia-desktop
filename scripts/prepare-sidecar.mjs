@@ -26,6 +26,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveRuntimePackagingMode } from "./packaging/runtime-packaging.mjs";
 import { writeRuntimeManifest } from "./packaging/runtime-manifest.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -323,6 +324,7 @@ function main() {
   const skipBuild = args.has("--skip-build");
   const keepHeavyAgents = args.has("--keep-heavy-agents");
   const keepUnpacked = args.has("--keep-unpacked");
+  const packagingMode = resolveRuntimePackagingMode(process.env);
 
   for (const step of paperclipBuildSteps(PAPERCLIP_DIR, { skipBuild })) {
     run(step.command, step.args, step.options);
@@ -343,9 +345,14 @@ function main() {
     "build",
   ]);
 
+  if (packagingMode === "bundle") {
+    run("pnpm", ["--dir", PAPERCLIP_DIR, "--filter", "@paperclipai/server", "run", "build:runtime"]);
+  }
+
   fs.mkdirSync(RESOURCES_DIR, { recursive: true });
   fs.rmSync(TARGET_DIR, { recursive: true, force: true });
   stageWorkspaceMirror();
+  console.log(`Runtime packaging mode: ${packagingMode}.`);
 
   if (!keepHeavyAgents) {
     const { removed, bytesFreed, danglingLinks } = pruneMirror(TARGET_DIR);
@@ -362,6 +369,7 @@ function main() {
       arch: process.arch,
       runtimeVersion: process.env.SQUADIA_APP_VERSION ?? null,
       nodeVersion: process.version,
+      packagingMode,
     }, { shouldExclude: (rel) => rel === "runtime-manifest.json" || /(^|\/)node_modules\/(typescript|vitest|eslint|prettier|playwright|storybook)(\/|$)/.test(rel) });
     console.log(`Runtime manifest: ${manifest.fileCount} files, ${formatMb(manifest.totalBytes)} (opt-in SQUADIA_RUNTIME_MANIFEST=1).`);
   }

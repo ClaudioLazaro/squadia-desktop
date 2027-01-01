@@ -166,8 +166,17 @@ pub fn extract_runtime_archive(
                 archive_path.display()
             )
         })?;
-        if !dest.join("server").join("dist").join("index.js").is_file() {
-            return Err("Runtime extraído não contém server/dist/index.js.".to_string());
+        let has_dist_entry = dest.join("server").join("dist").join("index.js").is_file();
+        let has_bundle_entry = dest
+            .join("server")
+            .join("dist-runtime")
+            .join("index.mjs")
+            .is_file();
+        if !has_dist_entry && !has_bundle_entry {
+            return Err(
+                "Runtime extraído não contém server/dist/index.js nem server/dist-runtime/index.mjs."
+                    .to_string(),
+            );
         }
         verify_runtime_manifest(dest)?;
         fs::write(dest.join(RUNTIME_VERSION_MARKER), version)
@@ -191,7 +200,13 @@ fn ensure_extracted_runtime(app: &AppHandle, data_dir: &Path) -> Result<Option<P
     let marker_ok = fs::read_to_string(target.join(RUNTIME_VERSION_MARKER))
         .map(|value| value.trim() == version)
         .unwrap_or(false);
-    if marker_ok && target.join("server").join("dist").join("index.js").is_file() {
+    let extracted_entry_ok = target.join("server").join("dist").join("index.js").is_file()
+        || target
+            .join("server")
+            .join("dist-runtime")
+            .join("index.mjs")
+            .is_file();
+    if marker_ok && extracted_entry_ok {
         return Ok(Some(target));
     }
 
@@ -443,6 +458,7 @@ pub fn resolve_node_binary(app: &AppHandle) -> PathBuf {
 
 fn server_command(node_bin: &Path, paperclip_root: &Path) -> Result<Command, String> {
     let server_dir = paperclip_root.join("server");
+    let bundle_entry = server_dir.join("dist-runtime").join("index.mjs");
     let dist_entry = server_dir.join("dist").join("index.js");
     let src_entry = server_dir.join("src").join("index.ts");
     let tsx_loader = server_dir
@@ -450,6 +466,12 @@ fn server_command(node_bin: &Path, paperclip_root: &Path) -> Result<Command, Str
         .join("tsx")
         .join("dist")
         .join("loader.mjs");
+
+    if bundle_entry.is_file() {
+        let mut c = Command::new(node_bin);
+        c.arg("dist-runtime/index.mjs").current_dir(&server_dir);
+        return Ok(c);
+    }
 
     if tsx_loader.is_file() && dist_entry.is_file() {
         let mut c = Command::new(node_bin);
@@ -601,6 +623,28 @@ mod tests {
         assert!(candidates.contains(&PathBuf::from("/opt/squadia/resources/paperclip")));
         assert!(candidates.contains(&PathBuf::from("/opt/squadia/_up_/paperclip")));
         assert!(candidates.contains(&PathBuf::from("/opt/squadia/_up_/resources/paperclip")));
+    }
+
+    #[test]
+    fn server_command_prefers_bundled_runtime_entry_when_present() {
+        let base = std::env::temp_dir().join(format!("squadia-bundle-entry-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let server_dir = base.join("server");
+        fs::create_dir_all(server_dir.join("dist-runtime")).unwrap();
+        fs::create_dir_all(server_dir.join("dist")).unwrap();
+        fs::create_dir_all(server_dir.join("node_modules/tsx/dist")).unwrap();
+        fs::write(server_dir.join("dist-runtime/index.mjs"), "// bundle").unwrap();
+        fs::write(server_dir.join("dist/index.js"), "// dist").unwrap();
+        fs::write(server_dir.join("node_modules/tsx/dist/loader.mjs"), "// loader").unwrap();
+
+        let cmd = server_command(Path::new("/usr/bin/node"), &base).unwrap();
+        let args: Vec<String> = cmd
+            .get_args()
+            .map(|arg| arg.to_string_lossy().to_string())
+            .collect();
+        assert_eq!(args, vec!["dist-runtime/index.mjs"]);
+
+        fs::remove_dir_all(&base).ok();
     }
 
     #[test]
