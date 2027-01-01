@@ -645,7 +645,6 @@ export const SQUADIA_TEXT: Record<string, Entry> = {
   "Componente ReaVideo instalado. Envie um vídeo autorizado para analisar.": { en: "ReaVideo component installed. Upload an authorized video to analyze.", es: "Componente ReaVideo instalado. Sube un video autorizado para analizar." },
   "Componente ReaVideo não instalado": { en: "ReaVideo component not installed", es: "Componente ReaVideo no instalado" },
   "Componentes gerenciados": { en: "Managed components", es: "Componentes gestionados" },
-  "Atualizar": { en: "Update", es: "Actualizar" },
   "Autorize a atualização do componente antes de continuar.": { en: "Authorize component update before continuing.", es: "Autoriza la actualización del componente antes de continuar." },
   "Atualizando componente {{component}}...": { en: "Updating component {{component}}...", es: "Actualizando componente {{component}}..." },
   "Componente {{component}} verificado/atualizado.": { en: "Component {{component}} verified/updated.", es: "Componente {{component}} verificado/actualizado." },
