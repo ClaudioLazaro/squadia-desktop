@@ -21,7 +21,8 @@
     "migrate:agency:pg-to-sqlite": "node scripts/migrate-agency-pg-to-sqlite.mjs",
     "agency:export": "node scripts/agency-export-sqlite.mjs export",
     "agency:import": "node scripts/agency-export-sqlite.mjs import",
-    "components:offline-plan": "node scripts/component-offline-plan.mjs"
+    "components:offline-plan": "node scripts/component-offline-plan.mjs",
+    "components:offline-pack": "node scripts/component-offline-pack.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.5.0"
