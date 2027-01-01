@@ -1080,7 +1080,10 @@ export class ComponentManager {
       } else {
         valid = Boolean(await this.stateBinariesValid(existing));
       }
-      if (valid) {
+      const currentDownload = entry.platforms[this.platformKey];
+      const desiredSha = currentDownload?.sha256 ?? currentDownload?.files?.[0]?.sha256 ?? null;
+      const matchesCatalog = !desiredSha || existing.sha256 === desiredSha;
+      if (valid && matchesCatalog) {
         return {
           installed: true,
           componentId,
@@ -1442,6 +1445,7 @@ export class ComponentManager {
         metadata.binaries = {};
       }
 
+      const previousState = await this.getState(entry.id).catch(() => null);
       const row: ComponentStateRow = {
         componentId: entry.id,
         version,
@@ -1462,6 +1466,13 @@ export class ComponentManager {
         updatedAt: nowIso(),
       };
       await this.saveState(row);
+      if (previousState?.installPath && previousState.installPath !== finalDir) {
+        const componentsRoot = `${path.resolve(this.layout.components)}${path.sep}`;
+        const previousResolved = path.resolve(previousState.installPath);
+        if (previousResolved.startsWith(componentsRoot) && previousResolved !== path.resolve(finalDir)) {
+          await rm(previousState.installPath, { recursive: true, force: true }).catch(() => undefined);
+        }
+      }
       progress("finalize", 100, `${entry.id} instalado`);
       return row;
     } catch (err) {
@@ -1979,18 +1990,41 @@ export class ComponentManager {
 
   async uninstallComponent(componentId: string): Promise<{ uninstalled: boolean; componentId: string; removedPath: string | null }> {
     const state = await this.getState(componentId);
+    let trashPath: string | null = null;
     if (state?.installPath) {
-      await rm(state.installPath, { recursive: true, force: true }).catch(() => undefined);
+      const exists = await stat(state.installPath).then((info) => info.isDirectory()).catch(() => false);
+      if (exists) {
+        trashPath = `${state.installPath}.uninstalling-${process.pid}-${Date.now()}`;
+        try {
+          await rename(state.installPath, trashPath);
+        } catch (err) {
+          throw new CreativeError(
+            "component_uninstall_failed",
+            `Falha ao preparar a desinstalação de ${componentId}: ${(err as Error).message}`,
+            { componentId },
+          );
+        }
+      }
     }
+    const restore = async () => {
+      if (!trashPath || !state?.installPath) return;
+      await rename(trashPath, state.installPath).catch(() => undefined);
+    };
     if (this.db) {
       try {
         await this.db.removeComponent(componentId);
-        return { uninstalled: true, componentId, removedPath: state?.installPath ?? null };
       } catch (err) {
-        this.logger?.warn?.(`Falha ao remover estado do componente ${componentId}: ${String(err)}`);
+        await restore();
+        throw new CreativeError(
+          "component_uninstall_failed",
+          `Falha ao remover o estado do componente ${componentId}; arquivos preservados.`,
+          { componentId, cause: String(err) },
+        );
       }
+    } else {
+      this.memoryStates.delete(componentId);
     }
-    this.memoryStates.delete(componentId);
+    if (trashPath) await rm(trashPath, { recursive: true, force: true }).catch(() => undefined);
     return { uninstalled: true, componentId, removedPath: state?.installPath ?? null };
   }
 
