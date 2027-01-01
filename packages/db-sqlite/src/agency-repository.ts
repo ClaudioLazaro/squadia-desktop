@@ -6,88 +6,18 @@
  */
 import { randomUUID } from "node:crypto";
 import {
+  AGENCY_MIGRATIONS,
   assertApprovalTransition,
   assertIdempotencyRequestMatch,
   assertOperationCanComplete,
   isReplayableOperation,
   validateTenantCompanyId,
+  type AgencyApproval,
+  type AgencyOperation,
   type ApprovalStatus,
   type OperationState,
 } from "../../core/src/index.ts";
 import type { SqliteDatabaseProvider, SqliteMigration } from "./index.ts";
-
-export const AGENCY_MIGRATIONS: readonly SqliteMigration[] = Object.freeze([
-  {
-    id: "001_agency_core",
-    name: "agency_core_tables",
-    sql: `
-      CREATE TABLE agency_leads (
-        company_id TEXT NOT NULL,
-        id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'new',
-        data TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (company_id, id)
-      );
-      CREATE INDEX agency_leads_company_status ON agency_leads (company_id, status, updated_at);
-      CREATE TABLE agency_projects (
-        company_id TEXT NOT NULL,
-        id TEXT NOT NULL,
-        client_id TEXT,
-        name TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'draft',
-        data TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (company_id, id)
-      );
-      CREATE INDEX agency_projects_company_updated ON agency_projects (company_id, updated_at);
-      CREATE TABLE agency_approvals (
-        company_id TEXT NOT NULL,
-        id TEXT NOT NULL,
-        subject_type TEXT NOT NULL,
-        subject_id TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
-        requested_by TEXT,
-        decided_by TEXT,
-        decision_note TEXT,
-        data TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        decided_at INTEGER,
-        PRIMARY KEY (company_id, id)
-      );
-      CREATE INDEX agency_approvals_company_status ON agency_approvals (company_id, status, created_at);
-      CREATE TABLE agency_operations (
-        company_id TEXT NOT NULL,
-        id TEXT NOT NULL,
-        idempotency_key TEXT NOT NULL,
-        request_hash TEXT NOT NULL,
-        state TEXT NOT NULL CHECK (state IN ('pending', 'completed', 'failed', 'unknown')),
-        response TEXT,
-        error TEXT,
-        attempts INTEGER NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        finished_at INTEGER,
-        PRIMARY KEY (company_id, id),
-        UNIQUE (company_id, idempotency_key)
-      );
-      CREATE TABLE agency_memory (
-        company_id TEXT NOT NULL,
-        id TEXT NOT NULL,
-        scope TEXT NOT NULL,
-        key TEXT NOT NULL,
-        value TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (company_id, id),
-        UNIQUE (company_id, scope, key)
-      );
-    `,
-  },
-]);
 
 type Row = Record<string, any>;
 
@@ -98,34 +28,6 @@ function requireCompany(companyId: string): string {
 function parseJson(value: unknown): unknown {
   if (value === null || value === undefined) return null;
   return JSON.parse(String(value));
-}
-
-export interface AgencyApproval {
-  id: string;
-  companyId: string;
-  subjectType: string;
-  subjectId: string;
-  status: "pending" | "approved" | "rejected";
-  requestedBy: string | null;
-  decidedBy: string | null;
-  decisionNote: string | null;
-  data: unknown;
-  createdAt: number;
-  decidedAt: number | null;
-}
-
-export interface AgencyOperation {
-  id: string;
-  companyId: string;
-  idempotencyKey: string;
-  requestHash: string;
-  state: "pending" | "completed" | "failed" | "unknown";
-  response: unknown;
-  error: string | null;
-  attempts: number;
-  createdAt: number;
-  updatedAt: number;
-  finishedAt: number | null;
 }
 
 export class AgencyRepository {
