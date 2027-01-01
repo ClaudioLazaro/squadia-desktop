@@ -39,6 +39,13 @@ export const LEGACY_DATA_FILES = [
   LEADS_FILE,
   SCHEDULES_FILE,
   REPORTS_FILE,
+  // Agency domain collections written by releases before company scoping.
+  "agency-projects.json",
+  "agency-deliverables.json",
+  "agency-approvals.json",
+  "agency-memory.json",
+  "agency-experiments.json",
+  "agency-operations.json",
 ] as const;
 const LEGACY_MIGRATION_MARKER = ".legacy-migration-v1";
 
