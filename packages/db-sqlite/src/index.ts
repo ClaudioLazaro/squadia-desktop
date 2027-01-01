@@ -78,6 +78,31 @@ export class SqliteDatabaseProvider {
   }
 
   /**
+   * Synchronous transaction for callers that cannot await (server JSON routes).
+   * Joins the ambient transaction when one is already open on this connection.
+   */
+  transactionSync<T>(work: () => T): T {
+    this.#assertOpen();
+    if (this.#inTransaction) return work();
+    this.#inTransaction = true;
+    this.#db.exec("BEGIN IMMEDIATE;");
+    try {
+      const result = work();
+      this.#db.exec("COMMIT;");
+      return result;
+    } catch (error) {
+      try {
+        this.#db.exec("ROLLBACK;");
+      } catch {
+        // Preserve the original failure; rollback can fail if SQLite already aborted.
+      }
+      throw error;
+    } finally {
+      this.#inTransaction = false;
+    }
+  }
+
+  /**
    * Serializes write transactions on this connection using BEGIN IMMEDIATE so
    * concurrent workers contend on SQLite's busy timeout instead of corrupting.
    */
@@ -297,3 +322,7 @@ export class SqliteRecordRepository {
     return Number(row?.total ?? 0);
   }
 }
+
+export { AgencyRepository } from "./agency-repository.ts";
+export { importLegacyJsonFile, extractLegacyRecords, type LegacyImportResult } from "./legacy-import.ts";
+export { exportAgencyCompanyData, importAgencyCompanyExport, writeAgencyCompanyExport, checksumAgencyTables, AGENCY_EXPORT_SCHEMA, AGENCY_EXPORT_COLUMNS, type AgencyCompanyExport, type AgencyExportTable } from "./agency-export.ts";

@@ -25,7 +25,7 @@ const COLUMNS: Record<AgencyTable, readonly string[]> = {
   agency_leads: ["company_id", "id", "name", "status", "data", "created_at", "updated_at"],
   agency_projects: ["company_id", "id", "client_id", "name", "status", "data", "created_at", "updated_at"],
   agency_approvals: ["company_id", "id", "subject_type", "subject_id", "status", "requested_by", "decided_by", "decision_note", "data", "created_at", "decided_at"],
-  agency_operations: ["company_id", "id", "idempotency_key", "request_hash", "state", "response", "error", "attempts", "created_at", "updated_at", "finished_at"],
+  agency_operations: ["company_id", "id", "idempotency_key", "request_hash", "state", "response", "error", "attempts", "created_at", "updated_at", "finished_at", "data"],
   agency_memory: ["company_id", "id", "scope", "key", "value", "created_at", "updated_at"],
 };
 

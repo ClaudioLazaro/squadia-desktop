@@ -90,6 +90,7 @@
     "@photon-ai/advanced-imessage": "2.2.0",
     "@squadia/contracts": "workspace:*",
     "@squadia/core": "workspace:*",
+    "@squadia/db-sqlite": "workspace:*",
     "@squadia/observability": "workspace:*",
     "@squadia/resource-manager": "workspace:*",
     "@squadia/runtime-profile": "workspace:*",

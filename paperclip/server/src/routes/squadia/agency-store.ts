@@ -7,6 +7,10 @@ import {
   resolveSquadiaDataDir,
   writeFileAtomic,
 } from "./storage.js";
+import {
+  mergeAgencyCollection,
+  mirrorAgencyCollection,
+} from "./agency-repository-bridge.js";
 
 /**
  * Small company-scoped JSON collections for the agency domain. Paths resolve
@@ -22,13 +26,18 @@ export function agencyFilePath(filename: string): string {
 
 export function readAgencyCollection<T>(filename: string): T[] {
   const file = agencyFilePath(filename);
-  if (!fs.existsSync(file)) return [];
-  try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
-    return Array.isArray(parsed) ? (parsed as T[]) : [];
-  } catch {
-    return [];
+  let jsonRows: T[] = [];
+  if (fs.existsSync(file)) {
+    try {
+      const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (Array.isArray(parsed)) jsonRows = parsed as T[];
+    } catch {
+      jsonRows = [];
+    }
   }
+  const companyId = currentSquadiaCompanyId();
+  if (!companyId) return jsonRows;
+  return mergeAgencyCollection(jsonRows, filename, companyId, resolveSquadiaDataDir());
 }
 
 export function writeAgencyCollection<T>(filename: string, rows: T[]): void {
@@ -43,6 +52,10 @@ export interface AgencyMutation<T, R = T> {
 export function mutateAgencyCollection<T, R = T>(filename: string, mutate: (rows: T[]) => AgencyMutation<T, R>): R {
   const outcome = mutate(readAgencyCollection<T>(filename));
   writeAgencyCollection(filename, outcome.rows);
+  const companyId = currentSquadiaCompanyId();
+  if (companyId) {
+    mirrorAgencyCollection(filename, companyId, resolveSquadiaDataDir(), outcome.rows);
+  }
   return outcome.result;
 }
 

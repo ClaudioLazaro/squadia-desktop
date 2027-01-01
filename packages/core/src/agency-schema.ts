@@ -80,6 +80,13 @@ export const AGENCY_MIGRATIONS: readonly AgencyMigration[] = Object.freeze([
       );
     `,
   },
+  {
+    id: "002_agency_operation_data",
+    name: "agency_operation_payload",
+    sql: `
+      ALTER TABLE agency_operations ADD COLUMN data TEXT;
+    `,
+  },
 ]);
 
 export interface AgencyApproval {

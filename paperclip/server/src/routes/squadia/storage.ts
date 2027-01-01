@@ -13,6 +13,10 @@ import {
   type ReportSnapshot,
   type ScheduledPost,
 } from "./types.js";
+import {
+  mergeAgencyCollection,
+  mirrorAgencyCollection,
+} from "./agency-repository-bridge.js";
 
 export const INTEGRATIONS_FILE = "squadia-integrations.json";
 export const CONTEXT_JSON_FILE = "squadia-context.json";
@@ -842,14 +846,22 @@ export function readRecentAudit(limit = 100): AuditEntry[] {
 
 export function loadLeads(): Lead[] {
   const file=dataFile(LEADS_FILE);
-  if(!fs.existsSync(file)) return [];
-  const list:unknown=JSON.parse(fs.readFileSync(file,"utf8"));
-  if(!Array.isArray(list))throw new Error("Arquivo de contatos inválido.");
-  return list as Lead[];
+  let jsonRows: Lead[] = [];
+  if(fs.existsSync(file)) {
+    const list:unknown=JSON.parse(fs.readFileSync(file,"utf8"));
+    if(!Array.isArray(list))throw new Error("Arquivo de contatos inválido.");
+    jsonRows = list as Lead[];
+  }
+  const companyId = currentSquadiaCompanyId();
+  if (!companyId) return jsonRows;
+  return mergeAgencyCollection(jsonRows, LEADS_FILE, companyId, resolveSquadiaDataDir());
 }
 
 export function saveLeads(leads: Lead[]): void {
   writeFileAtomic(dataFile(LEADS_FILE), JSON.stringify(leads, null, 2), 0o600);
+  const companyId = currentSquadiaCompanyId();
+  if (!companyId) return;
+  mirrorAgencyCollection(LEADS_FILE, companyId, resolveSquadiaDataDir(), leads);
 }
 
 export function createLead(
