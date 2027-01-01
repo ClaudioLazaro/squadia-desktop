@@ -40,3 +40,5 @@ export function isReplayableOperation(state: OperationState): boolean {
 export function assertIdempotencyRequestMatch(existingHash: string, incomingHash: string): void {
   if (existingHash !== incomingHash) throw new Error("idempotency_conflict");
 }
+
+export * from "./agency-schema.ts";

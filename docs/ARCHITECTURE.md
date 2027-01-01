@@ -54,7 +54,7 @@ A estrutura é referência; a migração é incremental e preserva caminhos/coma
 | `packages/observability` | `LocalTelemetry` (contadores/gauges/histogramas P50/P95/P99) + redaction | `test/observability.test.ts` |
 | `packages/runtime-profile` | Perfis `desktop/self-hosted/cloud`, validação e `assertTenantAccess` | `test/runtime-profile.test.ts` |
 | `packages/db-sqlite` | Provider SQLite (`node:sqlite`), UoW, migrations, journal, leases com fencing, repositório por empresa, importador JSON legado, repositório agência v1 | `test/db-sqlite.test.ts`, `test/agency-repository.test.ts`, `test/contract.test.ts` |
-| `packages/db-postgres` | Provider PostgreSQL, migrations, journal JSONB, leases `SELECT FOR UPDATE` + fencing (executor pg injetado) | `test/postgres.test.ts` (embedded-postgres real) |
+| `packages/db-postgres` | Provider PostgreSQL, migrations, journal JSONB, leases `SELECT FOR UPDATE` + fencing, `PostgresAgencyRepository` (executor pg injetado) | `test/postgres.test.ts`, `test/agency-repository.test.ts` (embedded-postgres real) |
 | `packages/queue` | `SqliteJobQueue` + `JobWorker` + `SqliteEventBus`/outbox (lease/fencing/retry/DLQ/deps/unknown/outbox/telemetria) | `test/queue.test.ts`, `test/worker.test.ts`, `test/events.test.ts` |
 | `scripts/packaging/runtime-manifest.mjs` | Manifesto SHA-256/allowlist | `scripts/runtime-manifest.test.mjs` |
 | `scripts/audit-pg-features.mjs` | Auditoria PG somente leitura | `scripts/audit-pg-features.test.mjs` |
