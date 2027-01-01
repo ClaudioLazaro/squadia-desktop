@@ -3,7 +3,7 @@ import { test } from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { hardlinkOrCopyTree, packRuntimeInvocation, paperclipBuildSteps, removeDanglingSymlinks, shouldPruneLargeFile, shouldPrunePackageName } from "./prepare-sidecar.mjs";
+import { hardlinkOrCopyTree, packRuntimeInvocation, paperclipBuildSteps, pruneBundleMirror, removeDanglingSymlinks, shouldPruneLargeFile, shouldPrunePackageName } from "./prepare-sidecar.mjs";
 
 test("mirrors trees with hardlinks, preserved symlinks, and filters", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "squadia-copy-tree-test-"));
@@ -98,4 +98,32 @@ test("removes dangling symlinks left behind by pruned packages", () => {
   assert.equal(fs.existsSync(path.join(dir, "good-link")), true);
   assert.equal(fs.existsSync(path.join(dir, "broken-link")), false);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+
+test("pruneBundleMirror removes dev sources/maps but keeps runtime entrypoints", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "squadia-prune-bundle-"));
+  try {
+    fs.mkdirSync(path.join(dir, "server", "dist-runtime"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "server", "dist"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "server", "src"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "server", "scripts"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "server", "dist-runtime", "index.mjs"), "// entry");
+    fs.writeFileSync(path.join(dir, "server", "dist-runtime", "index.mjs.map"), "map");
+    fs.writeFileSync(path.join(dir, "server", "dist", "index.js"), "// dist");
+    fs.writeFileSync(path.join(dir, "server", "dist", "index.js.map"), "map");
+    fs.writeFileSync(path.join(dir, "server", "src", "index.ts"), "// source");
+    fs.writeFileSync(path.join(dir, "server", "scripts", "build.mjs"), "// script");
+    const result = pruneBundleMirror(dir);
+    assert.equal(fs.readFileSync(path.join(dir, "server", "dist-runtime", "index.mjs"), "utf8"), "// entry");
+    assert.equal(fs.readFileSync(path.join(dir, "server", "dist", "index.js"), "utf8"), "// dist");
+    assert.equal(fs.existsSync(path.join(dir, "server", "dist-runtime", "index.mjs.map")), false);
+    assert.equal(fs.existsSync(path.join(dir, "server", "dist", "index.js.map")), false);
+    assert.equal(fs.existsSync(path.join(dir, "server", "src")), false);
+    assert.equal(fs.existsSync(path.join(dir, "server", "scripts")), false);
+    assert.ok(result.removed.length >= 4);
+    assert.ok(result.bytesFreed > 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
