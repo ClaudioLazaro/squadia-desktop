@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { validateTenantCompanyId } from "@squadia/core";
 import {
   currentSquadiaCompanyId,
   resolveSquadiaDataDir,
@@ -50,7 +51,8 @@ export function agencyHash(value: unknown): string {
 }
 
 export function currentAgencyCompanyId(): string | null {
-  return currentSquadiaCompanyId();
+  const companyId = currentSquadiaCompanyId();
+  return companyId ? validateTenantCompanyId(companyId) : null;
 }
 
 export function agencyNow(): string {

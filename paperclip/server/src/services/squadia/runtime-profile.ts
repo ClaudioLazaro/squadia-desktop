@@ -1,17 +1,20 @@
 /**
- * Server startup guard for SQUADIA_RUNTIME_PROFILE. Mirrors the shared
- * @squadia/runtime-profile invariants at the deployment boundary; cloud and
- * self-hosted profiles must never expose local_trusted authentication, and the
- * cloud profile requires an external PostgreSQL connection.
+ * Server startup guard for SQUADIA_RUNTIME_PROFILE. The profile vocabulary and
+ * security boundaries come from the shared @squadia/runtime-profile package;
+ * this boundary only adds the deployment checks the server owns (deployment
+ * mode and embedded PostgreSQL).
  */
-export type SquadiaRuntimeProfile = "desktop" | "self-hosted" | "cloud";
+import {
+  describeRuntimeProfile,
+  resolveRuntimeProfile,
+  validateRuntimeProfile,
+  type RuntimeProfileName,
+} from "@squadia/runtime-profile";
+
+export type SquadiaRuntimeProfile = RuntimeProfileName;
 
 export function resolveSquadiaRuntimeProfile(env: Record<string, string | undefined> = process.env): SquadiaRuntimeProfile {
-  const raw = (env.SQUADIA_RUNTIME_PROFILE ?? "desktop").trim().toLowerCase();
-  if (raw !== "desktop" && raw !== "self-hosted" && raw !== "cloud") {
-    throw new Error(`Invalid SQUADIA_RUNTIME_PROFILE "${raw}". Expected desktop, self-hosted or cloud.`);
-  }
-  return raw;
+  return resolveRuntimeProfile(env);
 }
 
 export interface RuntimeProfileServerConfig {
@@ -26,16 +29,20 @@ export function assertSquadiaRuntimeProfile(
   env: Record<string, string | undefined> = process.env,
 ): SquadiaRuntimeProfile {
   const profile = resolveSquadiaRuntimeProfile(env);
-  if (profile === "cloud") {
-    if (config.deploymentMode === "local_trusted") {
-      throw new Error("local_trusted mode is forbidden when SQUADIA_RUNTIME_PROFILE=cloud; use authenticated mode.");
-    }
-    if (config.databaseMode === "embedded-postgres") {
-      throw new Error("SQUADIA_RUNTIME_PROFILE=cloud requires an external PostgreSQL database, not embedded-postgres.");
-    }
+  const base = describeRuntimeProfile(profile);
+  const effective = {
+    ...base,
+    authMode: config.deploymentMode === "local_trusted" ? ("local_trusted" as const) : base.authMode,
+  };
+  const issues = validateRuntimeProfile(effective);
+  if (issues.some((issue) => issue.code === "local_trusted_forbidden_in_cloud")) {
+    throw new Error("local_trusted mode is forbidden when SQUADIA_RUNTIME_PROFILE=cloud; use authenticated mode.");
   }
-  if (profile === "self-hosted" && config.deploymentMode === "local_trusted") {
+  if (issues.some((issue) => issue.code === "local_trusted_forbidden_in_self_hosted")) {
     throw new Error("local_trusted mode is not allowed when SQUADIA_RUNTIME_PROFILE=self-hosted; use authenticated mode.");
+  }
+  if (profile === "cloud" && config.databaseMode === "embedded-postgres") {
+    throw new Error("SQUADIA_RUNTIME_PROFILE=cloud requires an external PostgreSQL database, not embedded-postgres.");
   }
   return profile;
 }

@@ -7,6 +7,13 @@ import {
   readAgencyCollection,
 } from "./agency-store.js";
 import { SquadiaError } from "./errors.js";
+import {
+  assertIdempotencyRequestMatch,
+  assertOperationCanComplete,
+  isTerminalOperationState,
+  type OperationState as CoreOperationState,
+} from "@squadia/core";
+import { squadiaTelemetry } from "../../services/squadia/telemetry.js";
 
 export const AGENCY_OPERATIONS_FILE = "agency-operations.json";
 
@@ -33,6 +40,22 @@ export interface AgencyOperation {
 }
 
 const inflight = new Map<string, Promise<{ operation: AgencyOperation; result: unknown; replayed: boolean }>>();
+
+/** Maps the local agency operation vocabulary onto the shared domain states. */
+function coreOperationState(state: OperationState): CoreOperationState {
+  if (state === "requested") return "pending";
+  if (state === "confirmed" || state === "reconciled") return "completed";
+  if (state === "unknown") return "unknown";
+  return "failed";
+}
+
+function assertRequestHashMatch(existingHash: string, incomingHash: string, message: string): void {
+  try {
+    assertIdempotencyRequestMatch(existingHash, incomingHash);
+  } catch {
+    throw new SquadiaError(409, message);
+  }
+}
 
 function scopedKey(key: string): string {
   return `${currentAgencyCompanyId() ?? "legacy"}:${key}`;
@@ -113,18 +136,15 @@ export async function runIdempotentOperation<T>(
   const existingInflight = inflight.get(scope);
   if (existingInflight) {
     const done = await existingInflight;
-    if (done.operation.requestHash !== requestHash) {
-      throw new SquadiaError(409, "A chave de idempotência já está em uso com outro pedido.");
-    }
+    assertRequestHashMatch(done.operation.requestHash, requestHash, "A chave de idempotência já está em uso com outro pedido.");
     return { operation: done.operation, result: done.result as T, replayed: true };
   }
   const existing = readAgencyCollection<AgencyOperation>(AGENCY_OPERATIONS_FILE)
     .find((row) => row.idempotencyKey === key);
   if (existing) {
-    if (existing.requestHash !== requestHash) {
-      throw new SquadiaError(409, "A chave de idempotência já foi usada com parâmetros diferentes.");
-    }
+    assertRequestHashMatch(existing.requestHash, requestHash, "A chave de idempotência já foi usada com parâmetros diferentes.");
     if (existing.state === "confirmed" || existing.state === "reconciled") {
+      squadiaTelemetry.increment("squadia.operations.replayed");
       return { operation: existing, result: existing.response as T, replayed: true };
     }
     throw new SquadiaError(
@@ -164,6 +184,11 @@ export async function runIdempotentOperation<T>(
   const promise = (async () => {
     try {
       const executed = await input.execute();
+      try {
+        assertOperationCanComplete(coreOperationState(operation.state));
+      } catch {
+        throw new SquadiaError(409, "Operação já finalizada por outra execução.");
+      }
       const updated = updateOperationState(operation.id, {
         state: "confirmed",
         response: executed.response ?? executed.result,
@@ -171,13 +196,23 @@ export async function runIdempotentOperation<T>(
         confirmedAt: agencyNow(),
         error: null,
       });
+      squadiaTelemetry.increment("squadia.operations.confirmed");
       return { operation: updated, result: executed.result, replayed: false };
     } catch (error) {
       const state = classifyFailure(error);
+      const message = safeError(error);
       updateOperationState(operation.id, {
         state,
-        error: safeError(error),
+        error: message,
         attempts: operation.attempts,
+      });
+      squadiaTelemetry.increment(state === "unknown" ? "squadia.operations.unknown" : "squadia.operations.failed");
+      squadiaTelemetry.log(state === "unknown" ? "warn" : "error", "squadia.operation.failed", {
+        action: input.action,
+        provider: input.provider,
+        resourceType: input.resourceType,
+        state,
+        error: message,
       });
       throw error;
     }
@@ -196,9 +231,13 @@ export function markAgencyOperationReconciled(
 ): AgencyOperation {
   const current = getAgencyOperation(id);
   if (!current) throw new SquadiaError(404, "Operação não encontrada.");
+  if (isTerminalOperationState(coreOperationState(current.state))) {
+    throw new SquadiaError(409, `Somente operações em estado "unknown" precisam de reconciliação (atual: ${current.state}).`);
+  }
   if (current.state !== "unknown") {
     throw new SquadiaError(409, `Somente operações em estado "unknown" precisam de reconciliação (atual: ${current.state}).`);
   }
+  squadiaTelemetry.increment("squadia.operations.reconciled");
   return updateOperationState(id, {
     state: outcome.state === "confirmed" ? "reconciled" : "failed",
     response: outcome.response ?? current.response,

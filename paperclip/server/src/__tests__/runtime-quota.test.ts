@@ -58,6 +58,19 @@ describe("SquadIA runtime quota middleware", () => {
     expect(next).toHaveBeenCalledTimes(4);
   });
 
+  it("records allowed/rejected counters in shared local telemetry", () => {
+    const increment = vi.fn();
+    const middleware = squadiaRuntimeQuotaMiddleware({
+      env: { SQUADIA_RUNTIME_PROFILE: "cloud", SQUADIA_RATE_LIMIT_PER_MINUTE: "1" },
+      now: () => 0,
+      telemetry: { increment },
+    });
+    middleware(makeReq("c1"), mockResponse().res, vi.fn());
+    middleware(makeReq("c1"), mockResponse().res, vi.fn());
+    expect(increment).toHaveBeenCalledWith("squadia.quota.allowed");
+    expect(increment).toHaveBeenCalledWith("squadia.quota.rejected");
+  });
+
   it("uses self-hosted default and global bucket when companyId is omitted", () => {
     const middleware = squadiaRuntimeQuotaMiddleware({ env: { SQUADIA_RUNTIME_PROFILE: "self-hosted" }, now: () => 0 });
     const { res, headers } = mockResponse();

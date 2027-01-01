@@ -110,6 +110,22 @@ importers:
         specifier: ^2.8.1
         version: 2.9.1
 
+  ../packages/contracts: {}
+
+  ../packages/core: {}
+
+  ../packages/db-postgres: {}
+
+  ../packages/db-sqlite: {}
+
+  ../packages/observability: {}
+
+  ../packages/queue: {}
+
+  ../packages/resource-manager: {}
+
+  ../packages/runtime-profile: {}
+
   cli:
     dependencies:
       '@clack/prompts':
@@ -1127,6 +1143,21 @@ importers:
       '@photon-ai/advanced-imessage':
         specifier: 2.2.0
         version: 2.2.0(patch_hash=olz4onnbjnmzkp3l73buyb3day)(@grpc/grpc-js@1.14.5(patch_hash=2gupk5aljoylvwm3bxxadj7gqq))(nice-grpc-common@2.0.4)(nice-grpc@2.1.17)
+      '@squadia/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@squadia/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@squadia/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
+      '@squadia/resource-manager':
+        specifier: workspace:*
+        version: link:../../packages/resource-manager
+      '@squadia/runtime-profile':
+        specifier: workspace:*
+        version: link:../../packages/runtime-profile
       '@vercel/connect':
         specifier: 2.3.3
         version: 2.3.3(@chat-adapter/slack@4.39.0(patch_hash=eskb5kxp7eud5v3ostluhynfoa)(ai@7.0.130(zod@4.6.7))(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.3(zod@4.6.7))(ai@7.0.130(zod@4.6.7))(better-auth@1.7.31(@opentelemetry/api@1.9.1)(drizzle-orm@0.45.4(@opentelemetry/api@1.9.1)(kysely@0.29.10)(pg@8.18.0)(postgres@3.4.9(patch_hash=hpu2thqu34wkfrc5reetmjvy7y)))(pg@8.18.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vitest@5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.13.3)(jsdom@30.0.1(@noble/hashes@2.5.1))(vite@8.4.4(@types/node@24.13.3)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))))

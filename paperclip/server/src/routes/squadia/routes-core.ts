@@ -68,6 +68,9 @@ import { listAgencyApprovals } from "./approvals.js";
 import { listAgencyMemory } from "./memory.js";
 import { listAgencyExperiments } from "./experiments.js";
 import { listAgencyOperations, operationPendingReport } from "./operations.js";
+import { describeRuntimeProfile } from "@squadia/runtime-profile";
+import { resolveSquadiaRuntimeProfile } from "../../services/squadia/runtime-profile.js";
+import { squadiaTelemetrySnapshot } from "../../services/squadia/telemetry.js";
 
 function applyGoogleValues(
   target: { accessToken: string; refreshToken: string; tokenExpiresAt: number },
@@ -667,7 +670,10 @@ export function registerCoreRoutes(
       const approvals = listAgencyApprovals();
       const operations = listAgencyOperations();
       const operationSummary = operationPendingReport();
+      const profile = resolveSquadiaRuntimeProfile();
       res.json({
+        runtimeProfile: describeRuntimeProfile(profile),
+        telemetry: squadiaTelemetrySnapshot(),
         app: {
           version: process.env.SQUADIA_APP_VERSION?.trim() || "1.0.0",
           node: process.version,

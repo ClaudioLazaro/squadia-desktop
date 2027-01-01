@@ -1,5 +1,7 @@
 packages:
   - packages/*
+  # SquadIA shared packages live at the repository root (single monorepo).
+  - ../packages/*
   - packages/adapters/*
   - packages/plugins/*
   # Keep sandbox-provider plugins installable as standalone packages without
