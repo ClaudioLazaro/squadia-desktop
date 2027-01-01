@@ -166,6 +166,7 @@ import { installRunIntakeStallWatch, stopRunIntakeStallWatch } from "./services/
 import { drainHttpRequestWork } from "./middleware/idle-admission.js";
 import { initializeCloudRuntimeConfig } from "./services/cloud-runtime-config.js";
 import { loadCloudBootstrapConfig, loadConfig, type Config } from "./config.js";
+import { assertSquadiaRuntimeProfile } from "./services/squadia/runtime-profile.js";
 import { logger } from "./middleware/logger.js";
 import { startEventLoopStallMonitor } from "./event-loop-stall-monitor.js";
 import { setStartupQueuedRunPassPending, setStartupRecoveryPhase } from "./startup-recovery-state.js";
@@ -884,6 +885,8 @@ async function startServerWithDatabaseTeardown(
   // HTTP/WebSocket admission opens as soon as identity commits, while
   // background pollers stay held until the signed bootstrap response finishes.
   const isWarmStandby = () => isHttpWarmStandby() || isCloudBootstrapBackgroundHeld();
+
+  assertSquadiaRuntimeProfile(config, process.env);
 
   if (config.deploymentMode === "local_trusted" && !isLoopbackHost(config.host)) {
     throw new Error(
