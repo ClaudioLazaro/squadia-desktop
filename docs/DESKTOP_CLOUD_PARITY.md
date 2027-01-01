@@ -35,9 +35,10 @@ Compartilhar domínio (`packages/core`), contratos (`packages/contracts`), agent
   - `validateRuntimeProfile()` retorna códigos de violação (ex.: `local_trusted_forbidden_in_cloud`, `cloud_requires_distributed_workers`, `cloud_requires_object_storage`, `cloud_requires_secret_manager`, `cloud_requires_multi_tenant`, `cloud_requires_rate_limit`, `desktop_local_workers_only`);
   - `assertTenantAccess(context, companyId)` exige `companyId`, bloqueia `tenant_company_mismatch`/`tenant_company_required`/`tenant_context_missing_company`, proíbe `local_trusted` em cloud/self-hosted e exige usuário autenticado em cloud.
 - Testes `packages/runtime-profile/test/runtime-profile.test.ts` (4): resolução, defaults, bloqueio de configurações inseguras, binding de tenant por perfil.
+- **Guard no bootstrap do servidor (2026-12-31):** `paperclip/server/src/services/squadia/runtime-profile.ts` (`resolveSquadiaRuntimeProfile`/`assertSquadiaRuntimeProfile`) chamado em `paperclip/server/src/index.ts` antes das validações de bind: perfil `cloud` rejeita `local_trusted` e `embedded-postgres`; `self-hosted` rejeita `local_trusted`; valores inválidos falham cedo. Testes `src/__tests__/runtime-profile-guard.test.ts` (3).
 
 ## Pendências explícitas da Fase 10
 
-- Ligar `resolveRuntimeProfile`/`assertTenantAccess` ao bootstrap do servidor e a todas as rotas privadas (o servidor atual ainda usa `deploymentMode` próprio; a proteção cloud existente de `local_trusted` continua válida e deve coexistir até a unificação).
+- `resolveRuntimeProfile`/`assertTenantAccess` do pacote compartilhado ainda não são importados pelo servidor (bootstrap usa guard local equivalente); falta aplicar `assertTenantAccess` em todas as rotas privadas e unificar com o pacote quando o workspace pnpm permitir.
 - `AuthenticationProvider`, RBAC/permissões por organização, quotas/rate limit efetivos e storage/S3/secret manager adapters reais.
 - Testes de isolamento ponta a ponta em banco multiempresa e auditoria de rotas privadas não cobertas.
