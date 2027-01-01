@@ -62,6 +62,58 @@ function safeEnv(cwd: string | undefined, extra?: Record<string, string | undefi
 }
 
 /**
+ * Active child processes spawned by this module. On Unix children run in
+ * their own process group so cancellation/timeout kills descendants too,
+ * preventing orphaned render/encoder/model processes.
+ */
+const activeProcesses = new Map<number, () => void>();
+
+function killTree(child: ChildProcessByStdio<Writable, Readable, Readable>): void {
+  if (child.exitCode !== null || child.signalCode !== null || !child.pid) return;
+  if (process.platform !== "win32") {
+    try {
+      process.kill(-child.pid, "SIGKILL");
+      return;
+    } catch {
+      // Fall through to direct kill if the process group is already gone.
+    }
+  }
+  try {
+    child.kill("SIGKILL");
+  } catch {
+    // already gone
+  }
+}
+
+function registerProcess(child: ChildProcessByStdio<Writable, Readable, Readable>): void {
+  if (child.pid) activeProcesses.set(child.pid, () => killTree(child));
+  const unregister = () => {
+    if (child.pid) activeProcesses.delete(child.pid);
+  };
+  child.once("close", unregister);
+  child.once("error", unregister);
+}
+
+export function activeProcessCount(): number {
+  return activeProcesses.size;
+}
+
+/** Reaps every child process tree still tracked by this process. */
+export function reapActiveProcesses(): number {
+  let killed = 0;
+  for (const [pid, kill] of [...activeProcesses]) {
+    try {
+      kill();
+      killed += 1;
+    } catch {
+      // ignore
+    }
+    activeProcesses.delete(pid);
+  }
+  return killed;
+}
+
+/**
  * Spawn an allowlisted binary with an argument array (never a shell).
  * Enforces timeout/abort by killing the child process and capturing bounded
  * stdout/stderr for diagnostics.
@@ -74,8 +126,10 @@ export function spawnProcess(binary: string, args: string[], options: ProcessOpt
     env: safeEnv(options.cwd, options.env),
     shell: false,
     windowsHide: true,
+    detached: process.platform !== "win32",
     stdio: ["pipe", "pipe", "pipe"],
   }) as ChildProcessByStdio<Writable, Readable, Readable>;
+  registerProcess(child);
 
   let stdout = "";
   let stderr = "";
@@ -113,18 +167,10 @@ export function spawnProcess(binary: string, args: string[], options: ProcessOpt
 
   const kill = () => {
     if (settled) return;
-    try {
-      child.kill("SIGKILL");
-    } catch {
-      // already gone
-    }
+    killTree(child);
     if (!killTimer) {
       killTimer = setTimeout(() => {
-        try {
-          child.kill("SIGKILL");
-        } catch {
-          // already gone
-        }
+        killTree(child);
       }, 1500);
       killTimer.unref?.();
     }
@@ -197,8 +243,10 @@ export async function runProcessBuffer(
     env: safeEnv(options.cwd, options.env),
     shell: false,
     windowsHide: true,
+    detached: process.platform !== "win32",
     stdio: ["pipe", "pipe", "pipe"],
   }) as ChildProcessByStdio<Writable, Readable, Readable>;
+  registerProcess(child);
   child.stdin.on("error", () => undefined);
   child.stdin.end();
   const chunks: Buffer[] = [];
@@ -208,12 +256,12 @@ export async function runProcessBuffer(
   const timer = options.timeoutMs
     ? setTimeout(() => {
         timedOut = true;
-        child.kill("SIGKILL");
+        killTree(child);
       }, options.timeoutMs)
     : null;
   const onAbort = () => {
     aborted = true;
-    child.kill("SIGKILL");
+    killTree(child);
   };
   options.signal?.addEventListener("abort", onAbort, { once: true });
   if (options.signal?.aborted) onAbort();
