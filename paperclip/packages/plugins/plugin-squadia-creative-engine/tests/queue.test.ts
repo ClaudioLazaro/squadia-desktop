@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CreativeError } from "../src/errors.js";
 import { JobQueue, type JobExecutor } from "../src/job-queue.js";
+import { LocalTelemetry } from "../../../../../packages/observability/src/index.js";
 import { layoutFor } from "../src/paths.js";
 import type { JobRow } from "../src/types.js";
 import { MemoryCreativeDb, COMPANY_ID } from "./helpers.js";
@@ -339,6 +340,27 @@ describe("queue contract projection", () => {
       expect(byId.get(second.id)).toMatchObject({ kind: "fail", state: "failed", lastError: "falhou" });
     } finally {
       await cleanup();
+    }
+  });
+});
+
+
+describe("queue telemetry", () => {
+  it("records enqueue/completion counters and active gauge via shared LocalTelemetry", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "creative-queue-telemetry-"));
+    const db = new MemoryCreativeDb();
+    const telemetry = new LocalTelemetry();
+    const queue = new JobQueue({ db, layout: layoutFor(dir), executors: new Map([["ok", async () => ({ ok: true })]]), telemetry, pollIntervalMs: 25 });
+    try {
+      const job = await queue.enqueue({ companyId: COMPANY_ID, toolName: "ok", kind: "ok", params: {} });
+      await queue.wait(job.id, 5000);
+      const snapshot = telemetry.snapshot();
+      expect(snapshot.counters["creative.jobs.enqueued"]).toBe(1);
+      expect(snapshot.counters["creative.jobs.succeeded"]).toBe(1);
+      expect(snapshot.gauges["creative.jobs.active"]).toBe(0);
+    } finally {
+      queue.dispose();
+      await rm(dir, { recursive: true, force: true });
     }
   });
 });
