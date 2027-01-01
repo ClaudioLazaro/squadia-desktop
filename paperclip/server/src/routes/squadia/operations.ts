@@ -227,7 +227,7 @@ export async function runIdempotentOperation<T>(
 
 export function markAgencyOperationReconciled(
   id: string,
-  outcome: { state: "confirmed" | "failed"; response?: unknown; error?: string },
+  outcome: { state: "confirmed" | "failed"; response?: unknown; error?: string; resourceId?: string | null },
 ): AgencyOperation {
   const current = getAgencyOperation(id);
   if (!current) throw new SquadiaError(404, "Operação não encontrada.");
@@ -241,6 +241,7 @@ export function markAgencyOperationReconciled(
   return updateOperationState(id, {
     state: outcome.state === "confirmed" ? "reconciled" : "failed",
     response: outcome.response ?? current.response,
+    resourceId: outcome.resourceId?.trim() || current.resourceId,
     error: outcome.state === "failed" ? (outcome.error ?? "Falha confirmada na reconciliação") : null,
     reconciledAt: outcome.state === "confirmed" ? agencyNow() : null,
   });

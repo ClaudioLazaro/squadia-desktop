@@ -66,9 +66,8 @@ import {
   markAgencyOperationReconciled,
   operationPendingReport,
 } from "./operations.js";
-import { loadIntegrations } from "./storage.js";
-import { metaFetchJson, requireMeta } from "./providers.js";
-import { META_GRAPH_BASE } from "./types.js";
+import { reconcileOperationWithProvider } from "./operation-reconcilers.js";
+import { squadiaTelemetry } from "../../services/squadia/telemetry.js";
 
 function actorOf(req: Request): string {
   const actor = (req as unknown as { actor?: { type?: string; userId?: string | null; agentId?: string | null; id?: string | null } }).actor;
@@ -761,27 +760,16 @@ export function registerAgencyRoutes(router: Router): void {
       const operation = getAgencyOperation(idParam(req));
       if (!operation) throw new SquadiaError(404, "Operação não encontrada.");
       const input = parseBody(operationReconcileSchema, req.body);
-      let outcome: { state: "confirmed" | "failed"; response?: unknown; error?: string };
+      let outcome: { state: "confirmed" | "failed"; response?: unknown; error?: string; resourceId?: string | null };
       if (input.state) {
         outcome = { state: input.state, response: input.response, error: input.error };
-      } else if (operation.provider === "meta" && operation.resourceType === "meta_campaign" && operation.resourceId) {
-        const cfg = loadIntegrations();
-        requireMeta(cfg);
-        const campaign = await metaFetchJson<Record<string, unknown>>(
-          `${META_GRAPH_BASE}/${encodeURIComponent(operation.resourceId)}?fields=status,daily_budget,lifetime_budget`,
-          {},
-          cfg,
-        );
-        const expectedStatus = typeof operation.requestSummary.expectedStatus === "string" ? operation.requestSummary.expectedStatus : null;
-        const expectedBudgetCents = typeof operation.requestSummary.expectedBudgetCents === "number" ? operation.requestSummary.expectedBudgetCents : null;
-        const observedBudget = Number(campaign.daily_budget ?? campaign.lifetime_budget ?? 0);
-        const statusMatches = !expectedStatus || String(campaign.status) === expectedStatus;
-        const budgetMatches = expectedBudgetCents === null || observedBudget === expectedBudgetCents;
-        outcome = statusMatches && budgetMatches
-          ? { state: "confirmed", response: { reconciledFrom: "meta", status: campaign.status, dailyBudget: observedBudget } }
-          : { state: "failed", error: "Estado na Meta diferente do solicitado durante a reconciliação." };
       } else {
-        throw new SquadiaError(409, "Reconciliação automática indisponível para este provedor; informe o resultado confirmado.");
+        const resolved = await reconcileOperationWithProvider(operation);
+        if (!resolved) {
+          throw new SquadiaError(409, "Reconciliação automática indisponível para este provedor; informe o resultado confirmado.");
+        }
+        squadiaTelemetry.increment("squadia.operations.provider_reconciled");
+        outcome = resolved;
       }
       const reconciled = markAgencyOperationReconciled(operation.id, outcome);
       appendAudit("agency.operation.reconcile", { id: reconciled.id, state: reconciled.state });
