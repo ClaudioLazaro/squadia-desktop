@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { chmod, mkdir, open, readFile, readdir, rename, rm, stat } from "node:fs/promises";
+import { chmod, copyFile, mkdir, open, readFile, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -758,6 +758,44 @@ export interface ComponentManagerOptions {
   catalog?: readonly ComponentCatalogEntry[];
 }
 
+async function verifyLocalFile(
+  filePath: string,
+  options: { expectedSha256: string | null; expectedSize?: number; label: string },
+): Promise<{ size: number; sha256: string }> {
+  const info = await stat(filePath).catch(() => null);
+  if (!info || !info.isFile()) {
+    throw new CreativeError("offline_file_missing", `Arquivo offline não encontrado: ${filePath}`, { label: options.label, path: filePath });
+  }
+  if (options.expectedSize !== undefined && info.size !== options.expectedSize) {
+    throw new CreativeError(
+      "integrity_check_failed",
+      `Tamanho do pacote offline não confere (${options.label}): esperado ${options.expectedSize} bytes, recebido ${info.size}.`,
+      { label: options.label, expectedSize: options.expectedSize, received: info.size },
+    );
+  }
+  const hash = createHash("sha256");
+  const handle = await open(filePath, "r");
+  try {
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    while (true) {
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
+      if (bytesRead === 0) break;
+      hash.update(buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    await handle.close();
+  }
+  const sha256 = hash.digest("hex");
+  if (options.expectedSha256 && sha256 !== options.expectedSha256.toLowerCase()) {
+    throw new CreativeError(
+      "integrity_check_failed",
+      `SHA-256 do pacote offline não confere com o catálogo (${options.label}).`,
+      { label: options.label, expectedSha256: options.expectedSha256, received: sha256 },
+    );
+  }
+  return { size: info.size, sha256 };
+}
+
 export class ComponentManager {
   readonly layout: DataLayout;
   private readonly db?: CreativeDb;
@@ -1011,6 +1049,8 @@ export class ComponentManager {
       signal?: AbortSignal;
       onProgress?: (progress: InstallProgress) => void;
       fetchImpl?: typeof fetch;
+      offlineArchivePath?: string;
+      offlineFiles?: Record<string, string>;
     } = {},
   ): Promise<{ installed: boolean; componentId: string; version: string; installPath: string; alreadyInstalled: boolean; status: ComponentStateRow }> {
     const entry = this.entryFor(componentId);
@@ -1190,6 +1230,25 @@ export class ComponentManager {
     return null;
   }
 
+  /**
+   * Installs a component from a local offline package (archive or explicit
+   * file map) matching the catalog SHA-256/size, without network access.
+   */
+  async installComponentFromOfflinePackage(
+    componentId: string,
+    source: { archivePath?: string; files?: Record<string, string> },
+    options: { authorize?: boolean; onProgress?: (progress: InstallProgress) => void } = {},
+  ): Promise<{ installed: boolean; componentId: string; version: string; installPath: string; alreadyInstalled: boolean; status: ComponentStateRow }> {
+    if (!source.archivePath && !(source.files && Object.keys(source.files).length > 0)) {
+      throw new CreativeError("offline_source_missing", "Informe archivePath ou files para instalar a partir de um pacote offline.");
+    }
+    return this.installComponent(componentId, {
+      ...options,
+      offlineArchivePath: source.archivePath,
+      offlineFiles: source.files,
+    });
+  }
+
   private async performInstall(
     entry: ComponentCatalogEntry,
     download: ComponentPlatformDownload,
@@ -1197,6 +1256,8 @@ export class ComponentManager {
       signal?: AbortSignal;
       onProgress?: (progress: InstallProgress) => void;
       fetchImpl?: typeof fetch;
+      offlineArchivePath?: string;
+      offlineFiles?: Record<string, string>;
     },
   ): Promise<ComponentStateRow> {
     const version = download.sha256 ? download.sha256.slice(0, 12) : `v-${Date.now()}`;
@@ -1210,6 +1271,26 @@ export class ComponentManager {
       options.onProgress?.({ phase, percent, message });
 
     try {
+      if (options.offlineArchivePath && options.offlineFiles) {
+        throw new CreativeError("offline_source_ambiguous", "Informe apenas archivePath ou files para um pacote offline.");
+      }
+      if (download.archive === "files" && options.offlineArchivePath) {
+        throw new CreativeError("offline_source_mismatch", `O componente ${entry.id} precisa de offlineFiles (arquivos individuais), não de um único arquivo.`);
+      }
+      if (download.archive !== "files" && options.offlineFiles) {
+        throw new CreativeError("offline_source_mismatch", `O componente ${entry.id} precisa de offlineArchivePath (arquivo único), não de arquivos individuais.`);
+      }
+      if (download.archive === "files" && options.offlineFiles && Object.keys(options.offlineFiles).length === 0) {
+        throw new CreativeError("offline_source_missing", "Nenhum arquivo offline informado.");
+      }
+      if (download.runtime && options.offlineArchivePath) {
+        const runtimeKind = (download.runtime as { kind?: string }).kind ?? "unknown";
+        throw new CreativeError(
+          "offline_unsupported",
+          `O componente ${entry.id} usa um runtime orquestrado (${runtimeKind}) que ainda não possui pacote offline; use o download normal.`,
+          { componentId: entry.id, runtime: runtimeKind },
+        );
+      }
       const metadata: Record<string, unknown> = {};
       let binaries: Record<string, string> = {};
       const filesMap: Record<string, string> = {};
@@ -1236,38 +1317,65 @@ export class ComponentManager {
         let completedBytes = 0;
         const totalBytes = files.reduce((sum, f) => sum + (f.size ?? 0), 0) || 1;
         for (const file of files) {
-          const target = path.join(stagingDir, file.name);
-          await this.downloadUrl(
-            fetchImpl,
-            file.url,
-            target,
-            {
-              expectedSha256: file.sha256,
-              expectedSize: file.size,
-              signal: options.signal,
-              onProgress: (bytes) => {
-                const percent = Math.min(99, Math.round(((completedBytes + bytes) / totalBytes) * 100));
-                progress("download", percent, `Baixando ${entry.id} (${file.name})`);
+          const target = path.resolve(stagingDir, file.name);
+          if (!target.startsWith(`${path.resolve(stagingDir)}${path.sep}`)) {
+            throw new CreativeError("component_archive_invalid", `Nome de arquivo inválido no catálogo: ${file.name}`);
+          }
+          if (options.offlineFiles) {
+            const localPath = options.offlineFiles[file.name];
+            if (!localPath) {
+              throw new CreativeError("offline_file_missing", `Pacote offline de ${entry.id} não contém o arquivo ${file.name}.`, { componentId: entry.id, missing: file.name, expected: files.map((item) => item.name) });
+            }
+            await verifyLocalFile(localPath, { expectedSha256: file.sha256, expectedSize: file.size, label: `${entry.id}/${file.name}` });
+            await mkdir(path.dirname(target), { recursive: true });
+            await copyFile(localPath, target);
+            progress("extract", Math.min(99, Math.round(((completedBytes + (file.size ?? 0)) / totalBytes) * 100)), `Copiando ${entry.id} (${file.name}) do pacote offline`);
+          } else {
+            await this.downloadUrl(
+              fetchImpl,
+              file.url,
+              target,
+              {
+                expectedSha256: file.sha256,
+                expectedSize: file.size,
+                signal: options.signal,
+                onProgress: (bytes) => {
+                  const percent = Math.min(99, Math.round(((completedBytes + bytes) / totalBytes) * 100));
+                  progress("download", percent, `Baixando ${entry.id} (${file.name})`);
+                },
               },
-            },
-          );
+            );
+          }
           completedBytes += file.size ?? 0;
           filesMap[file.name] = target;
         }
         primarySha = files[0]?.sha256 ?? null;
       } else {
-        const archivePath = path.join(tmpDir, path.basename(new URL(download.url).pathname) || "download.bin");
-        await this.downloadUrl(fetchImpl, download.url, archivePath, {
-          expectedSha256: download.sha256,
-          expectedSize: download.size,
-          signal: options.signal,
-          onProgress: (bytes) => {
-            const percent = download.size ? Math.min(99, Math.round((bytes / download.size) * 100)) : 0;
-            progress("download", percent, `Baixando ${entry.id}`);
-          },
-        });
+        let archivePath: string;
+        if (options.offlineArchivePath) {
+          await verifyLocalFile(options.offlineArchivePath, {
+            expectedSha256: download.sha256,
+            expectedSize: download.size,
+            label: `${entry.id} offline`,
+          });
+          const localName = path.basename(options.offlineArchivePath) || path.basename(new URL(download.url).pathname) || "offline.bin";
+          archivePath = path.join(tmpDir, localName);
+          await copyFile(options.offlineArchivePath, archivePath);
+          progress("extract", 0, `Preparando pacote offline de ${entry.id}`);
+        } else {
+          archivePath = path.join(tmpDir, path.basename(new URL(download.url).pathname) || "download.bin");
+          await this.downloadUrl(fetchImpl, download.url, archivePath, {
+            expectedSha256: download.sha256,
+            expectedSize: download.size,
+            signal: options.signal,
+            onProgress: (bytes) => {
+              const percent = download.size ? Math.min(99, Math.round((bytes / download.size) * 100)) : 0;
+              progress("download", percent, `Baixando ${entry.id}`);
+            },
+          });
+          progress("extract", 0, `Extraindo ${entry.id}`);
+        }
         primarySha = download.sha256 ?? null;
-        progress("extract", 0, `Extraindo ${entry.id}`);
         if (download.archive === "tar.xz") {
           await this.extractTarXz(archivePath, stagingDir, options.signal);
         } else if (download.archive === "dmg") {
@@ -1338,12 +1446,13 @@ export class ComponentManager {
         componentId: entry.id,
         version,
         installPath: finalDir,
-        installSource: download.url,
+        installSource: options.offlineArchivePath ? `offline:${path.basename(options.offlineArchivePath)}` : options.offlineFiles ? "offline:files" : download.url,
         sha256: primarySha,
         license: entry.license,
         status: "installed",
         metadata: {
           ...metadata,
+          ...(options.offlineArchivePath || options.offlineFiles ? { offlinePackage: true } : {}),
           title: entry.title,
           kind: entry.kind,
           platform: this.platformKey,

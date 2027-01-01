@@ -126,12 +126,14 @@ const manifest: PaperclipPluginManifestV1 = {
       name: TOOLS.componentsInstall,
       displayName: "Creative: instalar componente",
       description:
-        "Baixa e instala um componente do catálogo com verificação SHA-256. FFmpeg é essencial e instala automaticamente quando necessário; Piper, whisper.cpp e modelos/vozes exigem authorize=true após confirmar com o usuário (tamanho/licença). Downloads longos retornam jobId; use creative_job_wait.",
+        "Baixa e instala um componente do catálogo com verificação SHA-256 (ou instala de pacote local offline via offlineArchivePath/offlineFiles com authorize=true). FFmpeg é essencial e instala automaticamente quando necessário; Piper, whisper.cpp e modelos/vozes exigem authorize=true após confirmar com o usuário (tamanho/licença). Downloads longos retornam jobId; use creative_job_wait.",
       parametersSchema: {
         type: "object",
         properties: {
           componentId: { type: "string", description: "ID do componente (ex.: ffmpeg, piper, whisper, whisper-model-tiny, piper-voice-pt-br-faber-medium)." },
-          authorize: { type: "boolean", description: "Confirmação explícita do usuário para baixar componentes/modelos que exigem autorização." },
+          authorize: { type: "boolean", description: "Confirmação explícita do usuário para baixar componentes/modelos que exigem autorização (e obrigatória para pacote offline)." },
+          offlineArchivePath: { type: "string", description: "Opcional: caminho local de um arquivo offline (zip/tar.gz/tar.xz) com SHA-256/tamanho conferindo com o catálogo; evita rede e exige authorize=true." },
+          offlineFiles: { type: "object", additionalProperties: { type: "string" }, description: "Opcional: mapa nomeDoArquivoDoCatálogo → caminho local para componentes do tipo files; exige authorize=true." },
           waitMs: commonOutputProps.waitMs,
         },
         required: ["componentId"],
