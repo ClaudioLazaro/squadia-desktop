@@ -69,10 +69,14 @@ export function snapshotProcesses() {
   const result = run("ps", ["-eo", "pid=,ppid=,rss=,pcpu=,args="]);
   const processes = result.status === 0 ? parseProcessSnapshot(result.stdout) : [];
   const matching = processes.filter((entry) =>
-    /squadia-desktop|WebKitWebProcess|paperclip.*dist\/index|plugin-squadia|paperclip-runnerd|chrome-headless|postgres.*54329|postgres: /i.test(entry.command));
+    /squadia-desktop|WebKitWebProcess|paperclip.*dist\/index|plugin-squadia|paperclip-runnerd|chrome-headless|postgres.*(com\.squadia\.desktop|54329)/i.test(entry.command));
+  const appClosed = matching.length === 0;
   return {
     available: result.status === 0,
-    note: "Snapshot includes the currently open app; not an idle/resting measurement.",
+    appClosed,
+    note: appClosed
+      ? "No SquadIA/Postgres processes detected during capture (app closed)."
+      : "Snapshot includes the currently open app; not an idle/resting measurement.",
     totalProcesses: processes.length,
     matchedProcessCount: matching.length,
     matchedRssBytes: matching.reduce((sum, entry) => sum + entry.rssBytes, 0),
@@ -138,8 +142,9 @@ export function collectBaseline(options = {}) {
   } catch { /* report null */ }
   const unavailable = [];
   if (paths.runtimeArchive === null) unavailable.push("runtimeArchive (not produced on this machine yet; reference value in docs/RELEASE.md is ~574 MB)");
-  unavailable.push("cold/warm startup timings (requires a controlled isolated app launch; not measured in this read-only snapshot)");
-  unavailable.push("idle RSS/CPU after 30s without UI (app currently open; snapshot is live)");
+  unavailable.push("cold/warm startup timings (requires a controlled isolated app launch; see docs/evidence for isolated runtime measurements)");
+  const appClosed = snapshotProcesses().appClosed;
+  if (!appClosed) unavailable.push("idle RSS/CPU after 30s without UI (app currently open; snapshot is live)");
   unavailable.push("Windows/macOS/ARM64 installer sizes and startup (not available on this Linux x64 host)");
   unavailable.push("GPU/VRAM load, disk-full, suspend/resume stress (not executed)");
   return {

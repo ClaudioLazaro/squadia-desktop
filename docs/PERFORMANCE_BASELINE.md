@@ -33,3 +33,30 @@ Captura: `docs/evidence/baseline-2026-12-31.json` (script `scripts/benchmark-bas
 - Inicialização subsequente < 5 s; RAM em repouso < 300 MB; CPU em repouso < 2%.
 - Zero dependências manuais obrigatórias no Desktop; zero perda de tarefas persistidas; zero duplicação de efeitos externos.
 - Cada fase deve repetir este script e registrar o delta em `docs/MIGRATION_PROGRESS.md`.
+
+
+## Captura complementar — app fechado e runtime isolado (2027-01-01)
+
+Evidências: `docs/evidence/baseline-closed-2027-01-01.json` e `docs/evidence/startup-isolated-node24-2027-01-01.json`.
+Host Linux x64, Node v24.15.0 (binário `src-tauri/resources/node`), runtime empacotado modo `bundle` extraído (661,3 MB compactado / 2,7 GB extraído), dados em diretório temporário isolado.
+
+| Métrica | Valor observado | Observação |
+|---|---|---|
+| Processos SquadIA/Postgres do app (captura com app fechado) | 0 correspondências | `matchedProcessCount=0`, `appClosed=true` |
+| Startup frio (runtime bundle + Postgres embutido, data dir novo) | 6,43 s até `/api/health` ok | inclui inicialização/migração do Postgres embutido |
+| Startup subsequente (mesmo data dir) | 3,85 s até `/api/health` ok | meta < 5 s atingida neste host |
+| RSS em repouso (soma por processo da árvore, após 15 s) | 2.072,7 MB (frio) / 1.890,1 MB (morno) | soma de RSS por processo (superestima páginas compartilhadas; não é PSS) |
+| CPU em repouso (delta real de `/proc` em 5 s) | 0,0% (frio) / 0,2% (morno) | antes era medida com `ps` acumulado; agora delta |
+| Carga leve (50 GET `/api/health` sequenciais) | avg 89,0 ms · p95 125,8 ms · máx 141,1 ms · 50/50 ok | RSS após carga 2.102,6 MB |
+| Runtime compactado / extraído | 661,3 MB / ~2,7 GB | modo `bundle`, sem `tsx` |
+| Node empacotado | 117,2 MB | v24.15.0 |
+| Bundles locais presentes | AppImage 1,8 GiB · deb 2,0 GiB (diretórios) | builds locais existentes, não é medição limpa de instalador |
+| Dados da instância local do usuário | 13,1 GB | inclui artefatos/criativos e banco; não entra no instalador |
+
+### Metas avaliadas honestamente
+
+- Inicialização subsequente < 5 s: **atingida** (3,85 s, runtime bundle isolado; UI Tauri não incluída).
+- RAM em repouso < 300 MB: **não atingida** para o runtime completo (servidor Node + pool Postgres embutido somam ~1,9–2,1 GB de RSS somado; medir PSS e revisar pool/embutido é trabalho futuro).
+- CPU em repouso < 2%: **atingida** (0–0,2% em delta real após 15 s).
+- Instalador Core < 100 MB: **não atingida** (runtime bundle 661 MB + Node 117 MB).
+- Windows/macOS/ARM64, GPU/VRAM, disco cheio e suspensão/retomada seguem **não medidos** (sem host) — bloqueio externo registrado.
