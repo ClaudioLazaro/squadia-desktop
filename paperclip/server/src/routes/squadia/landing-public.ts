@@ -9,6 +9,7 @@ import { agents } from "@paperclipai/db";
 import type { NextFunction, Request, Response, Router } from "express";
 import { issueService } from "../../services/issues.js";
 import { SquadiaError, sendError } from "./errors.js";
+import { deliverLandingWebhook, forwardJson, validateForwardUrl } from "./landing-webhook-outbox.js";
 import { appendAudit, createLead, currentSquadiaCompanyId, runWithSquadiaCompany } from "./storage.js";
 import { countLandingLeads, finishLandingLead, reserveLandingLead } from "./landing-lead-store.js";
 
@@ -247,55 +248,6 @@ function eventsFileScoped(companyId: string, slug: string): string {
 // Webhook forwarding (outbound, short timeout, no redirects, metadata blocked)
 // ---------------------------------------------------------------------------
 
-function isBlockedForwardHost(hostnameRaw: string): boolean {
-  const host = hostnameRaw.toLowerCase().replace(/^\[|\]$/g, "");
-  if (!host) return true;
-  if (host === "metadata.google.internal" || host === "metadata" || host === "instance-data") return true;
-  if (host === "169.254.169.254" || host === "100.100.100.200" || host === "fd00:ec2::254") return true;
-  if (/^169\.254\./.test(host)) return true;
-  if (/^fe80:/.test(host)) return true;
-  return false;
-}
-
-function validateForwardUrl(value: string): { url: string | null; reason?: string } {
-  const raw = value.trim();
-  if (!raw) return { url: null, reason: "empty" };
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    return { url: null, reason: "invalid_url" };
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return { url: null, reason: "protocol_not_allowed" };
-  if (isBlockedForwardHost(parsed.hostname)) return { url: null, reason: "host_blocked" };
-  if (parsed.username || parsed.password) return { url: null, reason: "credentials_in_url" };
-  return { url: parsed.toString() };
-}
-
-async function forwardJson(url: string, payload: Record<string, unknown>, headers: Record<string, string> = {}): Promise<{ ok: boolean; status: number | null; error?: string }> {
-  const checked = validateForwardUrl(url);
-  if (!checked.url) return { ok: false, status: null, error: checked.reason ?? "invalid_url" };
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
-  try {
-    const response = await fetch(checked.url, {
-      method: "POST",
-      redirect: "manual",
-      signal: controller.signal,
-      headers: { "Content-Type": "application/json", "User-Agent": "SquadIA-Landing/1.0", "X-Squadia-Event": asString(headers["X-Squadia-Event"]) || "landing.event", ...headers },
-      body: JSON.stringify(payload),
-    });
-    // Body intentionally not read or logged (could contain sensitive data).
-    try { await response.body?.cancel(); } catch { /* ignore */ }
-    return { ok: response.status >= 200 && response.status < 300, status: response.status };
-  } catch (err) {
-    const aborted = (err as { name?: string })?.name === "AbortError";
-    return { ok: false, status: null, error: aborted ? "timeout" : "network_error" };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Leads
 // ---------------------------------------------------------------------------
@@ -496,7 +448,16 @@ async function handleLead(req: Request, res: Response, db?: Db): Promise<void> {
   };
   const deliveries: Array<{ target: string; ok: boolean; status: number | null; error?: string }> = [];
   for (const target of targets) {
-    const result = await forwardJson(target.url, webhookPayload, { "X-Squadia-Event": "landing.lead" });
+    const result = companyId
+      ? await deliverLandingWebhook({
+          companyId,
+          leadId,
+          target: target.label,
+          url: target.url,
+          payload: webhookPayload,
+          headers: { "X-Squadia-Event": "landing.lead" },
+        })
+      : await forwardJson(target.url, webhookPayload, { "X-Squadia-Event": "landing.lead" });
     deliveries.push({ target: target.label, ok: result.ok, status: result.status, ...(result.error ? { error: result.error } : {}) });
   }
   record.webhooks = deliveries;

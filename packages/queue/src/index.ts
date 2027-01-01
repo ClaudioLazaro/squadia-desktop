@@ -281,6 +281,37 @@ export class SqliteJobQueue implements JobQueue {
     });
   }
 
+  /**
+   * Claims one specific due job by id (used when a flow enqueues a durable
+   * effect and attempts it immediately without racing earlier queue work).
+   */
+  async claimById(jobId: string, workerId: string, options: { leaseMs?: number; now?: number } = {}): Promise<JobRecord | null> {
+    if (!jobId) throw new Error("job_id_required");
+    if (!workerId) throw new Error("worker_id_required");
+    return this.#provider.transaction((uow) => {
+      const now = options.now ?? this.#now();
+      const leaseMs = Math.max(1, options.leaseMs ?? this.#defaultLeaseMs);
+      const candidate = uow.query<Record<string, any>>(
+        `SELECT * FROM squadia_jobs
+          WHERE id = ? AND state IN ('queued', 'scheduled', 'retrying')
+            AND run_after <= ? AND cancel_requested = 0
+          LIMIT 1`,
+        [jobId, now],
+      ).rows[0];
+      if (!candidate) return null;
+      const updated = uow.run(
+        `UPDATE squadia_jobs
+            SET state = 'running', attempts = attempts + 1, lease_owner = ?, lease_expires_at = ?,
+                fencing_token = fencing_token + 1, updated_at = ?, finished_at = NULL
+          WHERE id = ? AND state = ? AND fencing_token = ?`,
+        [workerId, now + leaseMs, now, candidate.id, candidate.state, candidate.fencing_token],
+      );
+      if (updated.changes !== 1) return null;
+      this.#eventWithUow(uow, String(candidate.id), "claimed", { workerId, leaseExpiresAt: now + leaseMs, fencingToken: Number(candidate.fencing_token) + 1, attempt: Number(candidate.attempts) + 1 }, now);
+      return parseRow(uow.query<Record<string, any>>("SELECT * FROM squadia_jobs WHERE id = ?", [candidate.id]).rows[0])!;
+    });
+  }
+
   #assertLease(uow: { query<T = Record<string, unknown>>(sql: string, params?: SqlParam[]): { rows: T[] }; run(sql: string, params?: SqlParam[]): { changes: number } }, lease: JobLease): Record<string, any> | null {
     const row = uow.query<Record<string, any>>("SELECT * FROM squadia_jobs WHERE id = ?", [lease.jobId]).rows[0];
     if (!row) return null;
@@ -522,3 +553,21 @@ export class SqliteJobQueue implements JobQueue {
     return { byState, outboxPending, runningExpired };
   }
 }
+
+export { SqliteEventBus, PostgresEventBus, OutboxDispatcher, SqliteOutboxDispatcher, type OutboxSource } from "./events.ts";
+export {
+  JobWorker,
+  UncertainJobOutcomeError,
+  summarizeWorkerOutcomes,
+  type JobExecutionContext,
+  type JobHandlerResult,
+  type JobWorkerOptions,
+  type JobProcessOutcome,
+} from "./worker.ts";
+export {
+  UnknownJobReconciler,
+  type UnknownJobResolution,
+  type UnknownJobResolver,
+  type UnknownJobQueueLike,
+  type UnknownReconciliationReport,
+} from "./reconciler.ts";

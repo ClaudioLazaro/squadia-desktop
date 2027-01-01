@@ -3,6 +3,7 @@ import { monitor } from "./monitor.js";
 import { publishInstagramPost } from "./providers.js";
 import { appendAudit, currentSquadiaCompanyId, loadSchedules, recordError, runWithSquadiaCompany, saveSchedules } from "./storage.js";
 import { listAgencyOperations, runIdempotentOperation } from "./operations.js";
+import { drainLandingWebhookOutbox } from "./landing-webhook-outbox.js";
 
 // Guard per company so concurrent manual/scheduler passes cannot race within
 // a workspace, while different companies do not block each other.
@@ -102,6 +103,7 @@ export async function runCompanySchedulerPass(db?: Db): Promise<void> {
     await runWithSquadiaCompany(row.id, async () => {
       await monitor().catch((err) => recordError("monitor", err));
       await processDueSchedules().catch((err) => recordError("scheduler", err));
+      await drainLandingWebhookOutbox(row.id).catch((err) => recordError("landing.webhooks", err));
     }, { singleCompany: rows.length === 1 });
   }
 }
