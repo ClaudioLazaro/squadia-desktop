@@ -1,0 +1,9 @@
+{
+  "name": "@squadia/db-postgres",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PostgreSQL adapter for the shared DatabaseProvider/UnitOfWork contract, journal and fencing leases.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts"
+}
