@@ -797,6 +797,35 @@ mod tests {
     }
 
     #[test]
+    fn extracts_bundle_only_runtime_archive() {
+        let base = std::env::temp_dir().join(format!("squadia-bundle-archive-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let archive_path = base.join("bundle.tar.gz");
+        {
+            let file = File::create(&archive_path).unwrap();
+            let encoder = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+            let mut builder = tar::Builder::new(encoder);
+            let content = b"// bundled runtime entry\n";
+            let mut header = tar::Header::new_gnu();
+            header.set_size(content.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder
+                .append_data(&mut header, "server/dist-runtime/index.mjs", &content[..])
+                .unwrap();
+            builder.into_inner().unwrap().finish().unwrap();
+        }
+        let dest = base.join("extracted");
+        extract_runtime_archive(&archive_path, &dest, "1.0.0-v1").unwrap();
+        assert_eq!(
+            fs::read_to_string(dest.join("server/dist-runtime/index.mjs")).unwrap(),
+            "// bundled runtime entry\n"
+        );
+        fs::remove_dir_all(&base).ok();
+    }
+
+    #[test]
     fn rejects_invalid_archive_and_cleans_up_destination() {
         let base = std::env::temp_dir().join(format!("squadia-bad-archive-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
