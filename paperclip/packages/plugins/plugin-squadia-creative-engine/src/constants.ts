@@ -15,14 +15,17 @@ export const JOB_STATUSES = [
   "failed",
   "canceled",
   "timed_out",
+  "unknown",
 ] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
+/** Settled states: unknown requires explicit reconciliation and is never auto-retried. */
 export const TERMINAL_JOB_STATUSES: ReadonlySet<JobStatus> = new Set([
   "succeeded",
   "failed",
   "canceled",
   "timed_out",
+  "unknown",
 ]);
 
 export const MAX_JOB_TIMEOUT_MS = 30 * 60 * 1000;

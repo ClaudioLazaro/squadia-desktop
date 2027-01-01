@@ -20,6 +20,9 @@ describe("plugin database SQL compatibility", () => {
       readFile(new URL("../migrations/001_creative_engine.sql", import.meta.url), "utf8"),
       readFile(new URL("../migrations/002_creative_engine_v2.sql", import.meta.url), "utf8"),
       readFile(new URL("../migrations/003_creative_studio.sql", import.meta.url), "utf8"),
+      readFile(new URL("../migrations/004_creative_evolution.sql", import.meta.url), "utf8"),
+      readFile(new URL("../migrations/005_reavideo.sql", import.meta.url), "utf8"),
+      readFile(new URL("../migrations/006_creative_job_fencing.sql", import.meta.url), "utf8"),
     ]);
     const statements = migrations.flatMap((migration) => migration
       .split(/;\s*(?:\n|$)/)
@@ -114,6 +117,23 @@ describe("plugin database SQL compatibility", () => {
     await db.listJobs({ companyId: COMPANY_ID, statuses: ["queued", "running"], limit: 10 });
     await db.updateJob("j1", { status: "running", progress: 10, progressLabel: "x", result: { a: 1 }, params: { b: 2 }, updatedAt: now });
     await db.claimJob("j1", now, "/tmp/work");
+    await db.claimJob("j1", now, "/tmp/work", {
+      workerId: "w1",
+      fencingToken: 0,
+      expectedFencingToken: 0,
+      startedAt: now,
+      workDir: "/tmp/work",
+      leaseExpiresAt: now,
+    });
+    await db.listClaimableJobs(now, 10);
+    await db.renewJobLease({ jobId: "j1", workerId: "w1", fencingToken: 1, leaseExpiresAt: now, now });
+    await db.updateJobFenced("j1", { workerId: "w1", fencingToken: 1 }, { progress: 50, updatedAt: now }, { requireNotCanceled: true });
+    await db.updateJobFenced("j1", { workerId: "w1", fencingToken: 1 }, { progress: 60, updatedAt: now }, { requireCancelRequested: true });
+    await db.requestJobCancel("j1", now);
+    await db.recoverExpiredJobLeases(now);
+    await db.reconcileJob("j1", "succeeded", now, { ok: true });
+    await db.reconcileJob("j1", "failed", now);
+    await db.reconcileJob("j1", "retry", now);
     await db.listRunningJobs();
     await db.addJobEvent({ id: "e1", jobId: "j1", level: "info", message: "ok", data: { x: 1 }, createdAt: now });
     await db.listJobEvents("j1", 10);

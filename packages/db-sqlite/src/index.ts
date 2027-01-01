@@ -107,28 +107,61 @@ export class SqliteDatabaseProvider {
    * concurrent workers contend on SQLite's busy timeout instead of corrupting.
    */
   transaction<T>(work: (uow: SqliteUnitOfWork) => T | Promise<T>): Promise<T> {
-    const run = async (): Promise<T> => {
+    const run = (): Promise<T> => {
       this.#assertOpen();
-      if (this.#inTransaction) throw new Error("sqlite_nested_transaction_unsupported");
+      if (this.#inTransaction) return Promise.reject(new Error("sqlite_nested_transaction_unsupported"));
       this.#inTransaction = true;
-      this.#db.exec("BEGIN IMMEDIATE;");
-      const uow: SqliteUnitOfWork = {
-        query: <R = Record<string, unknown>>(sql: string, params: SqlParam[] = []) => this.querySync<R>(sql, params),
-        run: (sql: string, params: SqlParam[] = []) => this.runSync(sql, params),
-      };
-      try {
-        const result = await work(uow);
-        this.#db.exec("COMMIT;");
-        return result;
-      } catch (error) {
+      const rollback = () => {
         try {
           this.#db.exec("ROLLBACK;");
         } catch {
           // Preserve the original failure; rollback can fail if SQLite already aborted.
         }
-        throw error;
-      } finally {
         this.#inTransaction = false;
+      };
+      try {
+        this.#db.exec("BEGIN IMMEDIATE;");
+        const uow: SqliteUnitOfWork = {
+          query: <R = Record<string, unknown>>(sql: string, params: SqlParam[] = []) => this.querySync<R>(sql, params),
+          run: (sql: string, params: SqlParam[] = []) => this.runSync(sql, params),
+        };
+        const result = work(uow);
+        if (result && typeof (result as Promise<T>).then === "function") {
+          return Promise.resolve(result).then(
+            (value) => {
+              try {
+                this.#db.exec("COMMIT;");
+                return value;
+              } finally {
+                this.#inTransaction = false;
+              }
+            },
+            (error) => {
+              rollback();
+              throw error;
+            },
+          );
+        }
+        // Synchronous transactions commit in the same tick. This matters when
+        // two connections in the same process contend for SQLite's write lock:
+        // yielding between BEGIN IMMEDIATE and COMMIT would make the busy
+        // timeout block the JS thread that must release the lock.
+        try {
+          this.#db.exec("COMMIT;");
+          return Promise.resolve(result);
+        } catch (error) {
+          rollback();
+          return Promise.reject(error);
+        } finally {
+          if (!this.#inTransaction) {
+            // already cleared by rollback
+          } else {
+            this.#inTransaction = false;
+          }
+        }
+      } catch (error) {
+        if (this.#inTransaction) rollback();
+        return Promise.reject(error);
       }
     };
     const next = this.#txChain.then(run, run);
@@ -310,6 +343,11 @@ export class SqliteRecordRepository {
   list<T = unknown>(collection: string, companyId: string, limit = 100): Array<{ id: string; data: T; updatedAt: number }> {
     const safeLimit = Math.max(1, Math.min(1000, Math.trunc(limit)));
     const rows = this.#provider.querySync<Record<string, any>>("SELECT id, data, updated_at FROM squadia_records WHERE collection = ? AND company_id = ? ORDER BY updated_at DESC, id ASC LIMIT ?", [collection, companyId, safeLimit]).rows;
+    return rows.map((row) => ({ id: String(row.id), data: JSON.parse(String(row.data)) as T, updatedAt: Number(row.updated_at) }));
+  }
+
+  listAll<T = unknown>(collection: string, companyId: string): Array<{ id: string; data: T; updatedAt: number }> {
+    const rows = this.#provider.querySync<Record<string, any>>("SELECT id, data, updated_at FROM squadia_records WHERE collection = ? AND company_id = ? ORDER BY updated_at DESC, id ASC", [collection, companyId]).rows;
     return rows.map((row) => ({ id: String(row.id), data: JSON.parse(String(row.data)) as T, updatedAt: Number(row.updated_at) }));
   }
 

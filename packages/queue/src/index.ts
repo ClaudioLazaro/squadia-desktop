@@ -345,7 +345,7 @@ export class SqliteJobQueue implements JobQueue {
         throw new OutboxBackpressureError(pendingOutbox, result.outbox.length, this.#maxOutboxPending);
       }
       const updated = uow.run(
-        "UPDATE squadia_jobs SET state = 'succeeded', finished_at = ?, updated_at = ?, result = ?, lease_expires_at = NULL, last_error = NULL WHERE id = ? AND state = 'running' AND lease_owner = ? AND fencing_token = ?",
+        "UPDATE squadia_jobs SET state = 'succeeded', finished_at = ?, updated_at = ?, result = ?, lease_expires_at = NULL, last_error = NULL WHERE id = ? AND state = 'running' AND lease_owner = ? AND fencing_token = ? AND cancel_requested = 0",
         [now, now, result.result === undefined ? null : JSON.stringify(result.result), lease.jobId, lease.workerId, lease.fencingToken],
       );
       if (updated.changes !== 1) return false;
@@ -359,7 +359,7 @@ export class SqliteJobQueue implements JobQueue {
     });
   }
 
-  async fail(lease: JobLease, error: string, options: { retryable?: boolean; now?: number } = {}): Promise<{ state: UnifiedJobState; attempts: number }> {
+  async fail(lease: JobLease, error: string, options: { retryable?: boolean; timedOut?: boolean; now?: number } = {}): Promise<{ state: UnifiedJobState; attempts: number }> {
     return this.#provider.transaction((uow) => {
       const row = this.#assertLease(uow, lease);
       if (!row) throw new Error("stale_lease");
@@ -370,7 +370,11 @@ export class SqliteJobQueue implements JobQueue {
       let nextState: UnifiedJobState;
       let runAfter = Number(row.run_after);
       let finishedAt: number | null = null;
-      if (retryable && attempts < maxAttempts) {
+      if (options.timedOut === true) {
+        nextState = "timed_out";
+        finishedAt = now;
+        runAfter = now;
+      } else if (retryable && attempts < maxAttempts) {
         nextState = "retrying";
         runAfter = now + computeBackoffMs(attempts, String(row.id), this.#baseBackoffMs, this.#maxBackoffMs);
       } else if (retryable) {
@@ -380,11 +384,12 @@ export class SqliteJobQueue implements JobQueue {
         nextState = "failed";
         finishedAt = now;
       }
-      uow.run(
+      const updated = uow.run(
         "UPDATE squadia_jobs SET state = ?, run_after = ?, last_error = ?, lease_owner = NULL, lease_expires_at = NULL, updated_at = ?, finished_at = ? WHERE id = ? AND state = 'running' AND lease_owner = ? AND fencing_token = ?",
         [nextState, runAfter, String(error).slice(0, 4000), now, finishedAt, lease.jobId, lease.workerId, lease.fencingToken],
       );
-      this.#eventWithUow(uow, lease.jobId, nextState, { error: String(error).slice(0, 500), attempts, retryable }, now);
+      if (updated.changes !== 1) throw new Error("stale_lease");
+      this.#eventWithUow(uow, lease.jobId, nextState, { error: String(error).slice(0, 500), attempts, retryable, timedOut: options.timedOut === true }, now);
       return { state: nextState, attempts };
     });
   }
@@ -490,6 +495,11 @@ export class SqliteJobQueue implements JobQueue {
     });
   }
 
+  /**
+   * Abandoned/expired running leases are parked as `unknown` rather than
+   * retried: the owner may still be alive or an external effect may already
+   * have happened. Only explicit reconciliation (resolveUnknown) may retry.
+   */
   async recoverExpired(options: { workerId?: string; now?: number } = {}): Promise<number> {
     return this.#provider.transaction((uow) => {
       const now = options.now ?? this.#now();
@@ -497,17 +507,17 @@ export class SqliteJobQueue implements JobQueue {
         "SELECT * FROM squadia_jobs WHERE state = 'running' AND (lease_expires_at IS NULL OR lease_expires_at <= ?)",
         [now],
       ).rows;
+      let recovered = 0;
       for (const row of expired) {
-        const attempts = Number(row.attempts);
-        const exhausted = attempts >= Number(row.max_attempts);
-        const nextState: UnifiedJobState = exhausted ? "dead_letter" : "retrying";
-        uow.run(
-          "UPDATE squadia_jobs SET state = ?, lease_owner = NULL, lease_expires_at = NULL, run_after = ?, last_error = ?, updated_at = ?, finished_at = ? WHERE id = ? AND state = 'running' AND fencing_token = ?",
-          [nextState, now, "lease_expired", now, exhausted ? now : null, row.id, row.fencing_token],
+        const updated = uow.run(
+          "UPDATE squadia_jobs SET state = 'unknown', lease_owner = NULL, lease_expires_at = NULL, last_error = ?, updated_at = ?, finished_at = NULL WHERE id = ? AND state = 'running' AND fencing_token = ?",
+          ["lease_expired", now, row.id, row.fencing_token],
         );
-        this.#eventWithUow(uow, String(row.id), nextState, { reason: "lease_expired", workerId: options.workerId ?? null }, now);
+        if (updated.changes !== 1) continue;
+        recovered += 1;
+        this.#eventWithUow(uow, String(row.id), "unknown", { reason: "lease_expired", workerId: options.workerId ?? null }, now);
       }
-      return expired.length;
+      return recovered;
     });
   }
 

@@ -78,19 +78,25 @@ test("PostgreSQL queue: idempotency, priority, fencing and lease recovery", asyn
     const leaseHigh = { jobId: high.id, workerId: "w1", fencingToken: c1!.fencingToken, expiresAt: c1!.leaseExpiresAt! };
     nowRef.value = 1100;
     assert.equal(await queue.recoverExpired({ now: 1100 }), 2);
-    const takeover = await queue.claim("w2", { queues: ["creative"], now: 1100, leaseMs: 100 });
+    assert.equal((await queue.get(high.id))!.state, "unknown");
+    assert.equal((await queue.get(low.id))!.state, "unknown");
+    // Expired leases are never auto-reclaimed; reconciliation is explicit.
+    assert.equal(await queue.claim("w2", { queues: ["creative"], now: 1100, leaseMs: 100 }), null);
+    const highRetry = await queue.resolveUnknown(high.id, "retry", { now: 1100 });
+    const takeover = await queue.claim("w2", { queues: ["creative"], now: highRetry!.runAfter, leaseMs: 100 });
     assert.equal(takeover!.id, high.id);
     assert.ok(takeover!.fencingToken > c1!.fencingToken);
     assert.equal(await queue.heartbeat(leaseHigh, 100, { now: 1101 }), false);
     assert.equal(await queue.complete(leaseHigh, { now: 1101 }), false);
     await assert.rejects(() => queue.fail(leaseHigh, "late", { now: 1101 }), /stale_lease/);
     const takeoverLease = { jobId: takeover!.id, workerId: "w2", fencingToken: takeover!.fencingToken, expiresAt: takeover!.leaseExpiresAt! };
-    assert.equal(await queue.complete(takeoverLease, { now: 1102 }), true);
+    assert.equal(await queue.complete(takeoverLease, { now: takeoverLease.expiresAt }), true);
     assert.equal((await queue.get(high.id))!.state, "succeeded");
-    const lowRecovered = await queue.claim("w3", { queues: ["creative"], now: 5000, leaseMs: 100 });
+    const lowRetry = await queue.resolveUnknown(low.id, "retry", { now: 5000 });
+    const lowRecovered = await queue.claim("w3", { queues: ["creative"], now: lowRetry!.runAfter, leaseMs: 100 });
     assert.equal(lowRecovered!.id, low.id);
-    assert.equal(await queue.complete({ jobId: low.id, workerId: "w3", fencingToken: lowRecovered!.fencingToken, expiresAt: lowRecovered!.leaseExpiresAt! }, { now: 5001 }), true);
-    assert.equal((await queue.claim("w3", { queues: ["creative"], now: 5000 }))!.id, future.id);
+    assert.equal(await queue.complete({ jobId: low.id, workerId: "w3", fencingToken: lowRecovered!.fencingToken, expiresAt: lowRecovered!.leaseExpiresAt! }, { now: 5100 }), true);
+    assert.equal((await queue.claim("w3", { queues: ["creative"], now: 5100 }))!.id, future.id);
   });
 });
 

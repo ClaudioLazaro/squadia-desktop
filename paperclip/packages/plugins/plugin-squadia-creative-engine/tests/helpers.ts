@@ -10,7 +10,9 @@ import type {
   ComponentStateRow,
   CreativeDb,
   HostBridge,
+  JobClaimInput,
   JobEventRow,
+  JobReconcileResolution,
   JobPatch,
   JobRow,
   JsonObject,
@@ -97,17 +99,129 @@ export class MemoryCreativeDb implements CreativeDb {
     Object.assign(job, patch);
     return true;
   }
-  async claimJob(id: string, startedAt: string, workDir: string | null): Promise<JobRow | null> {
+  async claimJob(id: string, startedAt: string, workDir: string | null, claim?: JobClaimInput): Promise<JobRow | null> {
     const job = this.jobs.get(id);
     if (!job || job.status !== "queued" || job.cancelRequested) return null;
+    if (claim && (job.fencingToken ?? 0) !== claim.expectedFencingToken) return null;
     job.status = "running";
     job.attempts += 1;
-    job.startedAt = startedAt;
-    job.workDir = workDir;
-    job.updatedAt = startedAt;
+    job.startedAt = claim?.startedAt ?? startedAt;
+    job.workDir = claim?.workDir ?? workDir;
+    job.updatedAt = claim?.startedAt ?? startedAt;
     job.progress = 0;
     job.error = null;
     job.errorCode = null;
+    job.leaseOwner = claim?.workerId ?? null;
+    job.leaseExpiresAt = claim?.leaseExpiresAt ?? null;
+    job.fencingToken = (job.fencingToken ?? 0) + 1;
+    job.runAfter = null;
+    return { ...job };
+  }
+  async listClaimableJobs(now: string, limit = 50): Promise<JobRow[]> {
+    const rows = [...this.jobs.values()]
+      .filter((job) => job.status === "queued" && !job.cancelRequested && (!job.runAfter || job.runAfter <= now))
+      .sort((left, right) =>
+        (right.priority ?? 0) - (left.priority ?? 0)
+        || left.createdAt.localeCompare(right.createdAt)
+        || left.id.localeCompare(right.id));
+    return rows.slice(0, Math.max(1, Math.min(limit, 200))).map((job) => ({ ...job }));
+  }
+  async renewJobLease(renewal: { jobId: string; workerId: string; fencingToken: number; leaseExpiresAt: string; now: string }): Promise<boolean> {
+    const job = this.jobs.get(renewal.jobId);
+    if (!job || job.status !== "running" || job.leaseOwner !== renewal.workerId || (job.fencingToken ?? 0) !== renewal.fencingToken) return false;
+    job.leaseExpiresAt = renewal.leaseExpiresAt;
+    job.updatedAt = renewal.now;
+    return true;
+  }
+  async updateJobFenced(
+    id: string,
+    guard: { workerId: string; fencingToken: number },
+    patch: JobPatch,
+    options: { requireNotCanceled?: boolean; requireCancelRequested?: boolean } = {},
+  ): Promise<boolean> {
+    const job = this.jobs.get(id);
+    if (!job || job.status !== "running" || job.leaseOwner !== guard.workerId || (job.fencingToken ?? 0) !== guard.fencingToken) return false;
+    if (options.requireNotCanceled && job.cancelRequested) return false;
+    if (options.requireCancelRequested && !job.cancelRequested) return false;
+    Object.assign(job, patch);
+    return true;
+  }
+  async requestJobCancel(id: string, now: string): Promise<JobRow | null> {
+    const job = this.jobs.get(id);
+    if (!job) return null;
+    if (job.status === "queued") {
+      job.status = "canceled";
+      job.cancelRequested = true;
+      job.finishedAt = now;
+      job.updatedAt = now;
+      job.error = "Cancelado pelo usuário";
+      job.errorCode = "job_canceled";
+      job.leaseOwner = null;
+      job.leaseExpiresAt = null;
+    } else if (job.status === "running") {
+      job.cancelRequested = true;
+      job.updatedAt = now;
+    }
+    return { ...job };
+  }
+  async recoverExpiredJobLeases(now: string): Promise<JobRow[]> {
+    const recovered: JobRow[] = [];
+    for (const job of this.jobs.values()) {
+      if (job.status !== "running") continue;
+      if (job.leaseExpiresAt && job.leaseExpiresAt > now) continue;
+      if (job.cancelRequested) {
+        job.status = "canceled";
+        job.error = "Cancelado pelo usuário";
+        job.errorCode = "job_canceled";
+        job.finishedAt = now;
+      } else {
+        job.status = "unknown";
+        job.error = "Lease expirado: resultado da execução é incerto e requer reconciliação";
+        job.errorCode = "outcome_unknown";
+        job.finishedAt = null;
+      }
+      job.updatedAt = now;
+      job.leaseOwner = null;
+      job.leaseExpiresAt = null;
+      recovered.push({ ...job });
+    }
+    return recovered;
+  }
+  async reconcileJob(id: string, resolution: JobReconcileResolution, now: string, result?: JsonObject | null): Promise<JobRow | null> {
+    const job = this.jobs.get(id);
+    if (!job || job.status !== "unknown") return null;
+    if (resolution === "succeeded") {
+      job.status = "succeeded";
+      job.result = result ?? null;
+      job.error = null;
+      job.errorCode = null;
+      job.finishedAt = now;
+      job.progress = 100;
+      job.progressLabel = "Confirmado na reconciliação";
+      job.leaseOwner = null;
+      job.leaseExpiresAt = null;
+      job.updatedAt = now;
+    } else if (resolution === "failed") {
+      job.status = "failed";
+      job.error = "Reconciliação confirmou falha";
+      job.errorCode = "reconciled_failed";
+      job.finishedAt = now;
+      job.leaseOwner = null;
+      job.leaseExpiresAt = null;
+      job.updatedAt = now;
+    } else {
+      job.status = "queued";
+      job.runAfter = now;
+      job.leaseOwner = null;
+      job.leaseExpiresAt = null;
+      job.startedAt = null;
+      job.finishedAt = null;
+      job.progress = 0;
+      job.progressLabel = "Reconciliação: nova tentativa";
+      job.error = null;
+      job.errorCode = "reconciled_retry";
+      job.updatedAt = now;
+    }
     return { ...job };
   }
   async listRunningJobs(): Promise<JobRow[]> {

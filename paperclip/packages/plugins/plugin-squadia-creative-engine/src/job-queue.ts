@@ -1,4 +1,6 @@
-import { mkdir } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { mkdir, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import {
   DEFAULT_JOB_TIMEOUT_MS,
@@ -118,8 +120,8 @@ export class JobQueue {
   }
 
   private async updateJob(jobId: string, patch: JobPatch, notify = true): Promise<boolean> {
-    const updated = await this.db.updateJob(jobId, patch).catch(() => false);
-    if (notify) this.notifyWaiters(jobId);
+    const updated = await this.db.updateJob(jobId, patch);
+    if (updated && notify) this.notifyWaiters(jobId);
     return updated;
   }
 
@@ -139,69 +141,58 @@ export class JobQueue {
     await this.workerAdapter.addEvent(jobId, level, message, data);
   }
 
-  async recoverInterrupted(): Promise<{ requeued: number; failed: number; canceled: number }> {
-    let requeued = 0;
-    let failed = 0;
+  /**
+   * Startup/periodic recovery. Abandoned or lease-expired running jobs are
+   * transitioned to `unknown` (never auto-requeued) because an external side
+   * effect may already have happened; an operator/reconciler must decide.
+   * Running jobs with a live lease from another process are left untouched.
+   */
+  async recoverInterrupted(): Promise<{ unknown: number; canceled: number; skipped: number }> {
+    const runningBefore = await this.db.listRunningJobs();
+    const recovered = await this.workerAdapter.recoverExpiredLeases();
+    let unknown = 0;
     let canceled = 0;
-    const running = await this.db.listRunningJobs();
-    for (const job of running) {
-      if (this.workerAdapter.hasActive(job.id)) continue;
-      const now = nowIso();
-      if (job.cancelRequested) {
-        await this.updateJob(job.id, {
-          status: "canceled",
-          finishedAt: now,
-          updatedAt: now,
-          errorCode: "job_canceled",
-          error: "Cancelado pelo usuário",
-        });
-        await this.addEvent(job.id, "info", "Job cancelado durante recuperação de reinício");
-        canceled += 1;
-        continue;
-      }
-      if (job.attempts < job.maxAttempts) {
-        await this.updateJob(job.id, {
-          status: "queued",
-          progress: 0,
-          progressLabel: "Reenfileirado após reinício",
-          startedAt: null,
-          workDir: null,
-          error: null,
-          errorCode: null,
-          updatedAt: now,
-        });
-        await this.addEvent(job.id, "warn", "Job interrompido por reinício do worker; reenfileirado", {
-          attempts: job.attempts,
-          maxAttempts: job.maxAttempts,
-        });
-        requeued += 1;
-      } else {
-        await this.updateJob(job.id, {
-          status: "failed",
-          finishedAt: now,
-          updatedAt: now,
-          error: "Interrompido por reinício do worker após esgotar tentativas",
-          errorCode: "interrupted_by_restart",
-        });
-        await this.addEvent(job.id, "error", "Job falhou: interrompido por reinício após esgotar tentativas");
-        failed += 1;
-      }
+    for (const job of recovered) {
+      if (job.status === "canceled") canceled += 1;
+      else unknown += 1;
     }
+    const active = this.workerAdapter.activeIds();
+    const skipped = runningBefore.filter((job) => {
+      if (active.includes(job.id)) return false;
+      return !recovered.some((row) => row.id === job.id);
+    }).length;
     // Queued jobs whose cancellation was requested while no worker was running.
     const queued = await this.db.listJobs({ statuses: ["queued"], limit: 200 });
     for (const job of queued) {
       if (!job.cancelRequested) continue;
-      const now = nowIso();
-      await this.updateJob(job.id, {
-        status: "canceled",
-        finishedAt: now,
-        updatedAt: now,
-        errorCode: "job_canceled",
-        error: "Cancelado pelo usuário",
-      });
-      canceled += 1;
+      const canceledJob = await this.db.requestJobCancel(job.id, nowIso());
+      if (canceledJob?.status === "canceled") {
+        await this.addEvent(job.id, "info", "Job cancelado antes de iniciar");
+        this.notifyWaiters(job.id);
+        canceled += 1;
+      }
     }
-    return { requeued, failed, canceled };
+    return { unknown, canceled, skipped };
+  }
+
+  async recoverExpiredLeases(): Promise<JobRow[]> {
+    const recovered = await this.workerAdapter.recoverExpiredLeases();
+    for (const job of recovered) this.notifyWaiters(job.id);
+    return recovered;
+  }
+
+  /** Explicit reconciliation API for `unknown` jobs; never called automatically. */
+  async reconcileUnknown(
+    jobId: string,
+    resolution: "succeeded" | "failed" | "retry",
+    result?: Record<string, unknown> | null,
+  ): Promise<JobRow | null> {
+    const row = await this.workerAdapter.resolveUnknown(jobId, resolution, result);
+    if (row) {
+      this.notifyWaiters(jobId);
+      if (resolution === "retry") this.kick();
+    }
+    return row;
   }
 
   async enqueue(input: EnqueueJobInput): Promise<JobRow> {
@@ -235,6 +226,11 @@ export class JobQueue {
       startedAt: null,
       finishedAt: null,
       updatedAt: now,
+      leaseOwner: null,
+      leaseExpiresAt: null,
+      fencingToken: 0,
+      priority: 0,
+      runAfter: null,
     };
     await this.db.insertJob(job);
     await this.addEvent(job.id, "info", "Job enfileirado", { kind: job.kind });
@@ -308,33 +304,16 @@ export class JobQueue {
     if (!job) return null;
     if (TERMINAL_JOB_STATUSES.has(job.status)) return job;
     const now = nowIso();
-    const isActiveHere = this.workerAdapter.hasActive(jobId);
-    if (job.status === "queued" && !isActiveHere) {
-      await this.updateJob(jobId, {
-        cancelRequested: true,
-        status: "canceled",
-        finishedAt: now,
-        updatedAt: now,
-        errorCode: "job_canceled",
-        error: "Cancelado pelo usuário",
-      });
-      await this.addEvent(jobId, "info", "Job cancelado antes de iniciar");
-      return this.db.getJob(jobId);
+    const wasQueued = job.status === "queued";
+    const wasActiveHere = this.workerAdapter.hasActive(jobId);
+    const updated = await this.db.requestJobCancel(jobId, now);
+    if (!updated) return null;
+    if (updated.status === "canceled") {
+      await this.addEvent(jobId, "info", wasQueued ? "Job cancelado antes de iniciar" : "Job cancelado sem execução ativa");
+    } else if (updated.cancelRequested) {
+      await this.addEvent(jobId, "info", wasActiveHere ? "Cancelamento solicitado" : "Cancelamento solicitado (execução em outro worker)");
     }
-    if (isActiveHere) {
-      await this.updateJob(jobId, { cancelRequested: true, updatedAt: now });
-      await this.addEvent(jobId, "info", "Cancelamento solicitado");
-      return this.db.getJob(jobId);
-    }
-    await this.updateJob(jobId, {
-      cancelRequested: true,
-      status: "canceled",
-      finishedAt: now,
-      updatedAt: now,
-      errorCode: "job_canceled",
-      error: "Cancelado pelo usuário",
-    });
-    await this.addEvent(jobId, "info", "Job cancelado (sem execução ativa neste worker)");
+    this.notifyWaiters(jobId);
     return this.db.getJob(jobId);
   }
 
@@ -378,7 +357,8 @@ export class JobQueue {
       const clamped = Math.max(0, Math.min(100, Math.round(progress * 10) / 10));
       const patch: JobPatch = { progress: clamped, updatedAt: nowIso() };
       if (label !== undefined) patch.progressLabel = label.slice(0, 200);
-      await this.updateJob(job.id, patch);
+      const updated = await this.workerAdapter.reportProgress(job.id, patch);
+      if (!updated) throw Object.assign(new Error("lease_lost"), { retryable: false });
     };
     try {
       await report(1, "Iniciando");
@@ -394,6 +374,8 @@ export class JobQueue {
         if (reason === "job_timeout") throw Object.assign(new Error("job_timeout"), { retryable: false });
         if (await this.workerAdapter.isCancelRequested(job.id)) throw new Error("canceled_by_request");
       }
+      // Validate every artifact registered for this job before confirming completion.
+      await this.validateJobArtifacts(job);
       return { result };
     } catch (error) {
       this.workerAdapter.recordError(job.id, error);
@@ -401,13 +383,59 @@ export class JobQueue {
     }
   }
 
-  /** Wait until no local job is active and no queued job remains (tests/tools). */
+  private async validateJobArtifacts(job: JobRow): Promise<void> {
+    const artifacts = (await this.db.listArtifacts({ companyId: job.companyId, limit: 200 }))
+      .filter((artifact) => artifact.jobId === job.id);
+    for (const artifact of artifacts) {
+      if (!artifact.filePath) {
+        throw new CreativeError("artifact_integrity_failed", `Artefato ${artifact.id} sem caminho de arquivo`);
+      }
+      const info = await stat(artifact.filePath).catch(() => null);
+      if (!info || !info.isFile() || info.size <= 0) {
+        throw new CreativeError("artifact_integrity_failed", `Artefato ausente ou vazio: ${artifact.filename}`, {
+          artifactId: artifact.id,
+          filename: artifact.filename,
+        });
+      }
+      if (artifact.byteSize > 0 && info.size !== artifact.byteSize) {
+        throw new CreativeError("artifact_integrity_failed", `Tamanho divergente no artefato ${artifact.filename}`, {
+          artifactId: artifact.id,
+          expected: artifact.byteSize,
+          actual: info.size,
+        });
+      }
+      if (artifact.sha256) {
+        const hash = createHash("sha256");
+        await new Promise<void>((resolve, reject) => {
+          const stream = createReadStream(artifact.filePath);
+          stream.on("data", (chunk) => hash.update(chunk));
+          stream.once("error", reject);
+          stream.once("end", resolve);
+        });
+        const actual = hash.digest("hex");
+        if (actual !== artifact.sha256) {
+          throw new CreativeError("artifact_integrity_failed", `Checksum divergente no artefato ${artifact.filename}`, {
+            artifactId: artifact.id,
+            expected: artifact.sha256,
+            actual,
+          });
+        }
+      }
+    }
+  }
+
+  /** Wait until no local job is active and no claimable queued job remains (tests/tools). */
   async drain(timeoutMs = 60_000): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     this.kick();
     while (Date.now() < deadline) {
-      const queued = await this.db.listJobs({ statuses: ["queued"], limit: 5 });
-      if (this.workerAdapter.activeCount === 0 && queued.length === 0) return;
+      const claimable = await this.db.listClaimableJobs(nowIso(), 5);
+      const active = this.workerAdapter.activeCount;
+      if (active === 0 && claimable.length === 0) {
+        // Delayed retries may remain queued with run_after in the future; they
+        // are not "available work" for this drain boundary.
+        return;
+      }
       this.kick();
       await sleep(Math.min(50, Math.max(10, deadline - Date.now())));
     }

@@ -47,7 +47,7 @@ test("schedules future jobs and claims by priority then FIFO", async () => {
   }
 });
 
-test("stale leases are fenced and zombie workers cannot heartbeat, complete or fail", async () => {
+test("expired leases are parked as unknown and stale workers are fenced after explicit reconciliation", async () => {
   const { queue, provider } = await openQueue(1000);
   try {
     await queue.enqueue({ queue: "agent", kind: "turn", payload: {}, now: 1000 });
@@ -55,7 +55,16 @@ test("stale leases are fenced and zombie workers cannot heartbeat, complete or f
     const leaseA = { jobId: job!.id, workerId: "worker-a", fencingToken: job!.fencingToken, expiresAt: job!.leaseExpiresAt! };
     assert.equal(await queue.heartbeat(leaseA, 100, { now: 1100 }), true);
     assert.equal(await queue.recoverExpired({ now: 1200 }), 1);
-    const jobB = await queue.claim("worker-b", { now: 1200, leaseMs: 100 });
+    assert.equal((await queue.get(job!.id))!.state, "unknown");
+    // Expired lease is never auto-reclaimed: outcome may be uncertain.
+    assert.equal(await queue.claim("worker-b", { now: 1200, leaseMs: 100 }), null);
+    assert.equal(await queue.heartbeat(leaseA, 100, { now: 1250 }), false);
+    assert.equal(await queue.complete(leaseA, { now: 1250 }), false);
+    await assert.rejects(() => queue.fail(leaseA, "late", { now: 1250 }), /stale_lease/);
+    // Explicit reconciliation retry enables a new claim with a higher fencing token.
+    const retried = await queue.resolveUnknown(job!.id, "retry", { now: 1200 });
+    assert.equal(retried!.state, "retrying");
+    const jobB = await queue.claim("worker-b", { now: retried!.runAfter, leaseMs: 100 });
     assert.equal(jobB!.id, job!.id);
     assert.ok(jobB!.fencingToken > job!.fencingToken);
     const leaseB = { jobId: jobB!.id, workerId: "worker-b", fencingToken: jobB!.fencingToken, expiresAt: jobB!.leaseExpiresAt! };
@@ -145,14 +154,17 @@ test("cooperative cancellation marks running jobs and cancels queued jobs", asyn
   }
 });
 
-test("recovers expired jobs and dead-letters those past max attempts", async () => {
+test("recovers expired jobs as unknown (requires explicit reconciliation, even past max attempts)", async () => {
   const { queue, provider } = await openQueue(1000);
   try {
     const job = await queue.enqueue({ queue: "agent", kind: "turn", payload: {}, maxAttempts: 1, now: 1000 });
     await queue.claim("w1", { now: 1000, leaseMs: 10 });
     assert.equal(await queue.recoverExpired({ now: 2000 }), 1);
-    assert.equal((await queue.get(job.id))!.state, "dead_letter");
-    assert.equal((await queue.get(job.id))!.lastError, "lease_expired");
+    const row = (await queue.get(job.id))!;
+    assert.equal(row.state, "unknown");
+    assert.equal(row.lastError, "lease_expired");
+    assert.equal(await queue.claim("w2", { now: 3000 }), null);
+    assert.equal((await queue.resolveUnknown(job.id, "failed", { now: 3000 }))!.state, "failed");
   } finally {
     await provider.close();
   }
@@ -195,12 +207,15 @@ test("completion writes outbox records transactionally and stale workers write n
     const claimed2 = await queue.claim("w1", { now: 2000, leaseMs: 10 });
     const staleLease = { jobId: second.id, workerId: "w1", fencingToken: claimed2!.fencingToken, expiresAt: claimed2!.leaseExpiresAt! };
     await queue.recoverExpired({ now: 3000 });
-    const claimedByB = await queue.claim("w2", { now: 3000, leaseMs: 100 });
+    assert.equal((await queue.get(second.id))!.state, "unknown");
+    const retryRow = await queue.resolveUnknown(second.id, "retry", { now: 3000 });
+    const claimedByB = await queue.claim("w2", { now: retryRow!.runAfter, leaseMs: 100 });
     assert.equal(claimedByB!.id, second.id);
     assert.equal(await queue.complete(staleLease, { now: 3001, outbox: [{ topic: "should.not", payload: {} }] }), false);
     assert.equal((await queue.listOutbox()).length, 0);
     const events = await queue.events(second.id);
-    assert.ok(events.some((event) => event.type === "retrying"));
+    assert.ok(events.some((event) => event.type === "unknown"));
+    assert.ok(events.some((event) => event.type === "reconciled_retry"));
     const stats = await queue.metrics();
     assert.equal(stats.byState.running, 1);
   } finally {

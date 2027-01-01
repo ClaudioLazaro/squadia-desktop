@@ -11,6 +11,7 @@ import type {
   CreativeMemoryFilter,
   CreativeMemoryRow,
   JobEventRow,
+  JobClaimInput,
   JsonObject,
   JobPatch,
   JobRow,
@@ -140,6 +141,11 @@ function rowToJob(row: Record<string, unknown>): JobRow {
     startedAt: asIsoOrNull(row.started_at),
     finishedAt: asIsoOrNull(row.finished_at),
     updatedAt: asIso(row.updated_at),
+    leaseOwner: row.lease_owner === null || row.lease_owner === undefined ? null : String(row.lease_owner),
+    leaseExpiresAt: asIsoOrNull(row.lease_expires_at),
+    fencingToken: asNumber(row.fencing_token, 0),
+    priority: asNumber(row.priority, 0),
+    runAfter: asIsoOrNull(row.run_after),
   };
 }
 
@@ -330,7 +336,7 @@ function rowToVisualReview(row: Record<string, unknown>): VisualReviewRow {
   };
 }
 
-const JOB_COLUMNS = `id, company_id, issue_id, project_id, run_id, agent_id, tool_name, kind, status, progress, progress_label, params, result, error, error_code, attempts, max_attempts, timeout_ms, cancel_requested, work_dir, created_at, started_at, finished_at, updated_at`;
+const JOB_COLUMNS = `id, company_id, issue_id, project_id, run_id, agent_id, tool_name, kind, status, progress, progress_label, params, result, error, error_code, attempts, max_attempts, timeout_ms, cancel_requested, work_dir, created_at, started_at, finished_at, updated_at, lease_owner, lease_expires_at, fencing_token, priority, run_after`;
 const ARTIFACT_COLUMNS = `id, company_id, issue_id, job_id, filename, slug, version, content_type, byte_size, sha256, file_path, attachment_id, work_product_id, review_state, metadata, created_at, updated_at`;
 
 
@@ -538,7 +544,7 @@ export class SqlCreativeDb implements CreativeDb {
 
   async insertJob(job: JobRow): Promise<void> {
     await this.host.execute(
-      `insert into ${T.jobs} (id, company_id, issue_id, project_id, run_id, agent_id, tool_name, kind, status, progress, progress_label, params, result, error, error_code, attempts, max_attempts, timeout_ms, cancel_requested, work_dir, created_at, started_at, finished_at, updated_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)`,
+      `insert into ${T.jobs} (id, company_id, issue_id, project_id, run_id, agent_id, tool_name, kind, status, progress, progress_label, params, result, error, error_code, attempts, max_attempts, timeout_ms, cancel_requested, work_dir, created_at, started_at, finished_at, updated_at, lease_owner, lease_expires_at, fencing_token, priority, run_after) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)`,
       [
         job.id,
         job.companyId,
@@ -564,6 +570,11 @@ export class SqlCreativeDb implements CreativeDb {
         job.startedAt,
         job.finishedAt,
         job.updatedAt,
+        job.leaseOwner ?? null,
+        job.leaseExpiresAt ?? null,
+        job.fencingToken ?? 0,
+        job.priority ?? 0,
+        job.runAfter ?? null,
       ],
     );
   }
@@ -609,9 +620,7 @@ export class SqlCreativeDb implements CreativeDb {
     return rows.map(rowToJob);
   }
 
-  async updateJob(id: string, patch: JobPatch): Promise<boolean> {
-    const sets: string[] = [];
-    const params: unknown[] = [id];
+  #jobPatchColumns(patch: JobPatch, params: unknown[], sets: string[]): void {
     const add = (column: string, value: unknown, cast = "") => {
       params.push(value);
       sets.push(`${column} = $${params.length}${cast}`);
@@ -629,6 +638,17 @@ export class SqlCreativeDb implements CreativeDb {
     if (patch.finishedAt !== undefined) add("finished_at", patch.finishedAt);
     if (patch.params !== undefined) add("params", JSON.stringify(patch.params), "::jsonb");
     if (patch.updatedAt !== undefined) add("updated_at", patch.updatedAt);
+    if (patch.leaseOwner !== undefined) add("lease_owner", patch.leaseOwner);
+    if (patch.leaseExpiresAt !== undefined) add("lease_expires_at", patch.leaseExpiresAt);
+    if (patch.fencingToken !== undefined) add("fencing_token", patch.fencingToken);
+    if (patch.priority !== undefined) add("priority", patch.priority);
+    if (patch.runAfter !== undefined) add("run_after", patch.runAfter);
+  }
+
+  async updateJob(id: string, patch: JobPatch): Promise<boolean> {
+    const sets: string[] = [];
+    const params: unknown[] = [id];
+    this.#jobPatchColumns(patch, params, sets);
     if (sets.length === 0) return true;
     const result = await this.host.execute(
       `update ${T.jobs} set ${sets.join(", ")} where id = $1`,
@@ -637,12 +657,103 @@ export class SqlCreativeDb implements CreativeDb {
     return result.rowCount > 0;
   }
 
-  async claimJob(id: string, startedAt: string, workDir: string | null): Promise<JobRow | null> {
+  async updateJobFenced(id: string, guard: { workerId: string; fencingToken: number }, patch: JobPatch, options: { requireNotCanceled?: boolean; requireCancelRequested?: boolean } = {}): Promise<boolean> {
+    const sets: string[] = [];
+    const params: unknown[] = [id];
+    this.#jobPatchColumns(patch, params, sets);
+    if (sets.length === 0) return true;
+    params.push(guard.workerId);
+    const ownerParam = `$${params.length}`;
+    params.push(guard.fencingToken);
+    const tokenParam = `$${params.length}`;
+    let condition = `id = $1 and status = 'running' and lease_owner = ${ownerParam} and fencing_token = ${tokenParam}`;
+    if (options.requireNotCanceled) condition += " and cancel_requested = false";
+    if (options.requireCancelRequested) condition += " and cancel_requested = true";
     const result = await this.host.execute(
-      `update ${T.jobs} set status = 'running', attempts = attempts + 1, started_at = $2, work_dir = $3, updated_at = $2, progress = 0, error = null, error_code = null where id = $1 and status = 'queued' and cancel_requested = false`,
-      [id, startedAt, workDir],
+      `update ${T.jobs} set ${sets.join(", ")} where ${condition}`,
+      params,
     );
+    return result.rowCount > 0;
+  }
+
+  async claimJob(id: string, startedAt: string, workDir: string | null, claim?: JobClaimInput): Promise<JobRow | null> {
+    let result: { rowCount: number };
+    if (claim) {
+      result = await this.host.execute(
+        `update ${T.jobs} set status = 'running', attempts = attempts + 1, started_at = $2, work_dir = $3, updated_at = $2, progress = 0, error = null, error_code = null, lease_owner = $4, lease_expires_at = $5, fencing_token = fencing_token + 1, run_after = null where id = $1 and status = 'queued' and cancel_requested = false and fencing_token = $6`,
+        [id, claim.startedAt, claim.workDir, claim.workerId, claim.leaseExpiresAt, claim.expectedFencingToken],
+      );
+    } else {
+      result = await this.host.execute(
+        `update ${T.jobs} set status = 'running', attempts = attempts + 1, started_at = $2, work_dir = $3, updated_at = $2, progress = 0, error = null, error_code = null, fencing_token = fencing_token + 1 where id = $1 and status = 'queued' and cancel_requested = false`,
+        [id, startedAt, workDir],
+      );
+    }
     if (result.rowCount <= 0) return null;
+    return this.getJob(id);
+  }
+
+  async listClaimableJobs(now: string, limit = 50): Promise<JobRow[]> {
+    const rows = await this.host.query<Record<string, unknown>>(
+      `select ${JOB_COLUMNS} from ${T.jobs} where status = 'queued' and cancel_requested = false and (run_after is null or run_after <= $1) order by priority desc, created_at asc, id asc limit $2`,
+      [now, Math.max(1, Math.min(limit, 200))],
+    );
+    return rows.map(rowToJob);
+  }
+
+  async renewJobLease(renewal: { jobId: string; workerId: string; fencingToken: number; leaseExpiresAt: string; now: string }): Promise<boolean> {
+    const result = await this.host.execute(
+      `update ${T.jobs} set lease_expires_at = $4, updated_at = $5 where id = $1 and status = 'running' and lease_owner = $2 and fencing_token = $3`,
+      [renewal.jobId, renewal.workerId, renewal.fencingToken, renewal.leaseExpiresAt, renewal.now],
+    );
+    return result.rowCount > 0;
+  }
+
+  async requestJobCancel(id: string, now: string, _reason?: string): Promise<JobRow | null> {
+    await this.host.execute(
+      `update ${T.jobs} set cancel_requested = true, status = case when status = 'queued' then 'canceled' else status end, finished_at = case when status = 'queued' then $2 else finished_at end, updated_at = $2, error = case when status = 'queued' then 'Cancelado pelo usuário' else error end, error_code = case when status = 'queued' then 'job_canceled' else error_code end, lease_owner = case when status = 'queued' then null else lease_owner end, lease_expires_at = case when status = 'queued' then null else lease_expires_at end where id = $1 and status in ('queued', 'running')`,
+      [id, now],
+    );
+    return this.getJob(id);
+  }
+
+  async recoverExpiredJobLeases(now: string): Promise<JobRow[]> {
+    const running = await this.listRunningJobs();
+    const recovered: JobRow[] = [];
+    for (const job of running) {
+      const leaseExpiresAt = job.leaseExpiresAt ?? null;
+      if (leaseExpiresAt && leaseExpiresAt > now) continue;
+      const result = await this.host.execute(
+        `update ${T.jobs} set status = case when cancel_requested then 'canceled' else 'unknown' end, error = case when cancel_requested then 'Cancelado pelo usuário' else 'Lease expirado: resultado da execução é incerto e requer reconciliação' end, error_code = case when cancel_requested then 'job_canceled' else 'outcome_unknown' end, finished_at = case when cancel_requested then $2 else null end, updated_at = $2, lease_owner = null, lease_expires_at = null where id = $1 and status = 'running' and fencing_token = $3 and (lease_expires_at is null or lease_expires_at <= $2)`,
+        [job.id, now, job.fencingToken ?? 0],
+      );
+      if (result.rowCount > 0) {
+        const updated = await this.getJob(job.id);
+        if (updated) recovered.push(updated);
+      }
+    }
+    return recovered;
+  }
+
+  async reconcileJob(id: string, resolution: "succeeded" | "failed" | "retry", now: string, result?: JsonObject | null): Promise<JobRow | null> {
+    let updated: { rowCount: number };
+    if (resolution === "succeeded") {
+      updated = await this.host.execute(
+        `update ${T.jobs} set status = 'succeeded', result = $3::jsonb, error = null, error_code = null, finished_at = $2, updated_at = $2, lease_owner = null, lease_expires_at = null, progress = 100, progress_label = 'Confirmado na reconciliação' where id = $1 and status = 'unknown'`,
+        [id, now, result === undefined || result === null ? null : JSON.stringify(result)],
+      );
+    } else if (resolution === "failed") {
+      updated = await this.host.execute(
+        `update ${T.jobs} set status = 'failed', error = 'Reconciliação confirmou falha', error_code = 'reconciled_failed', finished_at = $2, updated_at = $2, lease_owner = null, lease_expires_at = null where id = $1 and status = 'unknown'`,
+        [id, now],
+      );
+    } else {
+      updated = await this.host.execute(
+        `update ${T.jobs} set status = 'queued', run_after = $2, lease_owner = null, lease_expires_at = null, started_at = null, finished_at = null, progress = 0, progress_label = 'Reconciliação: nova tentativa', error = null, error_code = 'reconciled_retry', updated_at = $2 where id = $1 and status = 'unknown'`,
+        [id, now],
+      );
+    }
+    if (updated.rowCount <= 0) return null;
     return this.getJob(id);
   }
 

@@ -272,14 +272,18 @@ describe("persistent job queue", () => {
     });
     try {
       const result = await queue.recoverInterrupted();
-      expect(result.requeued).toBe(1);
-      expect(result.failed).toBe(1);
-      expect(result.canceled).toBe(1);
-      expect((await db.getJob(base.id))?.status).toBe("queued");
-      expect((await db.getJob(exhausted.id))?.status).toBe("failed");
-      expect((await db.getJob(exhausted.id))?.errorCode).toBe("interrupted_by_restart");
+      expect(result).toEqual({ unknown: 2, canceled: 1, skipped: 0 });
+      // Abandoned/expired running jobs are never auto-requeued: outcome is uncertain.
+      expect((await db.getJob(base.id))?.status).toBe("unknown");
+      expect((await db.getJob(base.id))?.errorCode).toBe("outcome_unknown");
+      expect((await db.getJob(exhausted.id))?.status).toBe("unknown");
       expect((await db.getJob(canceled.id))?.status).toBe("canceled");
       queue.kick();
+      await sleep(80);
+      expect((await db.getJob(base.id))?.status).toBe("unknown");
+      // Explicit reconciliation is required before a retry.
+      const requeued = await queue.reconcileUnknown(base.id, "retry");
+      expect(requeued?.status).toBe("queued");
       const finished = await queue.wait(base.id, 5000);
       expect(finished.status).toBe("succeeded");
       expect(finished.attempts).toBe(2);

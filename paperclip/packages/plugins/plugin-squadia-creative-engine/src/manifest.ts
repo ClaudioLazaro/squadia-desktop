@@ -655,7 +655,7 @@ const manifest: PaperclipPluginManifestV1 = {
         type: "object",
         properties: {
           issueId: { type: "string" },
-          statuses: { type: "array", items: { type: "string", enum: ["queued", "running", "succeeded", "failed", "canceled", "timed_out"] } },
+          statuses: { type: "array", items: { type: "string", enum: ["queued", "running", "succeeded", "failed", "canceled", "timed_out", "unknown"] } },
           limit: { type: "number" },
         },
       },

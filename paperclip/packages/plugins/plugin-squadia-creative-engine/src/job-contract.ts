@@ -20,15 +20,15 @@ export function creativeJobToContract(job: JobRow): JobRecord {
     kind: job.kind,
     payload: job.params,
     state: normalizeLegacyJobState(job.status),
-    priority: 0,
+    priority: job.priority ?? 0,
     attempts: job.attempts,
     maxAttempts: job.maxAttempts,
-    runAfter: timestamp(job.createdAt) ?? 0,
+    runAfter: timestamp(job.runAfter) ?? timestamp(job.createdAt) ?? 0,
     companyId: job.companyId,
     idempotencyKey: null,
-    leaseOwner: null,
-    leaseExpiresAt: null,
-    fencingToken: 0,
+    leaseOwner: job.leaseOwner ?? null,
+    leaseExpiresAt: timestamp(job.leaseExpiresAt),
+    fencingToken: job.fencingToken ?? 0,
     lastError: job.error ?? null,
     createdAt: timestamp(job.createdAt) ?? 0,
     updatedAt: timestamp(job.updatedAt) ?? timestamp(job.createdAt) ?? 0,
@@ -39,10 +39,10 @@ export function creativeJobToContract(job: JobRow): JobRecord {
 
 /** Maps unified contract states back to the legacy creative_jobs status set. */
 export function creativeStatusForContractState(state: UnifiedJobState): JobStatus {
-  if (state === "succeeded" || state === "failed" || state === "canceled" || state === "timed_out") return state;
+  if (state === "succeeded" || state === "failed" || state === "canceled" || state === "timed_out" || state === "unknown") return state;
   if (state === "running") return "running";
   if (state === "dead_letter") return "failed";
-  // queued/scheduled/retrying/waiting_*/paused/unknown are not claimable legacy
+  // queued/scheduled/retrying/waiting_*/paused are not claimable legacy
   // terminal states; queued is the conservative non-terminal bucket.
   return "queued";
 }

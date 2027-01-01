@@ -335,7 +335,7 @@ export class CreativeEngine {
     this.initialized = true;
     try {
       const recovered = await this.queue.recoverInterrupted();
-      if (recovered.requeued || recovered.failed || recovered.canceled) {
+      if (recovered.unknown || recovered.canceled || recovered.skipped) {
         this.logger.info("Recuperação de jobs após reinício", recovered);
       }
     } catch (err) {
@@ -347,7 +347,17 @@ export class CreativeEngine {
     const resumeTimer = setTimeout(() => this.queue.kick(), 1500);
     resumeTimer.unref?.();
     const queuePollMs = Math.max(500, Number(this.env.SQUADIA_CREATIVE_QUEUE_POLL_MS) || 2000);
-    this.pollTimer = setInterval(() => this.queue.kick(), queuePollMs);
+    let recoveryTicks = 0;
+    this.pollTimer = setInterval(() => {
+      this.queue.kick();
+      recoveryTicks += 1;
+      // Periodically park expired leases as unknown (never auto-retry them).
+      if (recoveryTicks % 5 === 0) {
+        void this.queue.recoverExpiredLeases().catch((err) => {
+          this.logger.warn(`Recuperação de leases expirados falhou: ${errorMessageOf(err)}`);
+        });
+      }
+    }, queuePollMs);
     this.pollTimer.unref?.();
   }
 

@@ -279,7 +279,7 @@ export class PostgresJobQueue implements JobQueue {
         if (pending + result.outbox.length > this.#maxOutboxPending) throw new OutboxBackpressureError(pending, result.outbox.length, this.#maxOutboxPending);
       }
       const updated = await uow.query(
-        "UPDATE squadia_jobs SET state = 'succeeded', finished_at = $1, updated_at = $2, result = $3, lease_expires_at = NULL, last_error = NULL WHERE id = $4 AND state = 'running' AND lease_owner = $5 AND fencing_token = $6",
+        "UPDATE squadia_jobs SET state = 'succeeded', finished_at = $1, updated_at = $2, result = $3, lease_expires_at = NULL, last_error = NULL WHERE id = $4 AND state = 'running' AND lease_owner = $5 AND fencing_token = $6 AND cancel_requested = 0",
         [now, now, result.result === undefined ? null : JSON.stringify(result.result), lease.jobId, lease.workerId, lease.fencingToken],
       );
       if (updated.rowCount !== 1) return false;
@@ -293,7 +293,7 @@ export class PostgresJobQueue implements JobQueue {
     });
   }
 
-  async fail(lease: JobLease, error: string, options: { retryable?: boolean; now?: number } = {}): Promise<{ state: UnifiedJobState; attempts: number }> {
+  async fail(lease: JobLease, error: string, options: { retryable?: boolean; timedOut?: boolean; now?: number } = {}): Promise<{ state: UnifiedJobState; attempts: number }> {
     return this.#provider.transaction(async (uow) => {
       const row = await this.#findLeased(uow, lease);
       if (!row) throw new Error("stale_lease");
@@ -304,7 +304,11 @@ export class PostgresJobQueue implements JobQueue {
       let nextState: UnifiedJobState;
       let runAfter = Number(row.run_after);
       let finishedAt: number | null = null;
-      if (retryable && attempts < maxAttempts) {
+      if (options.timedOut === true) {
+        nextState = "timed_out";
+        finishedAt = now;
+        runAfter = now;
+      } else if (retryable && attempts < maxAttempts) {
         nextState = "retrying";
         runAfter = now + computeBackoffMs(attempts, String(row.id), this.#baseBackoffMs, this.#maxBackoffMs);
       } else if (retryable) {
@@ -314,11 +318,12 @@ export class PostgresJobQueue implements JobQueue {
         nextState = "failed";
         finishedAt = now;
       }
-      await uow.query(
+      const updated = await uow.query(
         "UPDATE squadia_jobs SET state = $1, run_after = $2, last_error = $3, lease_owner = NULL, lease_expires_at = NULL, updated_at = $4, finished_at = $5 WHERE id = $6 AND state = 'running' AND lease_owner = $7 AND fencing_token = $8",
         [nextState, runAfter, String(error).slice(0, 4000), now, finishedAt, lease.jobId, lease.workerId, lease.fencingToken],
       );
-      await this.#event(uow, lease.jobId, nextState, { error: String(error).slice(0, 500), attempts, retryable }, now);
+      if (updated.rowCount !== 1) throw new Error("stale_lease");
+      await this.#event(uow, lease.jobId, nextState, { error: String(error).slice(0, 500), attempts, retryable, timedOut: options.timedOut === true }, now);
       return { state: nextState, attempts };
     });
   }
@@ -398,6 +403,10 @@ export class PostgresJobQueue implements JobQueue {
     });
   }
 
+  /**
+   * Expired leases are parked as `unknown` (never auto-retried): the owner may
+   * still be alive and an external side effect may already have happened.
+   */
   async recoverExpired(options: { workerId?: string; now?: number } = {}): Promise<number> {
     return this.#provider.transaction(async (uow) => {
       const now = options.now ?? this.#now();
@@ -405,17 +414,17 @@ export class PostgresJobQueue implements JobQueue {
         "SELECT * FROM squadia_jobs WHERE state = 'running' AND (lease_expires_at IS NULL OR lease_expires_at <= $1) FOR UPDATE SKIP LOCKED",
         [now],
       );
+      let recovered = 0;
       for (const row of expired.rows) {
-        const attempts = Number(row.attempts);
-        const exhausted = attempts >= Number(row.max_attempts);
-        const nextState: UnifiedJobState = exhausted ? "dead_letter" : "retrying";
-        await uow.query(
-          "UPDATE squadia_jobs SET state = $1, lease_owner = NULL, lease_expires_at = NULL, run_after = $2, last_error = $3, updated_at = $4, finished_at = $5 WHERE id = $6 AND state = 'running' AND fencing_token = $7",
-          [nextState, now, "lease_expired", now, exhausted ? now : null, row.id, row.fencing_token],
+        const updated = await uow.query(
+          "UPDATE squadia_jobs SET state = 'unknown', lease_owner = NULL, lease_expires_at = NULL, last_error = $1, updated_at = $2, finished_at = NULL WHERE id = $3 AND state = 'running' AND fencing_token = $4",
+          ["lease_expired", now, row.id, row.fencing_token],
         );
-        await this.#event(uow, String(row.id), nextState, { reason: "lease_expired", workerId: options.workerId ?? null }, now);
+        if (updated.rowCount !== 1) continue;
+        recovered += 1;
+        await this.#event(uow, String(row.id), "unknown", { reason: "lease_expired", workerId: options.workerId ?? null }, now);
       }
-      return expired.rows.length;
+      return recovered;
     });
   }
 

@@ -1,8 +1,9 @@
 /**
- * JobWorker — executes durable jobs with ResourceManager leases, lease
- * heartbeats, cooperative cancellation, per-job timeouts and at-least-once
- * completion semantics. Handlers must be idempotent; completion is fenced so
- * a worker that lost its lease cannot commit results or outbox entries.
+ * JobWorker — executes durable jobs with ResourceManager leases, persistent
+ * lease heartbeats, cooperative cancellation, per-job timeouts and fenced
+ * completion semantics. Handlers must be idempotent; completion is only
+ * reported after the queue confirms the durable transition. A handler that
+ * ignores AbortSignal can never record success after timeout/cancel/lease loss.
  */
 import { ResourceManager, type ResourceKind } from "../../resource-manager/src/index.ts";
 import type { LocalTelemetry } from "../../observability/src/index.ts";
@@ -27,9 +28,11 @@ export interface WorkerQueue {
   heartbeat(lease: JobLease, leaseMs?: number, options?: { now?: number }): Promise<boolean>;
   isCancelRequested(jobId: string): Promise<boolean>;
   complete(lease: JobLease, result?: { outbox?: Array<{ topic: string; payload: unknown }>; result?: unknown; now?: number }): Promise<boolean>;
-  fail(lease: JobLease, error: string, options?: { retryable?: boolean; now?: number }): Promise<{ state: UnifiedJobState; attempts: number }>;
+  fail(lease: JobLease, error: string, options?: { retryable?: boolean; timedOut?: boolean; errorCode?: string; now?: number }): Promise<{ state: UnifiedJobState; attempts: number }>;
   markCanceled(lease: JobLease, reason?: string, options?: { now?: number; force?: boolean }): Promise<boolean>;
   markUnknown(lease: JobLease, reason?: string, options?: { now?: number }): Promise<boolean>;
+  /** Optional local cleanup hook called in finally (lease lost / persistence errors). */
+  abandon?(lease: JobLease): void | Promise<void>;
 }
 
 export interface JobWorkerOptions {
@@ -53,7 +56,18 @@ export interface JobWorkerOptions {
   suspendDetector?: SuspendDetector;
 }
 
-export type JobProcessOutcome = "processed" | "idle" | "retrying" | "dead_letter" | "failed" | "canceled" | "lease_lost" | "no_resource" | "unknown";
+export type JobProcessOutcome =
+  | "processed"
+  | "idle"
+  | "retrying"
+  | "dead_letter"
+  | "failed"
+  | "timed_out"
+  | "canceled"
+  | "lease_lost"
+  | "no_resource"
+  | "unknown"
+  | "persistence_error";
 
 /** Thrown by handlers when an external side effect may have happened but its outcome is unknown. */
 export class UncertainJobOutcomeError extends Error {
@@ -62,6 +76,23 @@ export class UncertainJobOutcomeError extends Error {
     super(message);
     this.name = "UncertainJobOutcomeError";
   }
+}
+
+type HandlerRaceResult =
+  | { kind: "resolved"; value: unknown }
+  | { kind: "rejected"; error: unknown }
+  | { kind: "aborted" };
+
+function isOutcomeUnknown(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && (error as { outcomeUnknown?: unknown }).outcomeUnknown === true);
+}
+
+function isPersistentlyUnknownFailure(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && (error as { persistenceFailed?: unknown }).persistenceFailed === true);
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function defaultResourceKind(job: JobRecord): ResourceKind {
@@ -128,11 +159,122 @@ export class JobWorker {
 
   async processOne(): Promise<JobProcessOutcome> {
     const started = performance.now();
-    const outcome = await this.#processOne();
+    let outcome: JobProcessOutcome;
+    try {
+      outcome = await this.#processOne();
+    } catch (error) {
+      // Queue infrastructure failures must never surface as success/idle.
+      this.#telemetry?.increment("worker.jobs.persistence_error", 1);
+      this.#telemetry?.increment("worker.jobs.total", 1);
+      this.#telemetry?.increment("worker.jobs.persistence_error_detail", 1);
+      void error;
+      return "persistence_error";
+    }
     this.#telemetry?.increment("worker.jobs.total", 1);
     this.#telemetry?.increment(`worker.jobs.${outcome}`, 1);
     if (outcome !== "idle") this.#telemetry?.observe("worker.job.duration_ms", performance.now() - started);
     return outcome;
+  }
+
+  #nowOptions(): { now?: number } {
+    return this.#now ? { now: this.#now() } : {};
+  }
+
+  #classifyQueueError(error: unknown): JobProcessOutcome {
+    if (isPersistentlyUnknownFailure(error)) return "persistence_error";
+    const message = errorMessage(error);
+    if (message.includes("stale_lease") || message.includes("lease_lost")) return "lease_lost";
+    return "persistence_error";
+  }
+
+  async #failJob(
+    lease: JobLease,
+    error: string,
+    options: { retryable?: boolean; timedOut?: boolean; errorCode?: string } = {},
+  ): Promise<JobProcessOutcome> {
+    try {
+      const failed = await this.#queue.fail(lease, error, { ...options, ...this.#nowOptions() });
+      if (failed.state === "dead_letter") return "dead_letter";
+      if (failed.state === "failed") return "failed";
+      if (failed.state === "timed_out") return "timed_out";
+      if (failed.state === "canceled") return "canceled";
+      if (failed.state === "unknown") return "unknown";
+      return "retrying";
+    } catch (failError) {
+      return this.#classifyQueueError(failError);
+    }
+  }
+
+  async #cancelJob(lease: JobLease): Promise<JobProcessOutcome> {
+    try {
+      const canceled = await this.#queue.markCanceled(lease, "canceled_by_request", this.#nowOptions());
+      return canceled ? "canceled" : "lease_lost";
+    } catch (error) {
+      return this.#classifyQueueError(error);
+    }
+  }
+
+  async #parkUnknown(lease: JobLease, reason: string): Promise<JobProcessOutcome> {
+    try {
+      const parked = await this.#queue.markUnknown(lease, reason, this.#nowOptions());
+      return parked ? "unknown" : "lease_lost";
+    } catch (error) {
+      return this.#classifyQueueError(error);
+    }
+  }
+
+  async #isCancelRequested(jobId: string): Promise<boolean> {
+    try {
+      return await this.#queue.isCancelRequested(jobId);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Races a handler against the abort signal so an executor that ignores
+   * AbortSignal cannot keep the worker blocked forever nor commit late success.
+   * Late settlements are observed only for telemetry (rejections are always
+   * attached to avoid unhandled rejections).
+   */
+  #awaitHandler(job: JobRecord, lease: JobLease, controller: AbortController): Promise<HandlerRaceResult> {
+    return new Promise<HandlerRaceResult>((resolve) => {
+      let settled = false;
+      const finish = (result: HandlerRaceResult) => {
+        if (settled) return;
+        settled = true;
+        controller.signal.removeEventListener("abort", onAbort);
+        resolve(result);
+      };
+      const onAbort = () => finish({ kind: "aborted" });
+      if (controller.signal.aborted) {
+        onAbort();
+        return;
+      }
+      controller.signal.addEventListener("abort", onAbort, { once: true });
+      let handlerPromise: Promise<unknown>;
+      try {
+        handlerPromise = Promise.resolve(this.#handler(job, {
+          signal: controller.signal,
+          job,
+          lease,
+          isCancelRequested: () => this.#queue.isCancelRequested(job.id),
+        }));
+      } catch (error) {
+        finish({ kind: "rejected", error });
+        return;
+      }
+      handlerPromise.then(
+        (value) => {
+          if (!settled) finish({ kind: "resolved", value });
+          else this.#telemetry?.increment("worker.handlers.late_success", 1);
+        },
+        (error) => {
+          if (!settled) finish({ kind: "rejected", error });
+          else this.#telemetry?.increment("worker.handlers.late_error", 1);
+        },
+      );
+    });
   }
 
   async #processOne(): Promise<JobProcessOutcome> {
@@ -157,26 +299,37 @@ export class JobWorker {
         ? await this.#resources.acquire(kind, { companyId: job.companyId, timeoutMs: this.#resourceWaitMs }).catch(() => null)
         : this.#resources.tryAcquire(kind, job.companyId);
       if (!resourceLease) {
-        const failed = await this.#queue.fail(lease, `resource_unavailable:${kind}`, { retryable: true, ...(now !== undefined ? { now } : {}) });
-        return failed.state === "dead_letter" ? "dead_letter" : "no_resource";
+        const failed = await this.#failJob(lease, `resource_unavailable:${kind}`, { retryable: true });
+        if (failed === "dead_letter") return "dead_letter";
+        if (failed === "persistence_error" || failed === "lease_lost") return failed;
+        return "no_resource";
       }
     }
 
     const controller = new AbortController();
     let leaseLost = false;
     let timedOut = false;
+    const markLeaseLost = (reason: string) => {
+      if (controller.signal.aborted) {
+        leaseLost = true;
+        return;
+      }
+      leaseLost = true;
+      controller.abort(new Error(reason));
+    };
     const heartbeatTimer = setInterval(() => {
       const jump = this.#suspendDetector.check();
       if (jump.suspended) {
         this.#telemetry?.increment("worker.suspend.detected", 1);
         this.#telemetry?.observe("worker.suspend.jump_ms", jump.jumpMs);
       }
-      void this.#queue.heartbeat(lease, this.#leaseMs, this.#now ? { now: this.#now!() } : {}).then((ok) => {
-        if (!ok && !controller.signal.aborted) {
-          leaseLost = true;
-          controller.abort(new Error("lease_lost"));
-        }
-      }).catch(() => undefined);
+      void this.#queue.heartbeat(lease, this.#leaseMs, this.#nowOptions()).then((ok) => {
+        if (!ok) markLeaseLost("lease_lost");
+      }).catch((error) => {
+        this.#telemetry?.increment("worker.lease.heartbeat_error", 1);
+        void error;
+        markLeaseLost("lease_heartbeat_failed");
+      });
     }, this.#heartbeatMs);
     heartbeatTimer.unref?.();
     const cancelTimer = setInterval(() => {
@@ -194,56 +347,81 @@ export class JobWorker {
     }, jobTimeoutMs);
     timeoutTimer.unref?.();
 
+    let outcome: JobProcessOutcome;
     try {
-      const outcome = await this.#handler(job, {
-        signal: controller.signal,
-        job,
-        lease,
-        isCancelRequested: () => this.#queue.isCancelRequested(job.id),
-      });
+      outcome = await (async (): Promise<JobProcessOutcome> => {
+      const result = await this.#awaitHandler(job, lease, controller);
+      const abortReason = controller.signal.aborted
+        ? String((controller.signal.reason as Error | undefined)?.message ?? "")
+        : "";
       if (leaseLost) return "lease_lost";
-      const postAbortReason = controller.signal.aborted ? String((controller.signal.reason as Error | undefined)?.message ?? "") : "";
-      if (timedOut || postAbortReason === "job_timeout") {
-        const failed = await this.#queue.fail(lease, "job_timeout", { retryable: true, ...(this.#now ? { now: this.#now() } : {}) });
-        return failed.state === "dead_letter" ? "dead_letter" : failed.state === "failed" ? "failed" : "retrying";
-      }
-      if (postAbortReason === "canceled_by_request" || (controller.signal.aborted && await this.#queue.isCancelRequested(job.id).catch(() => false))) {
-        const canceled = await this.#queue.markCanceled(lease, "canceled_by_request", this.#now ? { now: this.#now() } : {});
-        return canceled ? "canceled" : "lease_lost";
-      }
-      const parsed = extractHandlerResult(outcome);
-      const completed = await this.#queue.complete(lease, {
-        ...(parsed.result !== undefined ? { result: parsed.result } : {}),
-        ...(parsed.outbox ? { outbox: parsed.outbox } : {}),
-        ...(this.#now ? { now: this.#now() } : {}),
-      });
-      return completed ? "processed" : "lease_lost";
-    } catch (error) {
-      const abortReason = controller.signal.aborted ? String((controller.signal.reason as Error | undefined)?.message ?? "") : "";
-      if (leaseLost) return "lease_lost";
-      if (abortReason === "canceled_by_request" || (await this.#queue.isCancelRequested(job.id).catch(() => false))) {
-        const canceled = await this.#queue.markCanceled(lease, "canceled_by_request", this.#now ? { now: this.#now() } : {});
-        return canceled ? "canceled" : "lease_lost";
+
+      // Uncertain outcome always wins over retry/timeout classification.
+      if (result.kind === "rejected" && isOutcomeUnknown(result.error)) {
+        return this.#parkUnknown(lease, errorMessage(result.error));
       }
       if (timedOut || abortReason === "job_timeout") {
-        const failed = await this.#queue.fail(lease, "job_timeout", { retryable: true, ...(this.#now ? { now: this.#now() } : {}) });
-        return failed.state === "dead_letter" ? "dead_letter" : failed.state === "failed" ? "failed" : "retrying";
+        return this.#failJob(lease, "job_timeout", { retryable: false, timedOut: true });
       }
-      const message = error instanceof Error ? error.message : String(error);
-      if ((error as { outcomeUnknown?: unknown })?.outcomeUnknown === true) {
-        const parked = await this.#queue.markUnknown(lease, message, this.#now ? { now: this.#now() } : {});
-        return parked ? "unknown" : "lease_lost";
+      if (abortReason === "canceled_by_request" || await this.#isCancelRequested(job.id)) {
+        return this.#cancelJob(lease);
       }
-      const retryable = typeof (error as { retryable?: unknown })?.retryable === "boolean" ? Boolean((error as { retryable?: boolean }).retryable) : true;
-      const failed = await this.#queue.fail(lease, message, { retryable, ...(this.#now ? { now: this.#now() } : {}) }).catch(() => null);
-      if (!failed) return "lease_lost";
-      return failed.state === "dead_letter" ? "dead_letter" : failed.state === "failed" ? "failed" : "retrying";
+      if (result.kind === "rejected") {
+        const error = result.error;
+        if (isPersistentlyUnknownFailure(error)) return "persistence_error";
+        const message = errorMessage(error);
+        const retryable = typeof (error as { retryable?: unknown })?.retryable === "boolean"
+          ? Boolean((error as { retryable?: boolean }).retryable)
+          : true;
+        const errorCode = typeof (error as { code?: unknown })?.code === "string"
+          ? String((error as { code: string }).code)
+          : undefined;
+        return this.#failJob(lease, message, { retryable, ...(errorCode ? { errorCode } : {}) });
+      }
+      if (result.kind === "aborted") {
+        // Abort without a recognized reason: never assume success.
+        return leaseLost ? "lease_lost" : this.#failJob(lease, abortReason || "aborted", { retryable: false });
+      }
+
+      const parsed = extractHandlerResult(result.value);
+      let completed: boolean;
+      try {
+        completed = await this.#queue.complete(lease, {
+          ...(parsed.result !== undefined ? { result: parsed.result } : {}),
+          ...(parsed.outbox ? { outbox: parsed.outbox } : {}),
+          ...this.#nowOptions(),
+        });
+      } catch (error) {
+        if (isPersistentlyUnknownFailure(error)) return "persistence_error";
+        const code = (error as { code?: unknown })?.code;
+        if (code === "outbox_backpressure") {
+          return this.#failJob(lease, errorMessage(error), { retryable: true });
+        }
+        if (code === "outbox_topic_required") {
+          return this.#failJob(lease, errorMessage(error), { retryable: false });
+        }
+        return this.#classifyQueueError(error);
+      }
+      if (!completed) {
+        // Completion was rejected (cancel requested, fencing/lease mismatch or
+        // an ownership change). Re-check cancel so user cancellation wins.
+        if (await this.#isCancelRequested(job.id)) return this.#cancelJob(lease);
+        return "lease_lost";
+      }
+      return "processed";
+      })();
     } finally {
       clearInterval(heartbeatTimer);
       clearInterval(cancelTimer);
       clearTimeout(timeoutTimer);
+      try {
+        await this.#queue.abandon?.(lease);
+      } catch {
+        // Local cleanup errors must not mask the durable outcome.
+      }
       resourceLease?.release();
     }
+    return outcome;
   }
 
   /** Drains currently available work up to a bound; never loops unboundedly. */

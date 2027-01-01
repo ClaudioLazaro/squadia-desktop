@@ -58,6 +58,6 @@ describe("creative job contract adapter", () => {
     expect(creativeStatusForContractState("running")).toBe("running");
     expect(creativeStatusForContractState("waiting_dependency")).toBe("queued");
     expect(creativeStatusForContractState("retrying")).toBe("queued");
-    expect(creativeStatusForContractState("unknown")).toBe("queued");
+    expect(creativeStatusForContractState("unknown")).toBe("unknown");
   });
 });

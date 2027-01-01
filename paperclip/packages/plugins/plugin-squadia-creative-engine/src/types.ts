@@ -188,6 +188,16 @@ export interface JobRow {
   startedAt: string | null;
   finishedAt: string | null;
   updatedAt: string;
+  /** Persistent lease owner (workerId) once claimed. */
+  leaseOwner?: string | null;
+  /** ISO timestamp when the current lease becomes reclaimable/reconcilable. */
+  leaseExpiresAt?: string | null;
+  /** Monotonic fencing token incremented atomically on each claim. */
+  fencingToken?: number;
+  /** Higher priority jobs are selected first (still FIFO inside a priority). */
+  priority?: number;
+  /** ISO timestamp before which a retried/backoff job must not be claimed. */
+  runAfter?: string | null;
 }
 
 export interface JobEventRow {
@@ -339,7 +349,40 @@ export interface JobPatch {
   finishedAt?: string | null;
   params?: JsonObject;
   updatedAt?: string;
+  leaseOwner?: string | null;
+  leaseExpiresAt?: string | null;
+  fencingToken?: number;
+  priority?: number;
+  runAfter?: string | null;
 }
+
+export interface JobClaimGuard {
+  workerId: string;
+  fencingToken: number;
+}
+
+export interface JobClaimInput extends JobClaimGuard {
+  startedAt: string;
+  workDir: string | null;
+  leaseExpiresAt: string;
+  /** Candidate's fencing token read before the conditional UPDATE (guards ABA). */
+  expectedFencingToken: number;
+}
+
+export interface JobLeaseRenewal extends JobClaimGuard {
+  jobId: string;
+  leaseExpiresAt: string;
+  now: string;
+}
+
+export interface JobFencedUpdateOptions {
+  /** Completion must not succeed when a cancellation was requested meanwhile. */
+  requireNotCanceled?: boolean;
+  /** markCanceled only applies to an explicit cancel request unless forced. */
+  requireCancelRequested?: boolean;
+}
+
+export type JobReconcileResolution = "succeeded" | "failed" | "retry";
 
 export interface CreativeDb {
   getBrandKit(companyId: string): Promise<BrandKit | null>;
@@ -355,7 +398,19 @@ export interface CreativeDb {
     limit?: number;
   }): Promise<JobRow[]>;
   updateJob(id: string, patch: JobPatch): Promise<boolean>;
-  claimJob(id: string, startedAt: string, workDir: string | null): Promise<JobRow | null>;
+  claimJob(id: string, startedAt: string, workDir: string | null, claim?: JobClaimInput): Promise<JobRow | null>;
+  /** DB-ordered claim candidates (priority DESC, created_at ASC, id ASC), already filtered by runAfter/cancel. */
+  listClaimableJobs(now: string, limit?: number): Promise<JobRow[]>;
+  /** Atomically renews a live lease only when owner + fencing token still match. */
+  renewJobLease(renewal: JobLeaseRenewal): Promise<boolean>;
+  /** Guarded state/progress update; returns false when ownership/fencing/condition no longer matches. */
+  updateJobFenced(id: string, guard: JobClaimGuard, patch: JobPatch, options?: JobFencedUpdateOptions): Promise<boolean>;
+  /** Atomic user cancellation: queued → canceled, running → cancel_requested=true. */
+  requestJobCancel(id: string, now: string, reason?: string): Promise<JobRow | null>;
+  /** Transitions abandoned/expired running jobs to unknown (never auto-retried). */
+  recoverExpiredJobLeases(now: string): Promise<JobRow[]>;
+  /** Explicit reconciliation of an unknown job; retry is operator-initiated only. */
+  reconcileJob(id: string, resolution: JobReconcileResolution, now: string, result?: JsonObject | null): Promise<JobRow | null>;
   listRunningJobs(): Promise<JobRow[]>;
   addJobEvent(event: JobEventRow): Promise<void>;
   listJobEvents(jobId: string, limit?: number): Promise<JobEventRow[]>;

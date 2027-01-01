@@ -124,7 +124,7 @@ test("worker respects ResourceManager budgets and retries when a resource is una
   }
 });
 
-test("worker job timeout fails retryably and drain is bounded", async () => {
+test("worker job timeout terminates in timed_out (no automatic retry) and drain is bounded", async () => {
   const nowRef = { value: 1000 };
   const { queue, provider } = await setup(nowRef);
   try {
@@ -139,7 +139,8 @@ test("worker job timeout fails retryably and drain is bounded", async () => {
         throw new Error("aborted by timeout");
       },
     });
-    assert.equal(await worker.processOne(), "retrying");
+    assert.equal(await worker.processOne(), "timed_out");
+    assert.equal(await queue.claim("w1", { now: 100000 }), null);
     const outcomes = summarizeWorkerOutcomes(["idle", "processed", "processed"]);
     assert.deepEqual(outcomes, { idle: 1, processed: 2 });
   } finally {
