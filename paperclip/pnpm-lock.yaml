@@ -1155,6 +1155,9 @@ importers:
       '@squadia/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@squadia/queue':
+        specifier: workspace:*
+        version: link:../../packages/queue
       '@squadia/resource-manager':
         specifier: workspace:*
         version: link:../../packages/resource-manager

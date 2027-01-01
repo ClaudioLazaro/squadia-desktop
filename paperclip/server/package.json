@@ -92,6 +92,7 @@
     "@squadia/core": "workspace:*",
     "@squadia/db-sqlite": "workspace:*",
     "@squadia/observability": "workspace:*",
+    "@squadia/queue": "workspace:*",
     "@squadia/resource-manager": "workspace:*",
     "@squadia/runtime-profile": "workspace:*",
     "@vercel/connect": "2.3.3",
