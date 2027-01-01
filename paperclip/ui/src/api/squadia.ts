@@ -1447,7 +1447,11 @@ export const creativeStudioApi = {
       { companyId, version },
     ),
   listComponents: (companyId: string) =>
-    squadiaRequest<{ components: Array<{ componentId: string; version: string | null; status: string; license?: unknown; installPath?: string | null; installedAt?: string | null; metadata?: Record<string, unknown> }>; catalog: Array<{ id: string; title: string; requiresAuthorization: boolean; approxBytes: number }> }>(
+    squadiaRequest<{
+      components: Array<{ componentId: string; version: string | null; status: string; license?: unknown; installPath?: string | null; installedAt?: string | null; metadata?: Record<string, unknown> }>;
+      catalog: Array<{ id: string; title: string; requiresAuthorization: boolean; approxBytes: number }>;
+      storage?: { totalBytes: number; components: Array<{ componentId: string; bytes: number }> };
+    }>(
       "GET",
       `/creative/components${queryString({ companyId })}`,
     ),
