@@ -8,7 +8,6 @@ import { ResourceManager, type ResourceKind } from "../../resource-manager/src/i
 import type { LocalTelemetry } from "../../observability/src/index.ts";
 import { SuspendDetector } from "./clock-jump.ts";
 import type { JobLease, JobRecord, UnifiedJobState } from "../../contracts/src/index.ts";
-import type { SqliteJobQueue } from "./index.ts";
 
 export interface JobExecutionContext {
   signal: AbortSignal;
@@ -22,8 +21,19 @@ export interface JobHandlerResult {
   outbox?: Array<{ topic: string; payload: unknown }>;
 }
 
+/** Minimal durable queue surface required by JobWorker. */
+export interface WorkerQueue {
+  claim(workerId: string, options?: { queues?: string[]; leaseMs?: number; now?: number; maxConcurrent?: number }): Promise<JobRecord | null>;
+  heartbeat(lease: JobLease, leaseMs?: number, options?: { now?: number }): Promise<boolean>;
+  isCancelRequested(jobId: string): Promise<boolean>;
+  complete(lease: JobLease, result?: { outbox?: Array<{ topic: string; payload: unknown }>; result?: unknown; now?: number }): Promise<boolean>;
+  fail(lease: JobLease, error: string, options?: { retryable?: boolean; now?: number }): Promise<{ state: UnifiedJobState; attempts: number }>;
+  markCanceled(lease: JobLease, reason?: string, options?: { now?: number; force?: boolean }): Promise<boolean>;
+  markUnknown(lease: JobLease, reason?: string, options?: { now?: number }): Promise<boolean>;
+}
+
 export interface JobWorkerOptions {
-  queue: SqliteJobQueue;
+  queue: WorkerQueue;
   workerId: string;
   handler: (job: JobRecord, context: JobExecutionContext) => Promise<unknown | JobHandlerResult>;
   resources?: ResourceManager;
@@ -32,6 +42,8 @@ export interface JobWorkerOptions {
   heartbeatMs?: number;
   cancelPollMs?: number;
   jobTimeoutMs?: number;
+  /** Per-job timeout override (used by adapters whose rows carry timeoutMs). */
+  jobTimeoutMsForJob?: (job: JobRecord) => number;
   resourceWaitMs?: number;
   maxConcurrent?: number;
   resourceKindForJob?: (job: JobRecord) => ResourceKind;
@@ -77,7 +89,7 @@ function extractHandlerResult(value: unknown): JobHandlerResult {
 }
 
 export class JobWorker {
-  #queue: SqliteJobQueue;
+  #queue: WorkerQueue;
   #workerId: string;
   #handler: JobWorkerOptions["handler"];
   #resources?: ResourceManager;
@@ -86,6 +98,7 @@ export class JobWorker {
   #heartbeatMs: number;
   #cancelPollMs: number;
   #jobTimeoutMs: number;
+  #jobTimeoutMsForJob?: (job: JobRecord) => number;
   #resourceWaitMs: number;
   #maxConcurrent?: number;
   #resourceKindForJob: (job: JobRecord) => ResourceKind;
@@ -104,6 +117,7 @@ export class JobWorker {
     this.#heartbeatMs = options.heartbeatMs ?? Math.max(100, Math.floor(this.#leaseMs / 3));
     this.#cancelPollMs = options.cancelPollMs ?? 100;
     this.#jobTimeoutMs = options.jobTimeoutMs ?? 5 * 60_000;
+    this.#jobTimeoutMsForJob = options.jobTimeoutMsForJob;
     this.#resourceWaitMs = options.resourceWaitMs ?? 0;
     this.#maxConcurrent = options.maxConcurrent;
     this.#resourceKindForJob = options.resourceKindForJob ?? defaultResourceKind;
@@ -171,12 +185,13 @@ export class JobWorker {
       }).catch(() => undefined);
     }, this.#cancelPollMs);
     cancelTimer.unref?.();
+    const jobTimeoutMs = Math.max(1, this.#jobTimeoutMsForJob?.(job) ?? this.#jobTimeoutMs);
     const timeoutTimer = setTimeout(() => {
       if (!controller.signal.aborted) {
         timedOut = true;
         controller.abort(new Error("job_timeout"));
       }
-    }, this.#jobTimeoutMs);
+    }, jobTimeoutMs);
     timeoutTimer.unref?.();
 
     try {
@@ -187,12 +202,21 @@ export class JobWorker {
         isCancelRequested: () => this.#queue.isCancelRequested(job.id),
       });
       if (leaseLost) return "lease_lost";
+      const postAbortReason = controller.signal.aborted ? String((controller.signal.reason as Error | undefined)?.message ?? "") : "";
+      if (timedOut || postAbortReason === "job_timeout") {
+        const failed = await this.#queue.fail(lease, "job_timeout", { retryable: true, ...(this.#now ? { now: this.#now() } : {}) });
+        return failed.state === "dead_letter" ? "dead_letter" : failed.state === "failed" ? "failed" : "retrying";
+      }
+      if (postAbortReason === "canceled_by_request" || (controller.signal.aborted && await this.#queue.isCancelRequested(job.id).catch(() => false))) {
+        const canceled = await this.#queue.markCanceled(lease, "canceled_by_request", this.#now ? { now: this.#now() } : {});
+        return canceled ? "canceled" : "lease_lost";
+      }
       const parsed = extractHandlerResult(outcome);
       const completed = await this.#queue.complete(lease, {
         ...(parsed.result !== undefined ? { result: parsed.result } : {}),
         ...(parsed.outbox ? { outbox: parsed.outbox } : {}),
         ...(this.#now ? { now: this.#now() } : {}),
-      } as Parameters<SqliteJobQueue["complete"]>[1]);
+      });
       return completed ? "processed" : "lease_lost";
     } catch (error) {
       const abortReason = controller.signal.aborted ? String((controller.signal.reason as Error | undefined)?.message ?? "") : "";

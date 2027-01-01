@@ -12,6 +12,8 @@ import type { CreativeDb, HostLogger, JobPatch, JobRow, JsonObject } from "./typ
 import { creativeJobToContract } from "./job-contract.js";
 import type { JobRecord } from "../../../../../packages/contracts/src/index.js";
 import type { LocalTelemetry } from "../../../../../packages/observability/src/index.js";
+import { JobWorker, type JobExecutionContext as WorkerJobContext } from "../../../../../packages/queue/src/index.js";
+import { CreativeWorkerQueue, executorMissingError } from "./creative-worker-queue.js";
 
 export interface JobExecutionContext {
   job: JobRow;
@@ -50,16 +52,14 @@ export interface JobQueueOptions {
   tryAcquireResource?: (job: JobRow) => { release(): void } | null;
 }
 
-interface ActiveJob {
-  controller: AbortController;
-  timedOut: boolean;
-  canceledByUser: boolean;
-  timer: NodeJS.Timeout;
-  releaseResource?: () => void;
-}
-
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/**
+ * Durable creative job queue. Execution, lease heartbeats, cancellation,
+ * timeouts and telemetry are delegated to the shared @squadia/queue JobWorker
+ * through CreativeWorkerQueue (legacy creative_jobs adapter), preserving the
+ * result/status/event semantics of the previous in-process implementation.
+ */
 export class JobQueue {
   private readonly db: CreativeDb;
   private readonly layout: DataLayout;
@@ -70,10 +70,11 @@ export class JobQueue {
   private readonly waitFallbackMs: number;
   private readonly telemetry?: LocalTelemetry;
   private readonly waiters = new Map<string, Set<() => void>>();
-  private readonly tryAcquireResource?: (job: JobRow) => { release(): void } | null;
-  private readonly active = new Map<string, ActiveJob>();
+  private readonly workerAdapter: CreativeWorkerQueue;
+  private readonly worker: JobWorker;
   private disposed = false;
   private pumpScheduled = false;
+  private inFlight = 0;
 
   constructor(options: JobQueueOptions) {
     this.db = options.db;
@@ -87,19 +88,32 @@ export class JobQueue {
     this.pollIntervalMs = options.pollIntervalMs ?? 150;
     this.waitFallbackMs = Math.max(this.pollIntervalMs, options.waitFallbackMs ?? 1000);
     this.telemetry = options.telemetry;
-    this.tryAcquireResource = options.tryAcquireResource;
+    this.workerAdapter = new CreativeWorkerQueue({
+      db: this.db,
+      layout: this.layout,
+      ...(this.logger ? { logger: this.logger } : {}),
+      ...(this.telemetry ? { telemetry: this.telemetry } : {}),
+      ...(options.tryAcquireResource ? { tryAcquireResource: options.tryAcquireResource } : {}),
+      onJobChanged: (jobId) => this.notifyWaiters(jobId),
+    });
+    this.worker = new JobWorker({
+      queue: this.workerAdapter,
+      workerId: `creative-worker-${process.pid}-${newId()}`,
+      queues: ["creative"],
+      now: () => Date.now(),
+      cancelPollMs: 40,
+      ...(this.telemetry ? { telemetry: this.telemetry } : {}),
+      jobTimeoutMsForJob: (job) => this.workerAdapter.timeoutMsForJob(job.id) ?? DEFAULT_JOB_TIMEOUT_MS,
+      handler: (jobRecord, context) => this.executeLegacyJob(jobRecord, context),
+    });
   }
 
   get activeCount(): number {
-    return this.active.size;
+    return this.workerAdapter.activeCount;
   }
 
   dispose(): void {
     this.disposed = true;
-    for (const active of this.active.values()) {
-      clearTimeout(active.timer);
-      active.controller.abort();
-    }
     for (const jobId of [...this.waiters.keys()]) this.notifyWaiters(jobId);
   }
 
@@ -122,18 +136,7 @@ export class JobQueue {
     message: string,
     data: JsonObject | null = null,
   ): Promise<void> {
-    try {
-      await this.db.addJobEvent({
-        id: newId(),
-        jobId,
-        level,
-        message: message.slice(0, 2000),
-        data,
-        createdAt: nowIso(),
-      });
-    } catch (err) {
-      this.logger?.warn(`Falha ao registrar evento do job ${jobId}: ${errorMessageOf(err)}`);
-    }
+    await this.workerAdapter.addEvent(jobId, level, message, data);
   }
 
   async recoverInterrupted(): Promise<{ requeued: number; failed: number; canceled: number }> {
@@ -142,7 +145,7 @@ export class JobQueue {
     let canceled = 0;
     const running = await this.db.listRunningJobs();
     for (const job of running) {
-      if (this.active.has(job.id)) continue;
+      if (this.workerAdapter.hasActive(job.id)) continue;
       const now = nowIso();
       if (job.cancelRequested) {
         await this.updateJob(job.id, {
@@ -236,7 +239,7 @@ export class JobQueue {
     await this.db.insertJob(job);
     await this.addEvent(job.id, "info", "Job enfileirado", { kind: job.kind });
     this.telemetry?.increment("creative.jobs.enqueued", 1);
-    this.telemetry?.gauge("creative.jobs.active", this.active.size);
+    this.telemetry?.gauge("creative.jobs.active", this.workerAdapter.activeCount);
     this.kick();
     return job;
   }
@@ -305,7 +308,8 @@ export class JobQueue {
     if (!job) return null;
     if (TERMINAL_JOB_STATUSES.has(job.status)) return job;
     const now = nowIso();
-    if (job.status === "queued" && !this.active.has(jobId)) {
+    const isActiveHere = this.workerAdapter.hasActive(jobId);
+    if (job.status === "queued" && !isActiveHere) {
       await this.updateJob(jobId, {
         cancelRequested: true,
         status: "canceled",
@@ -317,10 +321,7 @@ export class JobQueue {
       await this.addEvent(jobId, "info", "Job cancelado antes de iniciar");
       return this.db.getJob(jobId);
     }
-    const active = this.active.get(jobId);
-    if (active) {
-      active.canceledByUser = true;
-      active.controller.abort();
+    if (isActiveHere) {
       await this.updateJob(jobId, { cancelRequested: true, updatedAt: now });
       await this.addEvent(jobId, "info", "Cancelamento solicitado");
       return this.db.getJob(jobId);
@@ -351,152 +352,53 @@ export class JobQueue {
 
   private async pump(): Promise<void> {
     if (this.disposed) return;
-    while (!this.disposed && this.active.size < this.concurrency) {
-      const queued = await this.db.listJobs({ statuses: ["queued"], limit: 25 });
-      const candidates = queued
-        .filter((job) => !this.active.has(job.id) && !job.cancelRequested)
-        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-      let started = false;
-      for (const next of candidates) {
-        if (!this.executors.has(next.kind)) {
-          const now = nowIso();
-          await this.updateJob(next.id, {
-            status: "failed",
-            finishedAt: now,
-            updatedAt: now,
-            error: `Executor não registrado para o tipo ${next.kind}`,
-            errorCode: "executor_missing",
-          });
-          continue;
-        }
-        const resource = this.tryAcquireResource?.(next) ?? null;
-        if (this.tryAcquireResource && !resource) continue;
-        try {
-          const workDir = path.join(this.layout.jobs, next.id, "work");
-          await mkdir(path.join(workDir, ".tmp"), { recursive: true });
-          await mkdir(path.join(workDir, ".cache"), { recursive: true });
-          await mkdir(path.join(workDir, ".config"), { recursive: true });
-          const startedAt = nowIso();
-          const claimed = await this.db.claimJob(next.id, startedAt, workDir);
-          if (!claimed) {
-            resource?.release();
-            continue;
-          }
-          this.startJob(claimed, workDir, resource?.release);
-          started = true;
-          break;
-        } catch (error) {
-          resource?.release();
-          throw error;
-        }
-      }
-      if (!started) break;
+    while (!this.disposed && this.inFlight < this.concurrency) {
+      this.inFlight += 1;
+      void this.worker.processOne()
+        .then((outcome) => {
+          if (outcome !== "idle" && !this.disposed) this.kick();
+        })
+        .catch((err) => {
+          this.logger?.warn(`Falha no processador de jobs: ${errorMessageOf(err)}`);
+        })
+        .finally(() => {
+          this.inFlight = Math.max(0, this.inFlight - 1);
+          this.telemetry?.gauge("creative.jobs.active", this.workerAdapter.activeCount);
+        });
     }
   }
 
-  private startJob(job: JobRow, workDir: string, releaseResource?: () => void): void {
-    const controller = new AbortController();
-    const active: ActiveJob = { controller, timedOut: false, canceledByUser: false, timer: setTimeout(() => undefined, 0), releaseResource };
-    clearTimeout(active.timer);
-    active.timer = setTimeout(() => {
-      active.timedOut = true;
-      controller.abort(new CreativeError("job_timeout", `Job excedeu o tempo limite de ${job.timeoutMs} ms`));
-    }, job.timeoutMs);
-    active.timer.unref?.();
-    this.active.set(job.id, active);
-    void this.executeJob(job, workDir, active).finally(() => {
-      clearTimeout(active.timer);
-      active.releaseResource?.();
-      active.releaseResource = undefined;
-      this.active.delete(job.id);
-      this.telemetry?.gauge("creative.jobs.active", this.active.size);
-      this.notifyWaiters(job.id);
-      this.kick();
-    });
-  }
-
-  private async executeJob(job: JobRow, workDir: string, active: ActiveJob): Promise<void> {
-    const executor = this.executors.get(job.kind)!;
+  private async executeLegacyJob(record: JobRecord, context: WorkerJobContext): Promise<{ result?: JsonObject }> {
+    const job = await this.db.getJob(record.id);
+    if (!job) throw new CreativeError("job_not_found", `Job não encontrado: ${record.id}`);
+    const executor = this.executors.get(job.kind);
+    if (!executor) throw executorMissingError(job.kind);
+    const workDir = job.workDir ?? path.join(this.layout.jobs, job.id, "work");
+    const report = async (progress: number, label?: string) => {
+      const clamped = Math.max(0, Math.min(100, Math.round(progress * 10) / 10));
+      const patch: JobPatch = { progress: clamped, updatedAt: nowIso() };
+      if (label !== undefined) patch.progressLabel = label.slice(0, 200);
+      await this.updateJob(job.id, patch);
+    };
     try {
-      const report = async (progress: number, label?: string) => {
-        const clamped = Math.max(0, Math.min(100, Math.round(progress * 10) / 10));
-        const patch: JobPatch = { progress: clamped, updatedAt: nowIso() };
-        if (label !== undefined) patch.progressLabel = label.slice(0, 200);
-        await this.updateJob(job.id, patch);
-      };
       await report(1, "Iniciando");
       const result = await executor(job, {
         job,
-        signal: active.controller.signal,
+        signal: context.signal,
         workDir,
         report,
-        log: (level, message, data) => this.addEvent(job.id, level, message, data ?? null),
+        log: (level, message, data) => this.workerAdapter.addEvent(job.id, level, message, data ?? null),
       });
-      if (active.canceledByUser || active.controller.signal.aborted && !active.timedOut) {
-        await this.finish(job.id, "canceled", {
-          error: "Cancelado pelo usuário",
-          errorCode: "job_canceled",
-        });
-        return;
+      if (context.signal.aborted) {
+        const reason = String((context.signal.reason as Error | undefined)?.message ?? "");
+        if (reason === "job_timeout") throw Object.assign(new Error("job_timeout"), { retryable: false });
+        if (await this.workerAdapter.isCancelRequested(job.id)) throw new Error("canceled_by_request");
       }
-      if (active.timedOut) {
-        await this.finish(job.id, "timed_out", {
-          error: `Tempo limite excedido (${job.timeoutMs} ms)`,
-          errorCode: "job_timeout",
-        });
-        return;
-      }
-      await this.updateJob(job.id, { progress: 100, updatedAt: nowIso() });
-      await this.finish(job.id, "succeeded", { result });
-      await this.addEvent(job.id, "info", "Job concluído");
-    } catch (err) {
-      const current = await this.db.getJob(job.id);
-      const canceled = active.canceledByUser || current?.cancelRequested === true ||
-        (err instanceof CreativeError && err.code === "job_canceled");
-      if (canceled) {
-        await this.finish(job.id, "canceled", {
-          error: "Cancelado pelo usuário",
-          errorCode: "job_canceled",
-        });
-        await this.addEvent(job.id, "info", "Job cancelado");
-        return;
-      }
-      if (active.timedOut || (err instanceof CreativeError && err.code === "job_timeout")) {
-        await this.finish(job.id, "timed_out", {
-          error: `Tempo limite excedido (${job.timeoutMs} ms)`,
-          errorCode: "job_timeout",
-        });
-        await this.addEvent(job.id, "error", "Job excedeu o tempo limite");
-        return;
-      }
-      const code = errorCodeOf(err);
-      const message = errorMessageOf(err);
-      await this.finish(job.id, "failed", { error: message.slice(0, 4000), errorCode: code });
-      await this.addEvent(job.id, "error", `Job falhou: ${message}`, { code });
-      this.logger?.warn(`Job ${job.id} (${job.kind}) falhou: ${message}`);
+      return { result };
+    } catch (error) {
+      this.workerAdapter.recordError(job.id, error);
+      throw error;
     }
-  }
-
-  private async finish(
-    jobId: string,
-    status: JobStatus,
-    fields: { result?: JsonObject; error?: string; errorCode?: string },
-  ): Promise<void> {
-    const now = nowIso();
-    const patch: JobPatch = {
-      status,
-      finishedAt: now,
-      updatedAt: now,
-    };
-    if (fields.result !== undefined) {
-      patch.result = fields.result;
-      patch.progress = 100;
-      patch.progressLabel = "Concluído";
-    }
-    if (fields.error !== undefined) patch.error = fields.error;
-    if (fields.errorCode !== undefined) patch.errorCode = fields.errorCode;
-    await this.updateJob(jobId, patch, false);
-    this.telemetry?.increment(`creative.jobs.${status}`, 1);
   }
 
   /** Wait until no local job is active and no queued job remains (tests/tools). */
@@ -505,7 +407,7 @@ export class JobQueue {
     this.kick();
     while (Date.now() < deadline) {
       const queued = await this.db.listJobs({ statuses: ["queued"], limit: 5 });
-      if (this.active.size === 0 && queued.length === 0) return;
+      if (this.workerAdapter.activeCount === 0 && queued.length === 0) return;
       this.kick();
       await sleep(Math.min(50, Math.max(10, deadline - Date.now())));
     }
