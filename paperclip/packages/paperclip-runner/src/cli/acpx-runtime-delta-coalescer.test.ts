@@ -116,6 +116,37 @@ describe("ACPX runtime delta coalescer", () => {
     expect(frames.every(frame => String(frame.text).length <= ACPX_RUNTIME_DELTA_COALESCE_MAX_CHARS)).toBe(true);
   });
 
+  it("accepts the real ACPX chunk tags and never merges across tags", () => {
+    expect(isCoalescibleRuntimeDelta({
+      type: "thinking", stream: "thought", tag: "agent_thought_chunk", text: "x", messageId: "m",
+    })).toBe(true);
+    expect(isCoalescibleRuntimeDelta({
+      type: "text_delta", stream: "output", tag: "agent_message_chunk", text: "x", messageId: null,
+    })).toBe(true);
+    const frames: Array<Record<string, unknown>> = [];
+    const coalescer = createAcpxRuntimeDeltaCoalescer({
+      emitFrame: (payload) => { frames.push(payload); return true; },
+    });
+    expect(coalescer.accept({
+      type: "thinking", stream: "thought", tag: "agent_thought_chunk", text: "A", messageId: "m1",
+    }, "t1")).toBe(true);
+    expect(coalescer.accept({
+      type: "thinking", stream: "thought", tag: "agent_thought_chunk", text: "B", messageId: "m1",
+    }, "t1")).toBe(true);
+    expect(coalescer.accept({
+      type: "text_delta", stream: "output", tag: "agent_message_chunk", text: "C", messageId: "m1",
+    }, "t1")).toBe(true);
+    expect(coalescer.accept({
+      type: "thinking", stream: "thought", tag: "agent_thought_chunk", text: "D", messageId: "m1",
+    }, "t1")).toBe(true);
+    coalescer.flush();
+    expect(frames).toEqual([
+      { type: "thinking", stream: "thought", tag: "agent_thought_chunk", text: "AB", messageId: "m1" },
+      { type: "text_delta", stream: "output", tag: "agent_message_chunk", text: "C", messageId: "m1" },
+      { type: "thinking", stream: "thought", tag: "agent_thought_chunk", text: "D", messageId: "m1" },
+    ]);
+  });
+
   it("leaves empty/non-delta frames and history markers to the normal emitter", () => {
     expect(isCoalescibleRuntimeDelta({ type: "thinking", text: "" })).toBe(true);
     expect(isCoalescibleRuntimeDelta({ type: "thinking", text: "x", assistantMessageHistory: true })).toBe(false);

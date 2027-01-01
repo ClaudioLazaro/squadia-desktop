@@ -144,8 +144,20 @@ const turnControls = new AcpxTurnControlLedger();
 const MAX_PENDING_TOOLS = 512;
 const MAX_PENDING_INPUTS = 16;
 const MAX_BUFFERED_OUTPUT_BYTES = 4 * ACPX_SIDECAR_MAX_FRAME_BYTES;
+/**
+ * Soft output watermark: before the hard buffered-output guard is reached,
+ * pause pulling provider events and let stdout drain. The hard limit below
+ * remains the last-resort bound if the consumer stops draining altogether.
+ */
+const OUTPUT_BACKPRESSURE_HIGH_WATER_BYTES = Math.min(
+  1024 * 1024,
+  Math.floor(MAX_BUFFERED_OUTPUT_BYTES / 4),
+);
+const DEFAULT_OUTPUT_DRAIN_TIMEOUT_MS = 15_000;
+const MAX_OUTPUT_DRAIN_TIMEOUT_MS = 5 * 60_000;
 const MAX_EVENT_PAYLOAD_BYTES = 256 * 1024;
 let outputFailed = false;
+let outputBackpressureExhausted = false;
 const runtimeDeltaCoalescer = createAcpxRuntimeDeltaCoalescer({
   emitFrame: (payload, eventTurnId) => emit("runtime.event", payload, eventTurnId),
 });
@@ -1052,6 +1064,7 @@ async function pumpTurn(
     for await (const event of runtimeTurn.events) {
       stalledToolWatchdog.observe(event);
       step.accept(event);
+      await applyOutputBackpressure();
       if (!compactionInterrupted && openParams?.agent === "claude" && claudeCompactionTracker.tripped) {
         compactionInterrupted = true;
         void activeHost.interruptActiveTurn(claudeCompactionTracker.tripped.code).catch(() => undefined);
@@ -1246,6 +1259,7 @@ async function pumpProviderTurn(currentTurnId: string, cycles: AcpxProviderCycle
     for (; item?.type === "event"; item = await cycles.next()) {
       stalledToolWatchdog.observe(item.event);
       step.accept(item.event);
+      await applyOutputBackpressure();
       if (!compactionInterrupted && openParams?.agent === "claude" && claudeCompactionTracker.tripped) {
         compactionInterrupted = true;
         providerCycles?.cancel();
@@ -2203,6 +2217,75 @@ function writeFrame(value: AcpxSidecarEvent | AcpxSidecarResponse): boolean {
   // Writable.write(false) accepted the bytes into its queue; it signals
   // backpressure, not a rejected frame. A synchronous write error still throws.
   return true;
+}
+
+function outputDrainTimeoutMs(): number {
+  const raw = process.env.PAPERCLIP_ACPX_OUTPUT_DRAIN_TIMEOUT_MS;
+  if (raw !== undefined && raw.trim() !== "") {
+    const parsed = Number(raw);
+    if (Number.isSafeInteger(parsed) && parsed >= 50 && parsed <= MAX_OUTPUT_DRAIN_TIMEOUT_MS) {
+      return parsed;
+    }
+  }
+  return DEFAULT_OUTPUT_DRAIN_TIMEOUT_MS;
+}
+
+function waitForOutputDrain(timeoutMs: number): Promise<boolean> {
+  if (outputFailed) return Promise.resolve(false);
+  if (
+    typeof process.stdout.writableLength !== "number" ||
+    process.stdout.writableLength <= OUTPUT_BACKPRESSURE_HIGH_WATER_BYTES
+  ) {
+    return Promise.resolve(true);
+  }
+  if (
+    typeof process.stdout.once !== "function" ||
+    typeof process.stdout.off !== "function"
+  ) {
+    return Promise.resolve(true);
+  }
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const finish = (outcome: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) clearTimeout(timer);
+      process.stdout.off("drain", onDrain);
+      process.stdout.off("error", onError);
+      process.stdout.off("close", onClose);
+      resolve(outcome);
+    };
+    const onDrain = () => finish(true);
+    const onError = () => finish(false);
+    const onClose = () => finish(false);
+    process.stdout.once("drain", onDrain);
+    process.stdout.once("error", onError);
+    process.stdout.once("close", onClose);
+    timer = setTimeout(() => finish(false), timeoutMs);
+    timer.unref?.();
+  });
+}
+
+/**
+ * Flow control between the provider event stream and the sidecar stdout pipe:
+ * once the queued output passes the soft watermark, stop pulling events until
+ * the consumer drains below it. If the consumer remains blocked past the
+ * bounded grace period, stop waiting and let the existing hard buffered-output
+ * guard terminate the turn instead of waiting indefinitely.
+ */
+async function applyOutputBackpressure(): Promise<void> {
+  if (outputFailed || outputBackpressureExhausted) return;
+  if (
+    typeof process.stdout.writableLength !== "number" ||
+    process.stdout.writableLength <= OUTPUT_BACKPRESSURE_HIGH_WATER_BYTES
+  ) {
+    return;
+  }
+  const drained = await waitForOutputDrain(outputDrainTimeoutMs());
+  if (!drained && !outputFailed) {
+    outputBackpressureExhausted = true;
+  }
 }
 
 function requireHost(

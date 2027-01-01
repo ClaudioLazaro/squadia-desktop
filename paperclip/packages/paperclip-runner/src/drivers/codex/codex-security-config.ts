@@ -391,6 +391,17 @@ export function createIsolatedCodexAppServerArgs(
     ...(externalRunnerSandbox
       ? ["--dangerously-bypass-approvals-and-sandbox"]
       : []),
+    // Never load the host Codex account's remote plugins, apps or MCP servers
+    // into an isolated agent home. Paperclip's explicit runner bindings remain
+    // available through their own launch arguments.
+    ...(!usesPreconfiguredHome(source)
+      ? [
+          "--disable", "plugins",
+          "--disable", "remote_plugin",
+          "--disable", "apps",
+          "--disable", "plugin_sharing",
+        ]
+      : []),
     ...(disableWebSearch ? ["-c", 'web_search="disabled"'] : []),
     "app-server",
   ];

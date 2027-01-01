@@ -1248,6 +1248,29 @@ describe("PaperclipControlPlanePort conformance", () => {
     expect(await f.stored()).toEqual([1, 2, 3, 4, 5].map(seq => ({ seq, sourceSeq: seq })));
   });
 
+  it("persists coalesced large delta chunks completely and in order", async () => {
+    const f = await streamingFixture({ streamingBatchMs: 600_000 });
+    const chunks = Array.from({ length: 8 }, (_, index) =>
+      `${String.fromCharCode(97 + index)}${"x".repeat(7_999)}${index === 7 ? "z".repeat(1_000) : ""}`);
+    await f.port.appendEvent(f.event(1, "item.delta", chunks[0]!), f.streamed);
+    const receipts = chunks.slice(1).map((text, index) =>
+      f.port.appendEvent(f.event(index + 2, "item.delta", text), f.streamed));
+    f.port.flushStreamingEvents();
+    await expect(Promise.all(receipts)).resolves.toEqual(chunks.slice(1).map((_text, index) => ({
+      cursor: index + 2, highestContiguousSourceSeq: index + 2, disposition: "committed",
+    })));
+    const rows = await db
+      .select({
+        sourceSeq: heartbeatRunEvents.sourceSeq,
+        text: sql<string>`${heartbeatRunEvents.payload}->'prpEvent'->'payload'->>'text'`,
+      })
+      .from(heartbeatRunEvents)
+      .where(eq(heartbeatRunEvents.runId, f.identity.runId))
+      .orderBy(asc(heartbeatRunEvents.seq));
+    expect(rows.map((row) => row.text)).toEqual(chunks);
+    expect(rows.every((row) => typeof row.text === "string" && !row.text.endsWith("…[truncated]"))).toBe(true);
+  });
+
   it("observes every committed delta of a batch when one observer fails", async () => {
     const observed: number[] = [];
     const f = await streamingFixture({ streamingBatchMs: 600_000, onCommittedEvent: async (event) => {

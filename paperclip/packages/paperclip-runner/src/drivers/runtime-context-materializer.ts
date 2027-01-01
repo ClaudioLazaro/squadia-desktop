@@ -12,6 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { homedir } from "node:os";
 import { parse as parseToml } from "smol-toml";
 import { codexObservabilityToml } from "./agent-observability.js";
 
@@ -540,6 +541,13 @@ async function writeIsolatedCodexConfig(input: CodexAuthInput, providerConfig: s
       // snapshot would turn ephemeral credentials into durable session state.
       "[features]",
       "shell_snapshot = false",
+      // An isolated agent home must not load the host account's remote
+      // plugins/apps/MCP servers. Only Paperclip-materialized skills and
+      // explicit runner MCP bindings belong to the agent environment.
+      "plugins = false",
+      "remote_plugin = false",
+      "apps = false",
+      "plugin_sharing = false",
       "",
     ].join("\n"), { mode: 0o600, flag: "wx" });
     await rename(temporaryConfig, configPath);
@@ -554,10 +562,26 @@ type CodexAuthInput = {
   observability?: import("./agent-observability.js").ProviderObservabilityLaunch;
 };
 
+async function clearIsolatedCodexPluginState(
+  codexHome: string,
+  sourceCodexHome?: string | null,
+): Promise<void> {
+  const target = resolve(codexHome);
+  const source = sourceCodexHome?.trim() ? resolve(sourceCodexHome) : null;
+  const hostDefault = resolve(join(homedir(), ".codex"));
+  if (target === hostDefault || (source !== null && target === source)) return;
+  await Promise.all([
+    rm(join(target, "plugins"), { recursive: true, force: true }),
+    rm(join(target, ".remote-plugin-install-staging"), { recursive: true, force: true }),
+    rm(join(target, "cache", "remote_plugin_catalog"), { recursive: true, force: true }),
+  ]);
+}
+
 export async function prepareIsolatedCodexRecoveryHome(input: CodexAuthInput): Promise<void> {
   const providerConfig = await managedCodexProviderConfig(input.sourceCodexHome);
   await writeIsolatedCodexConfig(input, providerConfig);
   await writeIsolatedCodexAuth(input, providerConfig);
+  await clearIsolatedCodexPluginState(input.codexHome, input.sourceCodexHome);
 }
 
 async function writeIsolatedCodexAuth(input: CodexAuthInput, providerConfig: string): Promise<void> {

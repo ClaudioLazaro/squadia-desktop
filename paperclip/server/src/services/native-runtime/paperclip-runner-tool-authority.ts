@@ -55,6 +55,7 @@ import { withExternalExecutionAdmission, withMuseQuestionGuidance, type External
 import { apiResultMayHaveWorkspace, callTaskWorkspaceTool, pendingTaskRepositoryContinuation, withWorkspacePageHref } from "../task-workspace-tools.js";
 import { TaskAttachmentReadCache, TASK_ATTACHMENT_DEFINITIONS, TASK_ATTACHMENT_SCHEMAS, listTaskAttachments, readTaskAttachment } from "./runner-task-attachments.js";
 import { RUNNER_BRIDGE_READ_OPERATIONS, RUNNER_BRIDGE_SCHEMAS, runnerBridgeDefinitions, readAssignedSkill, executeWorkspaceTool, readWorkspaceUploadFile, openWorkspaceUploadFile, settleRunnerBridgeRead, assertRunnerWorkspacePathAllowed } from "./runner-bridge-tools.js";
+import { executeExecutionDiagnostics } from "./execution-diagnostics.js";
 import type { NativeRuntimeContextSnapshot } from "../../vendor/paperclip-runner/index.js";
 import { assertCanManageIssueMonitor, eligibleIssueMonitorWait, prepareIssueMonitorUpdate, setTaskMonitorSchema, summarizeIssueMonitor } from "../issue-monitors.js";
 import { readTaskQuestionContext } from "../issue-question-context.js";
@@ -1076,6 +1077,17 @@ export class PaperclipRunnerToolAuthority {
         const { actor, run } = bound;
         const [person] = run.responsibleUserId ? await this.db.select({ id: authUsers.id, name: authUsers.name }).from(authUsers).where(eq(authUsers.id, run.responsibleUserId)) : [];
         return { agent: redactedActor(actor), responsibleUser: person ?? null, permissions: actor.permissions, tools: this.definitions().map(tool => tool.name) };
+      }
+      if (call.tool === "get_execution_diagnostics") {
+        return executeExecutionDiagnostics({
+          db: this.db,
+          companyId: this.binding.companyId,
+          agentId: this.binding.agentId,
+          issueId: this.binding.issueId,
+          runId: this.binding.runId,
+          privacyActor: this.#privacyActor(bound.run),
+          args: input as { issueId?: string; limit?: number },
+        });
       }
       if (call.tool === "list_people") return this.db.select({ id: authUsers.id, name: authUsers.name, role: companyMemberships.membershipRole }).from(companyMemberships)
         .innerJoin(authUsers, eq(authUsers.id, companyMemberships.principalId))

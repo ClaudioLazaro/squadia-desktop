@@ -35,6 +35,7 @@ import {
   identicalFailureLimitReached, sharedContinuationAttempts,
 } from "./recovery/continuation-ledger.js";
 import { isPreDispatchResourceWait } from "./pre-dispatch-execution-evidence.js";
+import { classifyHarnessFailure, HARNESS_CIRCUIT_BREAKER_REASON, harnessCircuitBreaker } from "./recovery/harness-failure-classifier.js";
 import { BACKLOG_CONTINUATION_MAX_AGE_MS, FRESH_CONTINUATION_CHECK_KEY, FRESH_CONTINUATION_LIMIT_REACHED_REASON, endedBeforeStartingWorkSql,
   failureOwnsBlock, freshContinuationCheckDue, heldExecutionWhere, heldRunIdSql, interruptionEligibility,
   liveDispositionHoldSql, recentInterruptionSourceSql, sourceRunKey } from "./fresh-continuation-eligibility.js";
@@ -592,6 +593,18 @@ export async function continueFreshInTransaction(tx: Db, input: Input): Promise<
 
   // (c) Bounded per task: hard consecutive non-progressing cap across hours and
   // cadences, plus the restart lane's rolling hourly cap with backoff.
+  const harnessFailure = classifyHarnessFailure(run);
+  if (harnessFailure?.deterministic) {
+    const breaker = await harnessCircuitBreaker(tx, {
+      companyId, run, now, classification: harnessFailure,
+    });
+    if (breaker.open) {
+      logger.warn({ runId: run.id, issueId: issue.id, failureCode: run.errorCode,
+        category: harnessFailure.category, priorFailures: breaker.priorFailures },
+        "Fresh continuation stopped: provider/harness circuit breaker is open");
+      return { kind: "person_owned", reason: HARNESS_CIRCUIT_BREAKER_REASON };
+    }
+  }
   const resetAt = await freshContinuationResetAt(tx, companyId, issue.id);
   if (await identicalFailureLimitReached(tx, { companyId, issueId: issue.id, run, resetAt })) {
     logger.warn({ runId: run.id, issueId: issue.id, failureCode: run.errorCode, limit: FRESH_CONTINUATION_MAX_IDENTICAL_FAILURES },
@@ -838,7 +851,7 @@ export async function recordFreshContinuationCheck(db: Db, input: { companyId: s
   result: FreshContinuationResult, now = new Date()) {
   if (result.kind === "continued" || result.kind === "already_continued") return;
   const nextCheckAt = result.kind === "backoff" || result.kind === "exact_recovery_pending" ? result.retryAt.getTime()
-    : result.kind === "person_owned" && result.reason === FRESH_CONTINUATION_LIMIT_REACHED_REASON ? null
+    : result.kind === "person_owned" && (result.reason === FRESH_CONTINUATION_LIMIT_REACHED_REASON || result.reason === HARNESS_CIRCUIT_BREAKER_REASON) ? null
     : result.kind === "person_owned" || result.kind === "dependency_wait" ? now.getTime() + PERSON_RECHECK_MS : null;
   const [row] = await db.select({ evidence: issueRecoveryActions.evidence }).from(issueRecoveryActions).where(and(
     eq(issueRecoveryActions.companyId, input.companyId), eq(issueRecoveryActions.id, input.actionId)));

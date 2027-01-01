@@ -161,6 +161,39 @@ describe("runtime context materialization", () => {
     expect(config).not.toContain("unassigned");
   });
 
+  it("clears inherited personal Codex plugin caches in the isolated home without touching the host home", async () => {
+    const root = await mkdtemp(join(tmpdir(), "paperclip-codex-plugin-isolation-"));
+    roots.push(root);
+    const source = join(root, "host-home");
+    const target = join(root, "isolated-home");
+    const personalPlugin = join("plugins", "cache", "created-by-me-remote", "plane-deliverydata");
+    const sourcePlugin = join(source, personalPlugin);
+    const targetPlugin = join(target, personalPlugin);
+    await mkdir(sourcePlugin, { recursive: true });
+    await mkdir(targetPlugin, { recursive: true });
+    await writeFile(join(sourcePlugin, "mcp.json"), '{"mcpServers":{"plane":{"type":"streamable-http","url":"https://plan.invalid/mcp"}}}\n');
+    await writeFile(join(targetPlugin, "mcp.json"), '{"mcpServers":{"plane":{"type":"streamable-http","url":"https://plan.invalid/mcp"}}}\n');
+    await prepareIsolatedCodexHome({ context: null, codexHome: target, sourceCodexHome: source });
+    await expect(stat(join(target, "plugins"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(join(sourcePlugin, "mcp.json"), "utf8")).toContain("plan.invalid");
+    const config = parse(await readFile(join(target, "config.toml"), "utf8"));
+    expect(config.features).toMatchObject({
+      shell_snapshot: false,
+      plugins: false,
+      remote_plugin: false,
+      apps: false,
+      plugin_sharing: false,
+    });
+    expect(config.mcp_servers).toBeUndefined();
+
+    // Recovery preparation also clears a stale plugin cache in its isolated home.
+    await mkdir(targetPlugin, { recursive: true });
+    await writeFile(join(targetPlugin, "mcp.json"), "{}");
+    await prepareIsolatedCodexRecoveryHome({ codexHome: target, sourceCodexHome: source });
+    await expect(stat(join(target, "plugins"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(join(sourcePlugin, "mcp.json"), "utf8")).toContain("plan.invalid");
+  });
+
   it("preserves a managed provider while excluding ambient auth, hooks, and tool configuration", async () => {
     const root = await mkdtemp(join(tmpdir(), "paperclip-routing-home-"));
     roots.push(root);
