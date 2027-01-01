@@ -2,9 +2,16 @@ import type { JobStatus } from "./constants.js";
 
 export type JsonObject = Record<string, unknown>;
 
-export type SecretRefLike =
-  | string
-  | { type: "secret_ref"; secretId: string; version?: number | "latest" };
+import type {
+  EngineHostLogger,
+  EngineHostPort,
+  EngineHostSecretRef,
+  EngineHostUploadedAttachment,
+} from "../../../../../packages/contracts/src/index.ts";
+
+export type SecretRefLike = EngineHostSecretRef;
+export type HostLogger = EngineHostLogger;
+export type UploadedAttachment = EngineHostUploadedAttachment;
 
 export interface RuntimeConfig {
   dataDir?: string;
@@ -87,87 +94,7 @@ export interface ExternalProviderConfig {
   extra?: JsonObject;
 }
 
-export interface HostLogger {
-  info(message: string, meta?: Record<string, unknown>): void;
-  warn(message: string, meta?: Record<string, unknown>): void;
-  error(message: string, meta?: Record<string, unknown>): void;
-  debug?(message: string, meta?: Record<string, unknown>): void;
-}
-
-export interface UploadedAttachment {
-  attachmentId: string;
-  artifactWorkProductId: string | null;
-  contentType: string;
-  byteSize: number;
-  sha256: string;
-  originalFilename: string | null;
-}
-
-/**
- * Host bridge: every Paperclip-host interaction the engine needs. Production
- * wires this to `ctx`; tests use an in-memory implementation.
- */
-export interface HostBridge {
-  companyConfig(companyId: string): Promise<Record<string, unknown>>;
-  resolveSecret(
-    ref: SecretRefLike,
-    options: { companyId: string; configPath: string },
-  ): Promise<string>;
-  query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
-  execute(sql: string, params?: unknown[]): Promise<{ rowCount: number }>;
-  uploadAttachment(input: {
-    companyId: string;
-    issueId: string;
-    originalFilename: string;
-    contentType: string;
-    filePath?: string;
-    contentBase64?: string;
-    createdByAgentId?: string | null;
-    createdByRunId?: string | null;
-  }): Promise<UploadedAttachment>;
-  /** Returns the issue that stores company-wide Creative Studio artifacts (created on demand). */
-  ensureCompanyArtifactsIssue?(companyId: string): Promise<string>;
-  getAttachmentContent(
-    attachmentId: string,
-    companyId: string,
-    options?: { maxBytes?: number | null },
-  ): Promise<{
-    attachmentId: string;
-    contentType: string;
-    byteSize: number;
-    sha256: string;
-    originalFilename: string | null;
-    contentBase64: string;
-  } | null>;
-  requestConfirmation?(
-    issueId: string,
-    interaction: {
-      title?: string | null;
-      summary?: string | null;
-      payload: {
-        version: 1;
-        prompt: string;
-        acceptLabel?: string | null;
-        rejectLabel?: string | null;
-        detailsMarkdown?: string | null;
-        allowDeclineReason?: boolean;
-      };
-      continuationPolicy?: "none" | "wake_assignee";
-    },
-    companyId: string,
-    options?: { authorAgentId?: string },
-  ): Promise<{ id: string }>;
-  logActivity?(entry: {
-    companyId: string;
-    message: string;
-    entityType?: string;
-    entityId?: string;
-    metadata?: Record<string, unknown>;
-  }): Promise<void>;
-  fetch?(url: string, init?: RequestInit): Promise<Response>;
-  resolveIssueForRun(runId: string, companyId: string): Promise<string | null>;
-  logger: HostLogger;
-}
+export interface HostBridge extends EngineHostPort {}
 
 // ---------------------------------------------------------------------------
 // Brand kit & templates

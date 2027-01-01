@@ -196,3 +196,5 @@ export interface EventBus {
   publish<T>(event: EventEnvelope<T>): Promise<void>;
   subscribe<T>(type: string, handler: (event: EventEnvelope<T>) => Promise<void> | void): () => void;
 }
+
+export * from "./engine-host.ts";
