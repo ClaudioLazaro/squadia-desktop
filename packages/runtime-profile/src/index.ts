@@ -135,3 +135,5 @@ export function assertTenantAccess(context: TenantAccessContext, targetCompanyId
     throw new Error("local_trusted_forbidden_in_self_hosted");
   }
 }
+
+export * from "./adapters.ts";
