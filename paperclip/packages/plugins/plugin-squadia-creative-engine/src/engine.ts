@@ -87,6 +87,7 @@ import { parseMarkdownToDocument, renderDocument, type DocumentFormat, type Docu
 import { CreativeError, errorMessageOf, serializeError } from "./errors.js";
 import { ResourceManager, type ResourceKind } from "../../../../../packages/resource-manager/src/index.js";
 import { packStatusFromComponents } from "./component-packs.js";
+import { creativeResourceKindForJob } from "./resource-kind.js";
 import { encodeImage, editImage, type CompositeLayer, type ImageOperationInput, type OutputImageFormat } from "./image-ops.js";
 import { JobQueue, type JobExecutionContext } from "./job-queue.js";
 import {
@@ -447,12 +448,6 @@ function parseBrandRecord(raw: Record<string, unknown>): Partial<RuntimeConfig> 
   return config;
 }
 
-function creativeResourceKindForJob(kind: string): ResourceKind {
-  if (/^(video|render|motion|three|3d|hyperframes|landing.*(?:render|audit|screenshot)|studio.*render)/i.test(kind)) return "render";
-  if (/audio|voice|transcri|whisper|tts|subtitle/i.test(kind)) return "audio";
-  return "creative";
-}
-
 export class CreativeEngine {
   readonly host: HostBridge;
   readonly db: CreativeDb;
@@ -517,7 +512,7 @@ export class CreativeEngine {
       logger: this.logger,
       pollIntervalMs: options.pollIntervalMs,
       tryAcquireResource: (job) => {
-        const lease = this.resources.tryAcquire(creativeResourceKindForJob(job.kind));
+        const lease = this.resources.tryAcquire(creativeResourceKindForJob(job.kind), job.companyId);
         return lease ? { release: () => lease.release() } : null;
       },
     });
@@ -2830,10 +2825,23 @@ export class CreativeEngine {
     const componentId = asString(params.componentId) ?? asString(params.id);
     if (!componentId) throw new CreativeError("component_id_required", "Informe componentId");
     const action = asString(params.action) ?? (params.uninstall === true ? "uninstall" : "install");
+    const offlineArchivePath = asString(params.offlineArchivePath) ?? asString(params.archivePath);
+    const offlineFiles = Object.fromEntries(
+      Object.entries(asRecord(params.offlineFiles))
+        .filter(([, value]) => typeof value === "string" && value.trim().length > 0)
+        .map(([name, value]) => [name, String(value)]),
+    );
     return this.enqueueAndWait(
       "components.install",
       "creative_components_install",
-      { componentId, action, authorize: asBool(params.authorize), waitMs: params.waitMs },
+      {
+        componentId,
+        action,
+        authorize: asBool(params.authorize),
+        waitMs: params.waitMs,
+        ...(offlineArchivePath ? { offlineArchivePath } : {}),
+        ...(Object.keys(offlineFiles).length > 0 ? { offlineFiles } : {}),
+      },
       runCtx,
       { timeoutMs: 30 * 60_000 },
     );
@@ -8417,12 +8425,29 @@ export class CreativeEngine {
       const removed = await this.components.uninstallComponent(componentId);
       return { ...removed, action: "uninstall" };
     }
+    const offlineArchivePath = asString(params.offlineArchivePath);
+    const offlineFilesRaw = asRecord(params.offlineFiles);
+    const offlineFiles = Object.fromEntries(
+      Object.entries(offlineFilesRaw)
+        .filter(([, value]) => typeof value === "string" && value.trim().length > 0)
+        .map(([name, value]) => [name, String(value)]),
+    );
+    const hasOfflineSource = Boolean(offlineArchivePath) || Object.keys(offlineFiles).length > 0;
+    if (hasOfflineSource && asBool(params.authorize) !== true) {
+      throw new CreativeError(
+        "authorization_required",
+        "Instalar a partir de um pacote offline lê caminhos locais e exige authorize=true após confirmação explícita do usuário.",
+        { componentId },
+      );
+    }
     const result = await this.components.installComponent(componentId, {
       authorize: asBool(params.authorize),
       signal: ctx.signal,
       onProgress: (progress: InstallProgress) => {
         void ctx.report(progress.percent, progress.message);
       },
+      ...(offlineArchivePath ? { offlineArchivePath } : {}),
+      ...(Object.keys(offlineFiles).length > 0 ? { offlineFiles } : {}),
     });
     ctx.job.issueId;
     return {
