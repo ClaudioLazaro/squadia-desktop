@@ -189,6 +189,54 @@ function copyNodeBinary() {
  * staging stays fast and tar sees one copy of each inode. fs.cpSync dereferences
  * pnpm junctions on Windows, duplicating node_modules into a multi-GB archive.
  */
+/**
+ * Removes development-only trees/source maps from a staged mirror when the
+ * pre-bundled server entry (dist-runtime) is used. Runtime entrypoints,
+ * migrations, UI dist and native assets are preserved.
+ */
+export function pruneBundleMirror(stageDir) {
+  const removed = [];
+  let bytesFreed = 0;
+  const removePath = (target) => {
+    if (!fs.existsSync(target)) return;
+    const stat = fs.lstatSync(target);
+    if (stat.isDirectory()) {
+      const size = directorySize(target);
+      fs.rmSync(target, { recursive: true, force: true });
+      removed.push(path.relative(stageDir, target));
+      bytesFreed += size;
+    } else if (stat.isFile()) {
+      bytesFreed += stat.size;
+      fs.rmSync(target, { force: true });
+      removed.push(path.relative(stageDir, target));
+    }
+  };
+  const directorySize = (dir) => {
+    let total = 0;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) total += directorySize(full);
+      else if (entry.isFile()) total += fs.statSync(full).size;
+    }
+    return total;
+  };
+  const walkMaps = (dir) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) walkMaps(full);
+      else if (entry.isFile() && entry.name.endsWith(".map")) removePath(full);
+    }
+  };
+  removePath(path.join(stageDir, "server", "src"));
+  removePath(path.join(stageDir, "server", "scripts"));
+  walkMaps(path.join(stageDir, "server", "dist-runtime"));
+  walkMaps(path.join(stageDir, "server", "dist"));
+  return { removed, bytesFreed };
+}
+
 export function hardlinkOrCopyTree(source, dest, { filter } = {}) {
   const copyDir = (srcDir, dstDir) => {
     fs.mkdirSync(dstDir, { recursive: true });
@@ -359,6 +407,11 @@ function main() {
     console.log(
       `Pruned ${removed.length} binary package(s), large bundled agent executables and ${danglingLinks} dangling symlink(s), freeing ${formatMb(bytesFreed)}.`,
     );
+  }
+
+  if (packagingMode === "bundle") {
+    const { removed, bytesFreed } = pruneBundleMirror(TARGET_DIR);
+    console.log(`Bundle mirror pruned ${removed.length} dev path(s), freeing ${formatMb(bytesFreed)}.`);
   }
 
   copyNodeBinary();
