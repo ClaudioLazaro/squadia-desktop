@@ -460,12 +460,6 @@ fn server_command(node_bin: &Path, paperclip_root: &Path) -> Result<Command, Str
     let server_dir = paperclip_root.join("server");
     let bundle_entry = server_dir.join("dist-runtime").join("index.mjs");
     let dist_entry = server_dir.join("dist").join("index.js");
-    let src_entry = server_dir.join("src").join("index.ts");
-    let tsx_loader = server_dir
-        .join("node_modules")
-        .join("tsx")
-        .join("dist")
-        .join("loader.mjs");
 
     if bundle_entry.is_file() {
         let mut c = Command::new(node_bin);
@@ -473,17 +467,10 @@ fn server_command(node_bin: &Path, paperclip_root: &Path) -> Result<Command, Str
         return Ok(c);
     }
 
-    if tsx_loader.is_file() && dist_entry.is_file() {
-        let mut c = Command::new(node_bin);
-        c.args(["--import", "./node_modules/tsx/dist/loader.mjs", "dist/index.js"])
-            .current_dir(&server_dir);
-        Ok(c)
-    } else if tsx_loader.is_file() && src_entry.is_file() {
-        let mut c = Command::new(node_bin);
-        c.args(["--import", "./node_modules/tsx/dist/loader.mjs", "src/index.ts"])
-            .current_dir(&server_dir);
-        Ok(c)
-    } else if dist_entry.is_file() {
+    // Production fallback boots compiled dist with plain Node (no tsx loader).
+    // Shared @squadia packages resolve through workspace symlinks to erasable
+    // TypeScript sources, which Node 24+ strips natively.
+    if dist_entry.is_file() {
         let mut c = Command::new(node_bin);
         c.arg("dist/index.js").current_dir(&server_dir);
         Ok(c)
@@ -648,7 +635,7 @@ mod tests {
     }
 
     #[test]
-    fn server_command_prefers_compiled_dist_with_tsx_loader() {
+    fn server_command_uses_compiled_dist_without_tsx_loader() {
         let base = std::env::temp_dir().join(format!("squadia-server-cmd-{}", std::process::id()));
         let server_dir = base.join("server");
         fs::create_dir_all(server_dir.join("dist")).unwrap();
@@ -661,10 +648,24 @@ mod tests {
             .get_args()
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
-        assert_eq!(
-            args,
-            vec!["--import", "./node_modules/tsx/dist/loader.mjs", "dist/index.js"]
-        );
+        assert_eq!(args, vec!["dist/index.js"]);
+
+        fs::remove_dir_all(&base).ok();
+    }
+
+    #[test]
+    fn server_command_prefers_dist_fallback_when_bundle_is_missing() {
+        let base = std::env::temp_dir().join(format!("squadia-server-fallback-{}", std::process::id()));
+        let server_dir = base.join("server");
+        fs::create_dir_all(server_dir.join("dist")).unwrap();
+        fs::write(server_dir.join("dist/index.js"), "// dist").unwrap();
+
+        let cmd = server_command(Path::new("/usr/bin/node"), &base).unwrap();
+        let args: Vec<String> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(args, vec!["dist/index.js"]);
 
         fs::remove_dir_all(&base).ok();
     }

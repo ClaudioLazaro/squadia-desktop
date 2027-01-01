@@ -114,6 +114,10 @@ test("pruneBundleMirror removes dev sources/maps but keeps runtime entrypoints",
     fs.writeFileSync(path.join(dir, "server", "dist", "index.js.map"), "map");
     fs.writeFileSync(path.join(dir, "server", "src", "index.ts"), "// source");
     fs.writeFileSync(path.join(dir, "server", "scripts", "build.mjs"), "// script");
+    fs.mkdirSync(path.join(dir, "node_modules", ".pnpm", "tsx@4.23.15", "node_modules", "tsx"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "node_modules", ".pnpm", "tsx@4.23.15", "node_modules", "tsx", "package.json"), "{}");
+    fs.mkdirSync(path.join(dir, "server", "node_modules"), { recursive: true });
+    fs.symlinkSync("../../../node_modules/.pnpm/tsx@4.23.15/node_modules/tsx", path.join(dir, "server", "node_modules", "tsx"));
     const result = pruneBundleMirror(dir);
     assert.equal(fs.readFileSync(path.join(dir, "server", "dist-runtime", "index.mjs"), "utf8"), "// entry");
     assert.equal(fs.readFileSync(path.join(dir, "server", "dist", "index.js"), "utf8"), "// dist");
@@ -121,7 +125,9 @@ test("pruneBundleMirror removes dev sources/maps but keeps runtime entrypoints",
     assert.equal(fs.existsSync(path.join(dir, "server", "dist", "index.js.map")), false);
     assert.equal(fs.existsSync(path.join(dir, "server", "src")), false);
     assert.equal(fs.existsSync(path.join(dir, "server", "scripts")), false);
-    assert.ok(result.removed.length >= 4);
+    assert.equal(fs.existsSync(path.join(dir, "server", "node_modules", "tsx")), false);
+    assert.equal(fs.existsSync(path.join(dir, "node_modules", ".pnpm", "tsx@4.23.15")), false);
+    assert.ok(result.removed.length >= 5);
     assert.ok(result.bytesFreed > 0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
