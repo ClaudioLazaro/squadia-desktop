@@ -22,6 +22,7 @@ test("blocks local_trusted and unsafe cloud configurations", () => {
   const unsafe = { ...describeRuntimeProfile("cloud"), authMode: "local_trusted" as const, storage: "filesystem" as const, workers: "local" as const };
   const codes = validateRuntimeProfile(unsafe).map((issue) => issue.code);
   assert.ok(codes.includes("local_trusted_forbidden_in_cloud"));
+  assert.ok(validateRuntimeProfile({ ...describeRuntimeProfile("self-hosted"), authMode: "local_trusted" }).some((issue) => issue.code === "local_trusted_forbidden_in_self_hosted"));
   assert.ok(codes.includes("cloud_requires_distributed_workers"));
   assert.ok(codes.includes("cloud_requires_object_storage"));
   assert.throws(() => assertTenantAccess({ profile: "cloud", authMode: "local_trusted", companyId: "c1", userId: "u1" }, "c1"), /local_trusted_forbidden_in_cloud/);
