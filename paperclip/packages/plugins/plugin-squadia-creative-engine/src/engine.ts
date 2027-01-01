@@ -87,7 +87,7 @@ import { parseMarkdownToDocument, renderDocument, type DocumentFormat, type Docu
 import { CreativeError, errorMessageOf, serializeError } from "./errors.js";
 import { ResourceManager, type ResourceKind } from "../../../../../packages/resource-manager/src/index.js";
 import { packStatusFromComponents } from "./component-packs.js";
-import { creativeResourceKindForJob } from "./resource-kind.js";
+import { RenderManager } from "./render-manager.js";
 import { artifactSummary, asArray, asBool, asNumber, asRecord, asString, assetSummaryLite, extensionFor, parseBrandRecord, textValue, truncateText } from "./engine-utils.js";
 import { asVec3Safe, hfArr, hfRec, kf, resolveHyperframesPaletteFromBrand, round2, roundMsToSeconds } from "./hyperframes-helpers.js";
 import { encodeImage, editImage, type CompositeLayer, type ImageOperationInput, type OutputImageFormat } from "./image-ops.js";
@@ -336,6 +336,7 @@ export class CreativeEngine {
   readonly artifacts: ArtifactService;
   readonly queue: JobQueue;
   readonly resources: ResourceManager;
+  readonly renderManager: RenderManager;
   readonly env: NodeJS.ProcessEnv;
   readonly logger: HostBridge["logger"];
   private pollTimer: NodeJS.Timeout | null = null;
@@ -377,6 +378,7 @@ export class CreativeEngine {
     const executors = new Map<string, (job: JobRow, ctx: JobExecutionContext) => Promise<JsonObject>>();
     this.registerExecutors(executors);
     this.resources = new ResourceManager({ env: this.env });
+    this.renderManager = new RenderManager(this.resources);
     const envConcurrency = Number(this.env.SQUADIA_CREATIVE_CONCURRENCY);
     const concurrency = options.concurrency
       ?? (Number.isFinite(envConcurrency) && envConcurrency > 0 ? envConcurrency : this.resources.limits.creative);
@@ -387,10 +389,7 @@ export class CreativeEngine {
       concurrency,
       logger: this.logger,
       pollIntervalMs: options.pollIntervalMs,
-      tryAcquireResource: (job) => {
-        const lease = this.resources.tryAcquire(creativeResourceKindForJob(job.kind), job.companyId);
-        return lease ? { release: () => lease.release() } : null;
-      },
+      tryAcquireResource: (job) => this.renderManager.tryAcquire({ id: job.id, kind: job.kind, companyId: job.companyId }),
     });
   }
 
