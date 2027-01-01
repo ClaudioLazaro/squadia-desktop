@@ -279,6 +279,44 @@ export function hardlinkOrCopyTree(source, dest, { filter } = {}) {
   copyDir(source, dest);
 }
 
+/**
+ * Stages the repository-root shared @squadia/* packages inside the runtime
+ * mirror and re-points the pnpm workspace symlinks copied from paperclip/ so
+ * they resolve to the staged copy inside the extracted archive.
+ */
+export function stageSharedSquadiaPackages(stageDir, rootDir = ROOT) {
+  const source = path.join(rootDir, "packages");
+  if (!fs.existsSync(source)) return { staged: 0, rewired: 0 };
+  const dest = path.join(stageDir, "packages", "squadia");
+  fs.rmSync(dest, { recursive: true, force: true });
+  hardlinkOrCopyTree(source, dest);
+  const packageNames = new Set(
+    fs.readdirSync(dest, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name),
+  );
+  let rewired = 0;
+  const visit = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isSymbolicLink()) {
+        if (path.basename(dir) === "@squadia" && packageNames.has(entry.name)) {
+          const target = path.relative(dir, path.join(dest, entry.name)).split(path.sep).join("/");
+          let current = null;
+          try { current = fs.readlinkSync(full); } catch { /* unreadable link */ }
+          if (current !== target) {
+            fs.unlinkSync(full);
+            fs.symlinkSync(target, full, process.platform === "win32" ? "junction" : "dir");
+            rewired += 1;
+          }
+        }
+        continue;
+      }
+      if (entry.isDirectory()) visit(full);
+    }
+  };
+  visit(stageDir);
+  return { staged: packageNames.size, rewired };
+}
+
 function stageWorkspaceMirror() {
   fs.mkdirSync(TARGET_DIR, { recursive: true });
 
@@ -310,6 +348,7 @@ function stageWorkspaceMirror() {
       return true;
     },
   });
+  stageSharedSquadiaPackages(TARGET_DIR, ROOT);
 }
 
 export function packRuntimeInvocation(stageDir, archivePath) {

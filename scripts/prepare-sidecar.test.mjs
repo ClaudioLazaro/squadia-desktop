@@ -3,7 +3,7 @@ import { test } from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { hardlinkOrCopyTree, packRuntimeInvocation, paperclipBuildSteps, pruneBundleMirror, removeDanglingSymlinks, shouldPruneLargeFile, shouldPrunePackageName } from "./prepare-sidecar.mjs";
+import { hardlinkOrCopyTree, packRuntimeInvocation, paperclipBuildSteps, pruneBundleMirror, removeDanglingSymlinks, shouldPruneLargeFile, shouldPrunePackageName, stageSharedSquadiaPackages } from "./prepare-sidecar.mjs";
 
 test("mirrors trees with hardlinks, preserved symlinks, and filters", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "squadia-copy-tree-test-"));
@@ -125,5 +125,32 @@ test("pruneBundleMirror removes dev sources/maps but keeps runtime entrypoints",
     assert.ok(result.bytesFreed > 0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("stages repository-root shared packages and rewires runtime mirror symlinks", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "squadia-shared-stage-"));
+  try {
+    const repoRoot = path.join(root, "repo");
+    const stage = path.join(root, "stage");
+    fs.mkdirSync(path.join(repoRoot, "packages", "core", "src"), { recursive: true });
+    fs.writeFileSync(path.join(repoRoot, "packages", "core", "package.json"), JSON.stringify({ name: "@squadia/core", main: "./src/index.ts" }));
+    fs.writeFileSync(path.join(repoRoot, "packages", "core", "src", "index.ts"), "export const ok = true;\n");
+    fs.mkdirSync(path.join(stage, "server", "node_modules", "@squadia"), { recursive: true });
+    fs.mkdirSync(path.join(stage, "node_modules", ".pnpm", "node_modules", "@squadia"), { recursive: true });
+    fs.symlinkSync("../../../../packages/core", path.join(stage, "server", "node_modules", "@squadia", "core"));
+    fs.symlinkSync("../../../../../packages/core", path.join(stage, "node_modules", ".pnpm", "node_modules", "@squadia", "core"));
+
+    const result = stageSharedSquadiaPackages(stage, repoRoot);
+    assert.equal(result.staged, 1);
+    assert.equal(result.rewired, 2);
+    const stagedFile = path.join(stage, "packages", "squadia", "core", "src", "index.ts");
+    assert.equal(fs.readFileSync(stagedFile, "utf8"), "export const ok = true;\n");
+    const serverLink = path.join(stage, "server", "node_modules", "@squadia", "core");
+    assert.equal(fs.realpathSync(serverLink), fs.realpathSync(path.join(stage, "packages", "squadia", "core")));
+    const storeLink = path.join(stage, "node_modules", ".pnpm", "node_modules", "@squadia", "core");
+    assert.equal(fs.realpathSync(storeLink), fs.realpathSync(path.join(stage, "packages", "squadia", "core")));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });

@@ -10,6 +10,7 @@ import { startScheduler } from "./scheduler.js";
 import { syncProcessEnvFromIntegrations } from "./storage.js";
 import { squadiaCompanyContextMiddleware } from "./company-context.js";
 import { squadiaRuntimeQuotaMiddleware } from "./runtime-quota.js";
+import { squadiaTelemetry } from "../../services/squadia/telemetry.js";
 
 /** Routes that are authenticated by their own mechanism (OAuth state / webhook key). */
 const PUBLIC_PATHS = new Set([
@@ -60,6 +61,16 @@ function sessionTokenGuard(req: Request, res: Response, next: NextFunction): voi
 
 export function squadiaRoutes(db?: Db) {
   const router = Router();
+  // Request latency and status-class counters stay in-process (shared
+  // @squadia/observability) and surface through /api/squadia/diagnostics.
+  router.use((_req, res, next) => {
+    const started = performance.now();
+    res.on("finish", () => {
+      squadiaTelemetry.observe("squadia.http.duration_ms", performance.now() - started);
+      squadiaTelemetry.increment(`squadia.http.status_${Math.floor(res.statusCode / 100)}xx`);
+    });
+    next();
+  });
   // Legacy unscoped mode (tests/CLI without a database) keeps the old env sync.
   // Company-scoped requests never copy one company's credentials into process.env.
   if (!db) syncProcessEnvFromIntegrations();

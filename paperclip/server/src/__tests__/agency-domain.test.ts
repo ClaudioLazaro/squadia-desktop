@@ -53,6 +53,7 @@ import {
   runIdempotentOperation,
 } from "../routes/squadia/operations.js";
 import { createLead, loadLeads, updateLeadStatus } from "../routes/squadia/storage.js";
+import { squadiaTelemetrySnapshot } from "../services/squadia/telemetry.js";
 import { performance, type MediaRow } from "../routes/squadia/performance.js";
 
 const COMPANY_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -470,6 +471,11 @@ describe("agency domain modules", () => {
     const reconciled = runWithSquadiaCompany(COMPANY_A, () => markAgencyOperationReconciled(unknown[0]!.id, { state: "confirmed", response: { ok: true } }));
     expect(reconciled.state).toBe("reconciled");
     expect(runWithSquadiaCompany(COMPANY_A, () => getAgencyOperation(unknown[0]!.id)?.confirmedAt)).toBeNull();
+    const snapshot = squadiaTelemetrySnapshot();
+    expect(snapshot.counters["squadia.operations.confirmed"] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(snapshot.counters["squadia.operations.replayed"] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(snapshot.counters["squadia.operations.unknown"] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(snapshot.counters["squadia.operations.reconciled"] ?? 0).toBeGreaterThanOrEqual(1);
   });
 
   it("attributes first/last touch within a configurable window and nets refunds/cancellations", () => {

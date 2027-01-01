@@ -3,6 +3,9 @@ import { eq } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
 import { companies } from "@paperclipai/db";
 import { assertCompanyAccess } from "../authz.js";
+import type { TenantContext } from "@squadia/contracts";
+import { assertTenantAccess, describeRuntimeProfile } from "@squadia/runtime-profile";
+import { resolveSquadiaRuntimeProfile } from "../../services/squadia/runtime-profile.js";
 import {
   initializeCompanyContextDir,
   migrateLegacySquadiaData,
@@ -79,6 +82,28 @@ export function squadiaCompanyContextMiddleware(db: Db) {
           return;
         }
       }
+      const profile = resolveSquadiaRuntimeProfile();
+      const actorUserId = req.actor && req.actor.type !== "none" ? req.actor.userId ?? null : null;
+      const tenantContext: TenantContext = { companyId, userId: actorUserId, profile };
+      try {
+        assertTenantAccess(
+          {
+            companyId,
+            userId: actorUserId,
+            authMode: describeRuntimeProfile(profile).authMode,
+            profile,
+          },
+          companyId,
+        );
+      } catch (error) {
+        const code = error instanceof Error ? error.message : "tenant_access_denied";
+        res.status(code === "cloud_requires_authenticated_user" ? 401 : 403).json({
+          error: "Sem acesso aos dados desta empresa.",
+          code,
+        });
+        return;
+      }
+      void tenantContext;
       const singleCompany = companyIds.length === 1;
       if (singleCompany) {
         migrateLegacySquadiaData({
