@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { PostgresDatabaseProvider } from "../../db-postgres/src/index.ts";
 import { PostgresJobQueue } from "../src/postgres.ts";
+import { OutboxDispatcher, PostgresEventBus } from "../src/events.ts";
 import { JobWorker, UncertainJobOutcomeError } from "../src/worker.ts";
 
 function findEmbeddedPostgresEntry(): string | null {
@@ -29,7 +30,7 @@ async function freePort(): Promise<number> {
   });
 }
 
-async function withPgQueue(run: (queue: PostgresJobQueue, nowRef: { value: number }) => Promise<void>, options: { maxOutboxPending?: number } = {}): Promise<void> {
+async function withPgQueue(run: (queue: PostgresJobQueue, nowRef: { value: number }, provider: PostgresDatabaseProvider) => Promise<void>, options: { maxOutboxPending?: number } = {}): Promise<void> {
   if (process.platform === "win32" || (typeof process.getuid === "function" && process.getuid() === 0)) return;
   const entry = findEmbeddedPostgresEntry();
   if (!entry) return;
@@ -48,7 +49,7 @@ async function withPgQueue(run: (queue: PostgresJobQueue, nowRef: { value: numbe
     provider = new PostgresDatabaseProvider({ query: (text: string, params?: unknown[]) => client!.query(text, params) });
     const nowRef = { value: 1000 };
     const queue = await PostgresJobQueue.open(provider, { now: () => nowRef.value, baseBackoffMs: 100, maxBackoffMs: 1000, maxOutboxPending: options.maxOutboxPending });
-    await run(queue, nowRef);
+    await run(queue, nowRef, provider);
   } finally {
     await provider?.close().catch(() => undefined);
     await client?.end?.().catch(() => undefined);
@@ -169,4 +170,35 @@ test("PostgreSQL queue: transactional outbox, backpressure and metrics", async (
     assert.ok(events.some((event) => event.type === "succeeded"));
     nowRef.value = 2002;
   }, { maxOutboxPending: 1 });
+});
+
+test("PostgreSQL outbox dispatcher publishes to PostgreSQL EventBus consumers once", async () => {
+  await withPgQueue(async (queue, nowRef, provider) => {
+    const bus = await PostgresEventBus.open(provider, { pollIntervalMs: 10 });
+    const received: Array<{ type: string; companyId: string | null; payload: unknown }> = [];
+    const unsubscribe = bus.subscribe("deliverable.created", (event) => {
+      received.push({ type: event.type, companyId: event.companyId, payload: event.payload });
+    });
+    const job = await queue.enqueue({ id: "bus-job", queue: "agent", kind: "turn", payload: {}, companyId: "c1", now: 1000 });
+    const claimed = await queue.claim("w1", { now: 1000 });
+    await queue.complete({ jobId: job.id, workerId: "w1", fencingToken: claimed!.fencingToken, expiresAt: claimed!.leaseExpiresAt! }, {
+      now: 1001,
+      outbox: [
+        { topic: "deliverable.created", payload: { id: "d1", companyId: "c1" } },
+        { topic: "deliverable.created", payload: { id: "d2" } },
+      ],
+    });
+    const dispatcher = new OutboxDispatcher({ queue, bus });
+    assert.equal((await dispatcher.dispatchOnce(1002)).published, 2);
+    assert.equal(await bus.pollOnce(), 2);
+    assert.equal(received.length, 2);
+    assert.equal(received[0]!.companyId, "c1");
+    assert.deepEqual(received[0]!.payload, { id: "d1", companyId: "c1" });
+    assert.equal((await queue.listOutbox()).length, 0);
+    assert.equal((await dispatcher.dispatchOnce(1003)).published, 0);
+    assert.equal(await bus.pollOnce(), 0);
+    unsubscribe();
+    bus.stop();
+    nowRef.value = 1004;
+  });
 });
