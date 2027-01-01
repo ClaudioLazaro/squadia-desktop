@@ -7,6 +7,10 @@ import type { TenantContext } from "@squadia/contracts";
 import { assertTenantAccess, describeRuntimeProfile } from "@squadia/runtime-profile";
 import { resolveSquadiaRuntimeProfile } from "../../services/squadia/runtime-profile.js";
 import {
+  createServerAuthenticationProvider,
+  type ServerProfileAdapterEnv,
+} from "../../services/squadia/profile-adapters.js";
+import {
   initializeCompanyContextDir,
   migrateLegacySquadiaData,
   resolveSquadiaBaseDataDir,
@@ -49,7 +53,34 @@ export function squadiaCompanyContextMiddleware(db: Db) {
       }
       const rows = await db.select({ id: companies.id }).from(companies);
       const companyIds = rows.map((row) => row.id);
+      const profile = resolveSquadiaRuntimeProfile();
+      const sessionHeader = String(req.get("x-squadia-session") ?? "").trim();
+      let sessionTenant: TenantContext | null = null;
+      if (sessionHeader) {
+        const provider = createServerAuthenticationProvider(process.env as ServerProfileAdapterEnv);
+        if (!provider) {
+          res.status(401).json({ error: "Autenticação de sessão indisponível.", code: "session_auth_unavailable" });
+          return;
+        }
+        try {
+          sessionTenant = await provider.authenticate({ token: sessionHeader, profile });
+        } catch {
+          sessionTenant = null;
+        }
+        if (!sessionTenant) {
+          res.status(401).json({ error: "Sessão SquadIA inválida ou expirada.", code: "session_invalid" });
+          return;
+        }
+        (req as Request & { squadiaSessionTenant?: TenantContext }).squadiaSessionTenant = sessionTenant;
+      }
       let companyId = requestedCompanyId(req);
+      if (sessionTenant) {
+        if (companyId && companyId !== sessionTenant.companyId) {
+          res.status(403).json({ error: "Sessão pertence a outra empresa.", code: "tenant_company_mismatch" });
+          return;
+        }
+        companyId = sessionTenant.companyId;
+      }
       if (!companyId) {
         if (companyIds.length !== 1) {
           res.status(400).json({
@@ -82,8 +113,8 @@ export function squadiaCompanyContextMiddleware(db: Db) {
           return;
         }
       }
-      const profile = resolveSquadiaRuntimeProfile();
-      const actorUserId = req.actor && req.actor.type !== "none" ? req.actor.userId ?? null : null;
+      const actorUserId = sessionTenant?.userId
+        ?? (req.actor && req.actor.type !== "none" ? req.actor.userId ?? null : null);
       const tenantContext: TenantContext = { companyId, userId: actorUserId, profile };
       try {
         assertTenantAccess(

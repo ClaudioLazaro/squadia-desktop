@@ -74,6 +74,7 @@ import { squadiaTelemetrySnapshot } from "../../services/squadia/telemetry.js";
 import { getAgentResourceBudget } from "../../services/agent-resource-budget.js";
 import { agencyRepositoryDiagnostics } from "./agency-repository-bridge.js";
 import { landingWebhookOutboxDiagnostics } from "./landing-webhook-outbox.js";
+import { describeServerProfileAdapters } from "../../services/squadia/profile-adapters.js";
 
 function applyGoogleValues(
   target: { accessToken: string; refreshToken: string; tokenExpiresAt: number },
@@ -680,6 +681,7 @@ export function registerCoreRoutes(
         resourceBudget: getAgentResourceBudget().diagnostics(),
         agencyRepository: agencyRepositoryDiagnostics(companyId, resolveSquadiaDataDir()),
         landingWebhookOutbox: landingWebhookOutboxDiagnostics(companyId),
+        profileAdapters: describeServerProfileAdapters(process.env, resolveSquadiaDataDir()),
         app: {
           version: process.env.SQUADIA_APP_VERSION?.trim() || "1.0.0",
           node: process.version,
