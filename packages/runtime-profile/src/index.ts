@@ -102,6 +102,9 @@ export function validateRuntimeProfile(config: RuntimeProfileConfig): ProfileVal
   if (config.profile === "desktop" && config.workers === "distributed") {
     issues.push({ code: "desktop_local_workers_only", message: "Desktop profile does not introduce distributed infrastructure." });
   }
+  if (config.profile === "self-hosted" && config.authMode === "local_trusted") {
+    issues.push({ code: "local_trusted_forbidden_in_self_hosted", message: "local_trusted authentication is not allowed in the self-hosted profile." });
+  }
   if (config.profile === "self-hosted" && config.secrets === "keyring") {
     issues.push({ code: "self_hosted_no_keyring", message: "Self-hosted profile should use env or a secret manager." });
   }
