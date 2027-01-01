@@ -207,3 +207,34 @@ test("completion writes outbox records transactionally and stale workers write n
     await provider.close();
   }
 });
+
+test("bounds pending outbox growth and rejects completion with actionable backpressure", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "squadia-outbox-backpressure-"));
+  const provider = new SqliteDatabaseProvider(path.join(dir, "queue.db"));
+  const queue = SqliteJobQueue.fromProvider(provider, { now: () => 1000, maxOutboxPending: 1 });
+  try {
+    const job1 = await queue.enqueue({ queue: "agent", kind: "turn", payload: {}, now: 1000 });
+    const claim1 = await queue.claim("w1", { now: 1000 });
+    const lease1 = { jobId: job1.id, workerId: "w1", fencingToken: claim1!.fencingToken, expiresAt: claim1!.leaseExpiresAt! };
+    assert.equal(await queue.complete(lease1, { now: 1001, outbox: [{ topic: "t1", payload: {} }] }), true);
+
+    const job2 = await queue.enqueue({ queue: "agent", kind: "turn", payload: {}, now: 1000 });
+    const claim2 = await queue.claim("w1", { now: 1000 });
+    const lease2 = { jobId: job2.id, workerId: "w1", fencingToken: claim2!.fencingToken, expiresAt: claim2!.leaseExpiresAt! };
+    await assert.rejects(
+      () => queue.complete(lease2, { now: 1002, outbox: [{ topic: "t2", payload: {} }] }),
+      (error: unknown) => (error as { code?: string }).code === "outbox_backpressure" && /limite 1/.test(String(error)),
+    );
+    assert.equal((await queue.get(job2.id))!.state, "running");
+    assert.equal((await queue.listOutbox()).length, 1);
+
+    // Publishing frees capacity; completing without new outbox also works.
+    const pending = await queue.listOutbox();
+    assert.equal(await queue.markOutboxPublished(pending[0]!.id, 1003), true);
+    assert.equal(await queue.complete(lease2, { now: 1004, outbox: [{ topic: "t2", payload: {} }] }), true);
+    assert.equal((await queue.listOutbox()).length, 1);
+  } finally {
+    await provider.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

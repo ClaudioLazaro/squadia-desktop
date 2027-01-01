@@ -15,6 +15,21 @@ export interface SqliteJobQueueOptions {
   baseBackoffMs?: number;
   maxBackoffMs?: number;
   defaultLeaseMs?: number;
+  maxOutboxPending?: number;
+}
+
+export class OutboxBackpressureError extends Error {
+  readonly code = "outbox_backpressure";
+  readonly pending: number;
+  readonly requested: number;
+  readonly limit: number;
+  constructor(pending: number, requested: number, limit: number) {
+    super(`outbox_backpressure: ${pending} pendentes + ${requested} novos excedem o limite ${limit}; publique/limpe o outbox antes de concluir novos jobs.`);
+    this.name = "OutboxBackpressureError";
+    this.pending = pending;
+    this.requested = requested;
+    this.limit = limit;
+  }
 }
 
 export interface EnqueueOptions {
@@ -87,6 +102,7 @@ export class SqliteJobQueue implements JobQueue {
   #baseBackoffMs: number;
   #maxBackoffMs: number;
   #defaultLeaseMs: number;
+  #maxOutboxPending: number;
 
   private constructor(provider: SqliteDatabaseProvider, options: SqliteJobQueueOptions) {
     this.#provider = provider;
@@ -94,10 +110,11 @@ export class SqliteJobQueue implements JobQueue {
     this.#baseBackoffMs = options.baseBackoffMs ?? 1000;
     this.#maxBackoffMs = options.maxBackoffMs ?? 60_000;
     this.#defaultLeaseMs = options.defaultLeaseMs ?? 30_000;
+    this.#maxOutboxPending = Math.max(1, Math.trunc(options.maxOutboxPending ?? 10_000));
     this.#migrate();
   }
 
-  static async open(filePath: string, options: { now?: () => number; baseBackoffMs?: number; maxBackoffMs?: number; defaultLeaseMs?: number } = {}): Promise<SqliteJobQueue> {
+  static async open(filePath: string, options: { now?: () => number; baseBackoffMs?: number; maxBackoffMs?: number; defaultLeaseMs?: number; maxOutboxPending?: number } = {}): Promise<SqliteJobQueue> {
     const provider = new SqliteDatabaseProvider(filePath);
     return new SqliteJobQueue(provider, { provider, ...options });
   }
@@ -290,6 +307,12 @@ export class SqliteJobQueue implements JobQueue {
       const row = this.#assertLease(uow, lease);
       if (!row) return false;
       const now = result.now ?? this.#now();
+      const pendingOutbox = result.outbox && result.outbox.length > 0
+        ? Number(uow.query<Record<string, any>>("SELECT COUNT(*) AS total FROM squadia_outbox WHERE published_at IS NULL").rows[0]?.total ?? 0)
+        : 0;
+      if (result.outbox && pendingOutbox + result.outbox.length > this.#maxOutboxPending) {
+        throw new OutboxBackpressureError(pendingOutbox, result.outbox.length, this.#maxOutboxPending);
+      }
       const updated = uow.run(
         "UPDATE squadia_jobs SET state = 'succeeded', finished_at = ?, updated_at = ?, result = ?, lease_expires_at = NULL, last_error = NULL WHERE id = ? AND state = 'running' AND lease_owner = ? AND fencing_token = ?",
         [now, now, result.result === undefined ? null : JSON.stringify(result.result), lease.jobId, lease.workerId, lease.fencingToken],
