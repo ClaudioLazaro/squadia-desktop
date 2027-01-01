@@ -20,13 +20,15 @@ Builds: `pnpm --dir paperclip --filter @paperclipai/ui build` + `PAPERCLIP_RELEA
 - `docs/evidence/sqlite-node-benchmark-2026-12-31.json` — benchmark `node:sqlite` + fila (2.000 ops, Node v26.7).
 - `docs/evidence/sqlite-node-benchmark-node24-2027-01-01.json` — benchmark `node:sqlite` + fila no Node v24.15.0 (2.000 ops).
 - `docs/evidence/packaged-runtime-boot-node24-2027-01-01.json` — boot do runtime empacotado (modo bundle, Node v24.15.0, sem tsx, symlinks `@squadia/*` internos, healthcheck OK em 7,3 s).
+- `docs/evidence/baseline-closed-2027-01-01.json` — captura com app fechado (0 processos SquadIA/Postgres do app; runtime archive 661,3 MB; Node 117,2 MB).
+- `docs/evidence/startup-isolated-node24-2027-01-01.json` — runtime bundle isolado Node v24.15.0: startup frio 6,43 s, subsequente 3,85 s, RSS/CPU em repouso e carga leve.
 - `squadia-pizzaria-acceptance.test.ts` — jornada E2E de 28 passos com dados isolados (negócio com Meta/fetch **simulados**, espelho SQLite, crash/restart, multiempresa, export/restore e instalação limpa/upgrade legado); nenhuma chamada real/paga.
 - Testes PostgreSQL reais isolados via `embedded-postgres` em diretório/porta temporários: provider contract, `PostgresAgencyRepository`, `PostgresJobQueue`, `PostgresEventBus`, migração PG→SQLite. Testes PG pulam explicitamente em Windows/root/ausência do pacote (registrado).
 - Testes de integridade/manifesto/bundle Rust em `src-tauri/src/paperclip.rs`; testes de packaging em `scripts/*.test.mjs`.
 - Validação simulada (sintética) ≠ validação real: nenhuma chamada paga/campanha real foi executada; nenhuma plataforma Windows/macOS/ARM64/GPU dedicada foi homologada neste host.
 
 ## Bloqueios externos / limitações honestas
-- Sem Windows/macOS/ARM64/GPU dedicada neste host; smoke multiplataforma, GPU/VRAM e instaladores não podem ser homologados aqui.
+- Sem Windows/macOS/ARM64/GPU dedicada neste host; smoke multiplataforma, GPU/VRAM e instaladores não podem ser homologados aqui (benchmark Linux com app fechado e runtime bundle isolado foram medidos no PR #59).
 - Node 24 empacotado validado em Linux x64 usando Node v24.15.0 (benchmark `node:sqlite`, 9 testes de repositório/backup/export e boot real do runtime empacotado); Windows/macOS seguem pendentes por ausência de host.
 - Baseline com app fechado/em repouso não medida para não interromper instâncias do usuário fora de janela autorizada; dados atuais são com app aberto.
 

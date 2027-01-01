@@ -1,0 +1,394 @@
+{
+  "generatedAt": "2027-01-01T13:02:49Z",
+  "node": "v24.15.0",
+  "platform": "linux",
+  "runtimeMode": "bundle",
+  "isolatedDataDir": true,
+  "node24": true,
+  "coldStartup": {
+    "readyMs": 6430,
+    "success": true
+  },
+  "idleAfter15s": {
+    "processCount": 29,
+    "rssBytes": 2072711168,
+    "cpuPercent": 40.4,
+    "processes": [
+      {
+        "pid": 2587392,
+        "rssBytes": 1027428352,
+        "cpuPercent": 35.3,
+        "command": "/home/clazar/Projects/squadia/squadia-desktop/src-tauri/resources/node dist-runtime/index.mjs"
+      },
+      {
+        "pid": 2587531,
+        "rssBytes": 27521024,
+        "cpuPercent": 0.1,
+        "command": "/tmp/squadia-bench-extract-cz8RKE/node_modules/.pnpm/@embedded-postgres+linux-x64@18.1.0-beta.16/node_modules/@embedded-"
+      },
+      {
+        "pid": 2587532,
+        "rssBytes": 13836288,
+        "cpuPercent": 0.0,
+        "command": "postgres: io worker 0"
+      },
+      {
+        "pid": 2587533,
+        "rssBytes": 6021120,
+        "cpuPercent": 0.0,
+        "command": "postgres: io worker 1"
+      },
+      {
+        "pid": 2587534,
+        "rssBytes": 5709824,
+        "cpuPercent": 0.0,
+        "command": "postgres: io worker 2"
+      },
+      {
+        "pid": 2587535,
+        "rssBytes": 5337088,
+        "cpuPercent": 0.0,
+        "command": "postgres: checkpointer"
+      },
+      {
+        "pid": 2587536,
+        "rssBytes": 6172672,
+        "cpuPercent": 0.0,
+        "command": "postgres: background writer"
+      },
+      {
+        "pid": 2587538,
+        "rssBytes": 9588736,
+        "cpuPercent": 0.0,
+        "command": "postgres: walwriter"
+      },
+      {
+        "pid": 2587539,
+        "rssBytes": 8851456,
+        "cpuPercent": 0.0,
+        "command": "postgres: autovacuum launcher"
+      },
+      {
+        "pid": 2587540,
+        "rssBytes": 7868416,
+        "cpuPercent": 0.0,
+        "command": "postgres: logical replication launcher"
+      },
+      {
+        "pid": 2587622,
+        "rssBytes": 57102336,
+        "cpuPercent": 0.3,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35488) idle"
+      },
+      {
+        "pid": 2587625,
+        "rssBytes": 61923328,
+        "cpuPercent": 0.5,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35492) idle"
+      },
+      {
+        "pid": 2587626,
+        "rssBytes": 60354560,
+        "cpuPercent": 0.7,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35498) idle"
+      },
+      {
+        "pid": 2587627,
+        "rssBytes": 56123392,
+        "cpuPercent": 0.3,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35512) idle"
+      },
+      {
+        "pid": 2587628,
+        "rssBytes": 55980032,
+        "cpuPercent": 0.3,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35520) idle"
+      },
+      {
+        "pid": 2587629,
+        "rssBytes": 55193600,
+        "cpuPercent": 0.3,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35526) idle"
+      },
+      {
+        "pid": 2587630,
+        "rssBytes": 52703232,
+        "cpuPercent": 0.2,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35536) idle"
+      },
+      {
+        "pid": 2587631,
+        "rssBytes": 53993472,
+        "cpuPercent": 0.3,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35552) idle"
+      },
+      {
+        "pid": 2587632,
+        "rssBytes": 51957760,
+        "cpuPercent": 0.3,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35556) idle"
+      },
+      {
+        "pid": 2587633,
+        "rssBytes": 56037376,
+        "cpuPercent": 0.3,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35560) idle"
+      },
+      {
+        "pid": 2587634,
+        "rssBytes": 57622528,
+        "cpuPercent": 0.5,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35562) idle"
+      },
+      {
+        "pid": 2587635,
+        "rssBytes": 54423552,
+        "cpuPercent": 0.3,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35576) idle"
+      },
+      {
+        "pid": 2587636,
+        "rssBytes": 56315904,
+        "cpuPercent": 0.4,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35580) idle"
+      },
+      {
+        "pid": 2587637,
+        "rssBytes": 52944896,
+        "cpuPercent": 0.3,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35582) idle"
+      },
+      {
+        "pid": 2587644,
+        "rssBytes": 44060672,
+        "cpuPercent": 0.0,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35588) idle"
+      },
+      {
+        "pid": 2587645,
+        "rssBytes": 38944768,
+        "cpuPercent": 0.0,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35602) idle"
+      },
+      {
+        "pid": 2587646,
+        "rssBytes": 41078784,
+        "cpuPercent": 0.0,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35608) idle"
+      },
+      {
+        "pid": 2587651,
+        "rssBytes": 21647360,
+        "cpuPercent": 0.0,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35614) idle"
+      },
+      {
+        "pid": 2587652,
+        "rssBytes": 25968640,
+        "cpuPercent": 0.0,
+        "command": "postgres: paperclip paperclip 127.0.0.1(35622) idle"
+      }
+    ],
+    "cpuPercentDeltaOver5s": 0.0
+  },
+  "lightLoad": {
+    "requests": 50,
+    "allOk": true,
+    "avgMs": 88.96,
+    "p95Ms": 125.77,
+    "maxMs": 141.07,
+    "rssBytesAfter": 2102579200
+  },
+  "subsequentStartup": {
+    "readyMs": 3846,
+    "success": true
+  },
+  "idleAfter15sWarm": {
+    "processCount": 28,
+    "rssBytes": 1890119680,
+    "cpuPercent": 38.9,
+    "processes": [
+      {
+        "pid": 2588540,
+        "rssBytes": 1094168576,
+        "cpuPercent": 34.4,
+        "command": "/home/clazar/Projects/squadia/squadia-desktop/src-tauri/resources/node dist-runtime/index.mjs"
+      },
+      {
+        "pid": 2588625,
+        "rssBytes": 27516928,
+        "cpuPercent": 0.0,
+        "command": "/tmp/squadia-bench-extract-cz8RKE/node_modules/.pnpm/@embedded-postgres+linux-x64@18.1.0-beta.16/node_modules/@embedded-"
+      },
+      {
+        "pid": 2588626,
+        "rssBytes": 8224768,
+        "cpuPercent": 0.0,
+        "command": "postgres: io worker 0"
+      },
+      {
+        "pid": 2588627,
+        "rssBytes": 5808128,
+        "cpuPercent": 0.0,
+        "command": "postgres: io worker 1"
+      },
+      {
+        "pid": 2588628,
+        "rssBytes": 5107712,
+        "cpuPercent": 0.0,
+        "command": "postgres: io worker 2"
+      },
+      {
+        "pid": 2588629,
+        "rssBytes": 5337088,
+        "cpuPercent": 0.0,
+        "command": "postgres: checkpointer"
+      },
+      {
+        "pid": 2588630,
+        "rssBytes": 6230016,
+        "cpuPercent": 0.0,
+        "command": "postgres: background writer"
+      },
+      {
+        "pid": 2588632,
+        "rssBytes": 9809920,
+        "cpuPercent": 0.0,
+        "command": "postgres: walwriter"
+      },
+      {
+        "pid": 2588633,
+        "rssBytes": 9039872,
+        "cpuPercent": 0.0,
+        "command": "postgres: autovacuum launcher"
+      },
+      {
+        "pid": 2588634,
+        "rssBytes": 7942144,
+        "cpuPercent": 0.0,
+        "command": "postgres: logical replication launcher"
+      },
+      {
+        "pid": 2588656,
+        "rssBytes": 44556288,
+        "cpuPercent": 0.3,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36726) idle"
+      },
+      {
+        "pid": 2588659,
+        "rssBytes": 52391936,
+        "cpuPercent": 0.4,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36734) idle"
+      },
+      {
+        "pid": 2588660,
+        "rssBytes": 40906752,
+        "cpuPercent": 0.3,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36736) idle"
+      },
+      {
+        "pid": 2588661,
+        "rssBytes": 44826624,
+        "cpuPercent": 0.5,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36744) idle"
+      },
+      {
+        "pid": 2588662,
+        "rssBytes": 42123264,
+        "cpuPercent": 0.2,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36754) idle"
+      },
+      {
+        "pid": 2588663,
+        "rssBytes": 42778624,
+        "cpuPercent": 0.3,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36768) idle"
+      },
+      {
+        "pid": 2588664,
+        "rssBytes": 43614208,
+        "cpuPercent": 0.3,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36778) idle"
+      },
+      {
+        "pid": 2588665,
+        "rssBytes": 47185920,
+        "cpuPercent": 0.5,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36782) idle"
+      },
+      {
+        "pid": 2588666,
+        "rssBytes": 38166528,
+        "cpuPercent": 0.1,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36786) idle"
+      },
+      {
+        "pid": 2588668,
+        "rssBytes": 45699072,
+        "cpuPercent": 0.6,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36800) idle"
+      },
+      {
+        "pid": 2588669,
+        "rssBytes": 41316352,
+        "cpuPercent": 0.2,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36816) idle"
+      },
+      {
+        "pid": 2588670,
+        "rssBytes": 50548736,
+        "cpuPercent": 0.5,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36822) idle"
+      },
+      {
+        "pid": 2588671,
+        "rssBytes": 43401216,
+        "cpuPercent": 0.3,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36828) idle"
+      },
+      {
+        "pid": 2588677,
+        "rssBytes": 32735232,
+        "cpuPercent": 0.0,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36832) idle"
+      },
+      {
+        "pid": 2588678,
+        "rssBytes": 30797824,
+        "cpuPercent": 0.0,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36842) idle"
+      },
+      {
+        "pid": 2588679,
+        "rssBytes": 30285824,
+        "cpuPercent": 0.0,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36846) idle"
+      },
+      {
+        "pid": 2588685,
+        "rssBytes": 17903616,
+        "cpuPercent": 0.0,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36860) idle"
+      },
+      {
+        "pid": 2588686,
+        "rssBytes": 21696512,
+        "cpuPercent": 0.0,
+        "command": "postgres: paperclip paperclip 127.0.0.1(36872) idle"
+      }
+    ],
+    "cpuPercentDeltaOver5s": 0.2
+  },
+  "logTail": {
+    "cold": [
+      "[10:03:21] \u001b[32mINFO\u001b[39m: \u001b[36mshutdown step completed\u001b[39m \u001b[90m{\"signal\":\"SIGTERM\",\"step\":\"run_failure_report_drain\",\"durationMs\":0,\"timeoutMs\":5000}\u001b[39m",
+      "[10:03:21] \u001b[32mINFO\u001b[39m: \u001b[36mStopping embedded PostgreSQL\u001b[39m \u001b[90m{\"signal\":\"SIGTERM\"}\u001b[39m",
+      "[10:03:21] \u001b[32mINFO\u001b[39m: \u001b[36mshutdown step completed\u001b[39m \u001b[90m{\"signal\":\"SIGTERM\",\"step\":\"instrumentation_shutdown\",\"durationMs\":0,\"timeoutMs\":5000}\u001b[39m"
+    ],
+    "warm": [
+      "[10:03:47] \u001b[32mINFO\u001b[39m: \u001b[36mshutdown step completed\u001b[39m \u001b[90m{\"signal\":\"SIGTERM\",\"step\":\"run_failure_report_drain\",\"durationMs\":0,\"timeoutMs\":5000}\u001b[39m",
+      "[10:03:47] \u001b[32mINFO\u001b[39m: \u001b[36mStopping embedded PostgreSQL\u001b[39m \u001b[90m{\"signal\":\"SIGTERM\"}\u001b[39m",
+      "[10:03:47] \u001b[32mINFO\u001b[39m: \u001b[36mshutdown step completed\u001b[39m \u001b[90m{\"signal\":\"SIGTERM\",\"step\":\"instrumentation_shutdown\",\"durationMs\":0,\"timeoutMs\":5000}\u001b[39m"
+    ]
+  }
+}

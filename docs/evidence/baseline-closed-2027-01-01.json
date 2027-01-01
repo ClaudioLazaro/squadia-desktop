@@ -1,0 +1,73 @@
+{
+  "schema": "squadia.performance-baseline.v1",
+  "capturedAt": "2027-01-01T13:01:27.497Z",
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "release": "7.3.8-zen1-1-zen",
+    "cpuCount": 28,
+    "cpuModel": "Intel(R) Core(TM) i7-14700HX",
+    "totalMemoryBytes": 33326907392,
+    "freeMemoryBytes": 19589394432,
+    "node": "v26.7.0"
+  },
+  "paths": {
+    "repoTrackedSizeNotMeasuredInScript": null,
+    "paperclipWorkspace": 12653367296,
+    "paperclipNodeModules": 4036653056,
+    "runtimeArchive": 693422663,
+    "stagedNode": 122889056,
+    "debugAppBinary": 297312416,
+    "releaseBundleDirs": {
+      "appimage": 1879945216,
+      "deb": 2086662144
+    },
+    "appData": 13088169984,
+    "appDataChildren": {
+      ".squadia-bundle-manifest.json": 12288,
+      ".squadia-bundle-sync.json": 4096,
+      ".squadia-seeded-v1": 16384,
+      "CacheStorage": 35405824,
+      "WebKitCache": 107728896,
+      "cookies": 4096,
+      "creative-engine": 3982761984,
+      "databases": 77824,
+      "hsts-storage.sqlite": 12288,
+      "localstorage": 5348909056,
+      "mediakeys": 4096,
+      "paperclip": 3608887296,
+      "paperclip-server-port": 4096,
+      "serviceworkers": 102400,
+      "squadia": 20480,
+      "squadia-bundle": 4198400,
+      "squadia-integrations.json": 4096,
+      "storage": 16384
+    }
+  },
+  "dependencies": {
+    "serverDependencyCount": 84,
+    "serverDevDependencyCount": 20,
+    "pnpmStoreBytes": 4036452352,
+    "providerAssetsBytes": 342360064
+  },
+  "processes": {
+    "available": true,
+    "appClosed": true,
+    "note": "No SquadIA/Postgres processes detected during capture (app closed).",
+    "totalProcesses": 797,
+    "matchedProcessCount": 0,
+    "matchedRssBytes": 0,
+    "matchedCpuPercent": 0,
+    "processes": []
+  },
+  "database": {
+    "available": false,
+    "note": "read-only psql query unavailable",
+    "error": "psql_exit_nonzero"
+  },
+  "unavailable": [
+    "cold/warm startup timings (requires a controlled isolated app launch; see docs/evidence for isolated runtime measurements)",
+    "Windows/macOS/ARM64 installer sizes and startup (not available on this Linux x64 host)",
+    "GPU/VRAM load, disk-full, suspend/resume stress (not executed)"
+  ]
+}

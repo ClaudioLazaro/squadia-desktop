@@ -58,7 +58,7 @@ Atualizado em 2026-12-31. Fonte de continuidade entre sessões.
 - **Em andamento:** integração vertical dos pacotes compartilhados no servidor (workspace/unificação) e RBAC/quota nas rotas.
 - **Próxima ação concreta:** unificar build/workspace para imports `@squadia/*` no servidor; conectar `ResourceManager` a agentes; aplicar RBAC; migrar `storage.ts`/`agency-store.ts` com dual-read.
 - **Comandos de validação:** `npm test` (21), `npm run test:architecture` (73), `cargo test --lib` (33), suíte completa do plugin (259), builds UI/server/plugin.
-- **Testes pendentes:** smoke multiplataforma, benchmark com app fechado (jornada E2E de 28 passos e Node 24 empacotado concluídos nos PRs #51/#56).
+- **Testes pendentes:** smoke multiplataforma, métricas Windows/macOS/ARM64/GPU/disco/suspensão (benchmark Linux com app fechado, jornada E2E de 28 passos e Node 24 empacotado concluídos nos PRs #51/#56/#59).
 - **Bloqueios conhecidos:** Windows/macOS/ARM64/GPU e Node 24 empacotado ausentes neste host (BLOCKED_EXTERNAL); demais itens executáveis em `docs/EXECUTION_BACKLOG.md` como PENDING.
 
 ## Checkpoint 2027-01-01 (pós PR #57)
@@ -71,3 +71,9 @@ Atualizado em 2026-12-31. Fonte de continuidade entre sessões.
 - **Última entrega:** P1-07 — deliverables/experimentos espelhados no repositório genérico (`SqliteRecordRepository`) e paridade `PostgresRecordRepository`; todos os módulos JSON da agência operando via repositórios; Node 24 validado; arquitetura 82 testes.
 - **Próxima ação:** P1-03 (benchmark local app fechado; bloqueio multiplataforma permanece); P1-02 smoke macOS/Windows permanece bloqueio externo.
 
+
+
+## Checkpoint 2027-01-01 (pós PR #59)
+
+- **Última entrega:** P1-03 — benchmark real com app fechado + startup frio/subsequente, RSS/CPU em repouso/carga e tamanhos do runtime empacotado em Linux x64/Node v24.15.0; metas avaliadas honestamente em `docs/PERFORMANCE_BASELINE.md`.
+- **Próxima ação:** aprovação de merge dos PRs #46–#59; após merge, sincronizar `main` e reexecutar validação completa. Bloqueios externos restantes: macOS/Windows (P1-02/P1-03) e GPU/suspensão.
