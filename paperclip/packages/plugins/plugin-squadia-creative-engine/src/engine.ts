@@ -341,9 +341,10 @@ export class CreativeEngine {
     } catch (err) {
       this.logger.warn(`Recuperação de jobs falhou: ${errorMessageOf(err)}`);
     }
-    this.queue.kick();
-    // The first kick can land before the worker finishes its initialize
-    // handshake; retry shortly after so recovered jobs resume on their own.
+    // Kick only after the plugin worker finishes its initialize handshake;
+    // an immediate kick lacks the host invocation scope and logs db.query errors.
+    const firstKickTimer = setTimeout(() => this.queue.kick(), 500);
+    firstKickTimer.unref?.();
     const resumeTimer = setTimeout(() => this.queue.kick(), 1500);
     resumeTimer.unref?.();
     const queuePollMs = Math.max(500, Number(this.env.SQUADIA_CREATIVE_QUEUE_POLL_MS) || 2000);

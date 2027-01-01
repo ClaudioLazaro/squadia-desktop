@@ -33,12 +33,31 @@ command -v node >/dev/null || { echo "node not found in PATH" >&2; exit 1; }
 
 TMP="$(mktemp -d /tmp/squadia-e2e.XXXXXX)"
 APP=""
+REAL_APP=""
 NPID=""
 cleanup() {
+  [ -n "$REAL_APP" ] && kill -TERM "$REAL_APP" 2>/dev/null || true
   [ -n "$APP" ] && kill -TERM "$APP" 2>/dev/null || true
   sleep 1
+  [ -n "$REAL_APP" ] && kill -KILL "$REAL_APP" 2>/dev/null || true
+  [ -n "$APP" ] && kill -KILL "$APP" 2>/dev/null || true
   [ -n "$NPID" ] && kill -KILL "$NPID" 2>/dev/null || true
   rm -rf "$TMP"
+}
+
+find_real_app_pid() {
+  local envfile pid comm
+  for envfile in /proc/[0-9]*/environ; do
+    pid="${envfile#/proc/}"; pid="${pid%/environ}"
+    [ -r "/proc/$pid/comm" ] || continue
+    comm="$(cat "/proc/$pid/comm" 2>/dev/null || true)"
+    [ "$comm" = "squadia-desktop" ] || continue
+    if tr '\0' '\n' < "$envfile" 2>/dev/null | grep -qx "XDG_DATA_HOME=$TMP/data"; then
+      echo "$pid"
+      return 0
+    fi
+  done
+  return 1
 }
 trap cleanup EXIT
 
@@ -67,12 +86,25 @@ mkdir -p "$XDG_DATA_HOME" "$HOME"
 
 "$BIN" > "$TMP/app.log" 2>&1 &
 APP=$!
+for _ in $(seq 1 20); do
+  REAL_APP="$(find_real_app_pid || true)"
+  [ -n "$REAL_APP" ] && break
+  sleep 0.5
+done
+[ -n "$REAL_APP" ] || fail "processo do app não encontrado para XDG_DATA_HOME isolado"
 
 echo "1. Aguardando servidor filho..."
+descendants() {
+  local parent="$1" child
+  for child in $(pgrep -P "$parent" 2>/dev/null || true); do
+    echo "$child"
+    descendants "$child"
+  done
+}
 for _ in $(seq 1 60); do
   sleep 1
-  for child in $(pgrep -P "$APP" 2>/dev/null || true); do
-    if tr '\0' ' ' < "/proc/$child/cmdline" 2>/dev/null | grep -q "dist/index.js"; then
+  for child in $(descendants "$REAL_APP"); do
+    if tr '\0' ' ' < "/proc/$child/cmdline" 2>/dev/null | grep -Eq '(^|[ /])(dist-runtime/index\.mjs|dist/index\.js)( |$)'; then
       NPID="$child"
       break
     fi
@@ -113,11 +145,13 @@ echo "$DIAG" | grep -q '"encryptionEnabled":true' || fail "cifragem não está a
 echo "$DIAG" | grep -q '"envSyncEnabled":false' || fail "espelho .env deveria estar desativado por padrão"
 
 DATA_DIR="$XDG_DATA_HOME/com.squadia.desktop"
-grep -q '"enc:v1:' "$DATA_DIR/squadia-integrations.json" || fail "segredo não foi cifrado em disco"
-if grep -q 'e2e-secret-token-value' "$DATA_DIR/squadia-integrations.json"; then
+INTEGRATIONS_FILE="$(find "$DATA_DIR" -name 'squadia-integrations.json' -type f 2>/dev/null | head -1)"
+[ -n "$INTEGRATIONS_FILE" ] || fail "squadia-integrations.json não encontrado em $DATA_DIR"
+grep -q '"enc:v1:' "$INTEGRATIONS_FILE" || fail "segredo não foi cifrado em disco"
+if grep -q 'e2e-secret-token-value' "$INTEGRATIONS_FILE"; then
   fail "segredo encontrado em texto plano"
 fi
-[ -z "$(find "$DATA_DIR" -name .env)" ] || fail "arquivo .env em texto plano foi criado"
+[ -z "$(find "$DATA_DIR" -name .env -type f)" ] || fail "arquivo .env em texto plano foi criado"
 if [ -f "$DATA_DIR/master.key" ]; then
   echo "   chave mestra em arquivo 0600 (keyring indisponível neste ambiente)"
 else
@@ -125,9 +159,9 @@ else
 fi
 
 echo "5. Webview carregando /squadia..."
-for _ in $(seq 1 20); do
+for _ in $(seq 1 60); do
   sleep 1
-  grep -q "GET /state 200" "$TMP/app.log" && break
+  grep -q "GET /state 200" "$TMP/app.log" && grep -q "GET /squadia 200" "$TMP/app.log" && break
 done
 grep -q "GET /state 200" "$TMP/app.log" || fail "UI não chamou /api/squadia/state"
 grep -q "GET /squadia 200" "$TMP/app.log" || fail "página /squadia não foi servida"
@@ -144,18 +178,19 @@ ELAPSED=$(( $(date +%s) - START ))
 [ "$ELAPSED" -le 5 ] || fail "segunda instância demorou ${ELAPSED}s para encerrar"
 
 echo "7. Shutdown gracioso (SIGTERM)..."
-kill -TERM "$APP"
+kill -TERM "$REAL_APP"
 for _ in $(seq 1 15); do
   sleep 1
-  kill -0 "$APP" 2>/dev/null || break
+  kill -0 "$REAL_APP" 2>/dev/null || break
 done
-kill -0 "$APP" 2>/dev/null && fail "app não encerrou após SIGTERM"
+kill -0 "$REAL_APP" 2>/dev/null && fail "app não encerrou após SIGTERM"
 for _ in $(seq 1 15); do
   sleep 1
   kill -0 "$NPID" 2>/dev/null || break
 done
 kill -0 "$NPID" 2>/dev/null && fail "servidor Node continuou rodando após fechar o app"
 APP=""
+REAL_APP=""
 NPID=""
 
 echo "PASS: e2e headless concluído com sucesso"

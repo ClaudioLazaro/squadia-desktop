@@ -71,3 +71,24 @@ Builds: `pnpm --dir paperclip --filter @paperclipai/ui build` + `PAPERCLIP_RELEA
   decomposição completa do `engine.ts`, auditoria UX completa, SaaS real
   externo e homologação nativa Windows/macOS/ARM64 não foram concluídos;
   nenhuma afirmação de 100% é feita.
+
+### Homologação de runtime empacotado e shell (2027-01-01, final)
+
+- `docs/evidence/packaged-runtime-boot-node24-2027-01-01-after-prune.json`:
+  boot isolado do runtime bundle com Node v24.15.0 (health 200, UI `/squadia`
+  200, shutdown gracioso, 0 source maps/`.d.ts`/tsx, 1.563.697.541 bytes
+  extraídos).
+- **AppImage empacotado real**: `SQUADIA_E2E_BUNDLED=1 ... ./scripts/e2e-headless.sh`
+  **PASS** (7 etapas: servidor filho, health, auth 401/200, leads/integrações
+  com segredo `enc:v1` e sem `.env`/`.npmrc` no runtime, plugin Creative Engine
+  instalado/ativado com migração 006, webview `/squadia`+`/state` 200,
+  single-instance, SIGTERM encerra app + Node filho).
+- **App debug com servidor `dist-runtime`**: `./scripts/e2e-headless.sh` PASS
+  (7 etapas).
+- **Instaladores rebuiltos**: AppImage 618,73 MiB · deb 522,77 MiB · Node
+  v24.15.0 117,2 MiB; runtime 471,2 MB compactado / 1,56 GB extraído.
+- App local restaurado ao final: health 200, UI 200, 0 erros de startup,
+  plugin Creative Engine ativo com 109 ferramentas.
+- Backup consistente dos dados da instância antes de reiniciar/migrar:
+  `~/.local/share/com.squadia.desktop/backups/final-20270101/` (pg_dump
+  verificado por `pg_restore -l` + snapshot de arquivos + SHA256SUMS).

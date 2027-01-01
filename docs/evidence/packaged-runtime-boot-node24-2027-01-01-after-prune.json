@@ -1,0 +1,79 @@
+{
+  "generatedAt": "2027-01-01T16:12:50.062Z",
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "orchestrationNode": "v26.7.0"
+  },
+  "packaged": {
+    "packagingMode": "bundle",
+    "nodeVersion": "v24.15.0",
+    "nodeBinary": "src-tauri/resources/node",
+    "archivePath": "src-tauri/resources/paperclip-runtime.tar.gz",
+    "archiveBytes": 494119331,
+    "extractedBytes": 1563825931,
+    "entries": 68965,
+    "sourceMaps": 0,
+    "typeDeclarations": 0,
+    "tsxEntries": 0,
+    "extractMs": 5618
+  },
+  "boot": {
+    "entry": "server/dist-runtime/index.mjs",
+    "healthStatus": "ok",
+    "healthVersion": "0.3.1+0.git.9761af3",
+    "startupMs": 7907,
+    "nodeVersion": null,
+    "deploymentMode": "local_trusted",
+    "uiStatus": 200,
+    "agencyRepositoryMode": null,
+    "agencyCounts": null,
+    "creativePluginActive": false,
+    "leadCreatedIdPresent": false,
+    "stateStatusExpectedWithoutBootstrap": 400,
+    "diagnosticsStatusExpectedWithoutBootstrap": 400,
+    "leadCreatedStatusExpectedWithoutBootstrap": 400
+  },
+  "isolated": true,
+  "notes": [
+    "Boot isolado do servidor empacotado sem o bootstrap/seed do shell Tauri (sem empresa/plugins instalados no banco novo).",
+    "health=200, /squadia=200, shutdown gracioso e aus\u00eancia de source maps/.d.ts/tsx validados.",
+    "state/diagnostics/leads retornam 400 tenant porque nenhuma empresa foi criada neste boot cru; a jornada com seed \u00e9 coberta pelo e2e headless do shell.",
+    "stop 400/400/400 esperado neste contexto; n\u00e3o \u00e9 falha de boot."
+  ],
+  "finalValidation": {
+    "finalArchiveBytes": 494124781,
+    "finalExtractedBytes": 1563697541,
+    "installerSizes": {
+      "appImageMiB": 618.73,
+      "debMiB": 522.77,
+      "nodeBinaryMiB": 117.2,
+      "nodeVersion": "v24.15.0"
+    },
+    "bundledAppImageHeadlessE2E": {
+      "result": "PASS",
+      "command": "APPIMAGE_EXTRACT_AND_RUN=1 SQUADIA_E2E_BUNDLED=1 SQUADIA_BIN=.../SquadIA_1.0.0_amd64.AppImage ./scripts/e2e-headless.sh",
+      "steps": [
+        "servidor filho dist-runtime detectado",
+        "healthcheck 200",
+        "auth token 401/200",
+        "leads/integra\u00e7\u00f5es criados, segredo enc:v1 em disco, sem .env em texto plano no espelho",
+        "plugin SquadIA Creative Engine instalado/ativado (migra\u00e7\u00e3o 006 aplicada em PostgreSQL embutido)",
+        "webview /squadia 200 e GET /state 200",
+        "single-instance encerra em <=5s",
+        "SIGTERM encerra app e Node child"
+      ]
+    },
+    "debugAppE2E": {
+      "result": "PASS",
+      "command": "DISPLAY= ./scripts/e2e-headless.sh",
+      "note": "app debug com server dist-runtime local; mesma jornada de 7 etapas"
+    },
+    "userAppRestored": {
+      "health": 200,
+      "ui": 200,
+      "startupErrors": 0,
+      "pluginTools": 109
+    }
+  }
+}

@@ -1,10 +1,10 @@
 {
   "schema": "squadia.runtime-inventory.v1",
-  "capturedAt": "2027-01-01T16:06:15.267Z",
+  "capturedAt": "2027-01-01T16:32:22.549Z",
   "archive": "src-tauri/resources/paperclip-runtime.tar.gz",
-  "archiveBytes": 494126619,
-  "entries": 68963,
-  "extractedBytes": 1563695813,
+  "archiveBytes": 494124781,
+  "entries": 68961,
+  "extractedBytes": 1563697541,
   "categories": {
     "sourceMapsBytes": 0,
     "typeDeclarationsBytes": 0,
@@ -16,23 +16,23 @@
   "topDirs": [
     {
       "dir": "node_modules",
-      "bytes": 1178520717
+      "bytes": 1178520663
     },
     {
       "dir": "node_modules/.pnpm",
-      "bytes": 1178386228
+      "bytes": 1178386174
     },
     {
       "dir": "server",
-      "bytes": 201509100
+      "bytes": 201511040
     },
     {
       "dir": "packages",
-      "bytes": 182901197
+      "bytes": 182901039
     },
     {
       "dir": "server/dist",
-      "bytes": 116509747
+      "bytes": 116510754
     },
     {
       "dir": "packages/paperclip-runner",
@@ -40,11 +40,11 @@
     },
     {
       "dir": "server/dist-runtime",
-      "bytes": 52797980
+      "bytes": 52798913
     },
     {
       "dir": "packages/plugins",
-      "bytes": 46065663
+      "bytes": 46065505
     },
     {
       "dir": "server/ui-dist",
@@ -162,7 +162,7 @@
     },
     {
       "path": "packages/plugins/plugin-squadia-creative-engine/dist/worker.js",
-      "bytes": 6699604
+      "bytes": 6699680
     },
     {
       "path": "node_modules/.pnpm/@cursor+sdk@1.5.5_zod@4.6.7/node_modules/@cursor/sdk/dist/bundled/index.js",
@@ -193,7 +193,7 @@
       "bytes": 5591938
     },
     {
-      "path": "server/ui-dist/assets/index-dQjOP6fI.js",
+      "path": "server/ui-dist/assets/index-BzSYbnGW.js",
       "bytes": 5545242
     },
     {

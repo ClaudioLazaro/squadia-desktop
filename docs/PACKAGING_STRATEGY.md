@@ -74,3 +74,14 @@ duplicado em `server/dist/vendor` e `packages/paperclip-runner` (2×40,8 MB),
 binários em componentes opcionais baixados sob demanda (o que conflita com
 “sem dependência manual/download oculto”) ou remover funcionalidades — não foi
 feito. A redução conquistada preserva todos os entrypoints e funcionalidades.
+
+### Instaladores finais (2027-01-01)
+
+- AppImage Linux x64: **618,73 MiB** (antes 722,5 MiB); deb: **522,77 MiB**
+  (antes 626,8 MiB); Node empacotado v24.15.0 (117,2 MiB).
+- `pruneBundleMirror` também remove `.env`, `.env.*`, `.npmrc` de
+  `node_modules` (evita segredos/placeholders de pacotes no runtime) e
+  `walkArtifacts` cobre todo o espelho.
+- Homologação headless do AppImage empacotado: **PASS** (ver
+  `docs/VALIDATION_EVIDENCE.md` e
+  `docs/evidence/packaged-runtime-boot-node24-2027-01-01-after-prune.json`).

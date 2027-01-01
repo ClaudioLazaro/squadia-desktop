@@ -253,7 +253,10 @@ export function pruneBundleMirror(stageDir) {
           || entry.name.endsWith(".d.ts")
           || entry.name.endsWith(".d.mts")
           || entry.name.endsWith(".d.cts")
-          || entry.name.endsWith(".tsbuildinfo"))
+          || entry.name.endsWith(".tsbuildinfo")
+          || entry.name === ".env"
+          || entry.name.startsWith(".env.")
+          || entry.name === ".npmrc")
       ) {
         removePath(full);
       }

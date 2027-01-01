@@ -153,6 +153,10 @@ test("pruneBundleMirror removes dev sources/maps but keeps runtime entrypoints",
     fs.mkdirSync(path.join(dir, "packages", "plugin", "dist"), { recursive: true });
     fs.writeFileSync(path.join(dir, "packages", "plugin", "dist", "worker.js"), "// worker");
     fs.writeFileSync(path.join(dir, "packages", "plugin", "dist", "worker.js.map"), "map");
+    fs.mkdirSync(path.join(dir, "node_modules", ".pnpm", "thirdparty@1.0.0", "node_modules", "thirdparty"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "node_modules", ".pnpm", "thirdparty@1.0.0", "node_modules", "thirdparty", ".env"), "TOKEN=placeholder");
+    fs.writeFileSync(path.join(dir, "node_modules", ".pnpm", "thirdparty@1.0.0", "node_modules", "thirdparty", ".npmrc"), "//registry/:_authToken=placeholder");
+    fs.writeFileSync(path.join(dir, "node_modules", ".pnpm", "thirdparty@1.0.0", "node_modules", "thirdparty", "index.js"), "// runtime");
     fs.mkdirSync(path.join(dir, "node_modules", ".pnpm", "tsx@4.23.15", "node_modules", "tsx"), { recursive: true });
     fs.writeFileSync(path.join(dir, "node_modules", ".pnpm", "mermaid@12.1.0", "node_modules", "mermaid", "package.json"), "{}");
     const result = pruneBundleMirror(dir);
@@ -170,6 +174,9 @@ test("pruneBundleMirror removes dev sources/maps but keeps runtime entrypoints",
     assert.equal(fs.existsSync(path.join(dir, "node_modules", ".pnpm", "mermaid@12.1.0", "node_modules", "mermaid", "dist", "index.d.ts")), false);
     assert.equal(fs.readFileSync(path.join(dir, "packages", "plugin", "dist", "worker.js"), "utf8"), "// worker");
     assert.equal(fs.existsSync(path.join(dir, "packages", "plugin", "dist", "worker.js.map")), false);
+    assert.equal(fs.existsSync(path.join(dir, "node_modules", ".pnpm", "thirdparty@1.0.0", "node_modules", "thirdparty", ".env")), false);
+    assert.equal(fs.existsSync(path.join(dir, "node_modules", ".pnpm", "thirdparty@1.0.0", "node_modules", "thirdparty", ".npmrc")), false);
+    assert.equal(fs.existsSync(path.join(dir, "node_modules", ".pnpm", "thirdparty@1.0.0", "node_modules", "thirdparty", "index.js")), true);
     assert.ok(result.removed.length >= 5);
     assert.ok(result.bytesFreed > 0);
   } finally {
