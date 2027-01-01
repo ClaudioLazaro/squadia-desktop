@@ -60,3 +60,18 @@ Host Linux x64, Node v24.15.0 (binário `src-tauri/resources/node`), runtime emp
 - CPU em repouso < 2%: **atingida** (0–0,2% em delta real após 15 s).
 - Instalador Core < 100 MB: **não atingida** (runtime bundle 661 MB + Node 117 MB).
 - Windows/macOS/ARM64, GPU/VRAM, disco cheio e suspensão/retomada seguem **não medidos** (sem host) — bloqueio externo registrado.
+
+### Atualização de empacotamento (2027-01-01, pós-otimização de prune)
+
+- Runtime compactado: **471,2 MB** (antes 661,3 MB, −190,1 MB / −28,7%).
+- Runtime extraído: **1,56 GB** (antes ~2,52 GB, −37,9%); source maps e
+  declarações de tipo eliminados (0 bytes).
+- Inventário: `docs/evidence/runtime-inventory-before-2027-01-01.json` e
+  `docs/evidence/runtime-inventory-after-2027-01-01.json` via
+  `npm run runtime:inventory`.
+- Metas de instalador <100 MB e RAM <300 MB continuam **não atingidas**:
+  o CLI Claude Agent SDK (326 MB extraído), ffmpeg/ffprobe (147 MB),
+  runnerd duplicado (82 MB), embedded-postgres (~59 MB) e Node (117 MB)
+  dominam o tamanho; o runtime completo Node+Postgres+WebView permanece
+  ~1,9–2,1 GB RSS somado. Ver `docs/SQLITE_DESKTOP_ASSESSMENT.md` para o
+  bloqueio técnico de remover PostgreSQL embutido.

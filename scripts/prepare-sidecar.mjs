@@ -58,10 +58,18 @@ function run(command, args, options = {}) {
  * uses the `claude_local` adapter only). JavaScript wrappers stay in place so
  * static imports from the vendored runner keep resolving.
  */
+const DEV_ONLY_PACKAGE_RE = /^(?:@types\+|@typescript\+|@esbuild\+|@rolldown\+|@rollup\+|@vitest\+|@playwright\+|@storybook\+|@tailwindcss\+|@vitejs\+|typescript@|esbuild@|rolldown@|rollup@|vite@|vitest@|tsx@|eslint|prettier|playwright|storybook|tailwindcss@|postcss@|sass@|less@|webpack@)/;
+
+/** Build/type-only packages never imported by the bundled runtime. */
+export function shouldPruneDevPackageName(name) {
+  return DEV_ONLY_PACKAGE_RE.test(name);
+}
+
 export function shouldPrunePackageName(name, platform, arch) {
   // Platform-specific binary packages for other agents.
   if (/^opencode-(linux|darwin|win32)-/.test(name)) return true;
   if (/^@github\+copilot-(linux|darwin|win32)-/.test(name)) return true;
+  if (shouldPruneDevPackageName(name)) return true;
 
   const claudeBinary = /^@anthropic-ai\+claude-agent-sdk-(linux|darwin|win32)-([a-z0-9_]+?)(-musl)?@/.exec(name);
   if (claudeBinary) {
@@ -70,6 +78,15 @@ export function shouldPrunePackageName(name, platform, arch) {
     if (platform === "linux" && musl) return true;
     if (pkgArch !== arch) return true;
     return false;
+  }
+  // Generic native binary packages (canvas/sharp/lightningcss/rolldown/etc.):
+  // prune binaries for another OS/arch and musl builds on glibc desktops.
+  const nativeBinary = /-(linux|darwin|win32)(musl)?-(x64|arm64|ia32|arm)(-musl)?@/.exec(name);
+  if (nativeBinary) {
+    const [, pkgPlatform, muslBefore, pkgArch, muslAfter] = nativeBinary;
+    if (pkgPlatform !== platform) return true;
+    if (pkgArch !== arch) return true;
+    if (pkgPlatform === "linux" && (muslBefore || muslAfter)) return true;
   }
   return false;
 }
@@ -224,17 +241,28 @@ export function pruneBundleMirror(stageDir) {
     }
     return total;
   };
-  const walkMaps = (dir) => {
+  const walkArtifacts = (dir) => {
     if (!fs.existsSync(dir)) return;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isSymbolicLink()) continue;
-      if (entry.isDirectory()) walkMaps(full);
-      else if (entry.isFile() && entry.name.endsWith(".map")) removePath(full);
+      if (entry.isDirectory()) walkArtifacts(full);
+      else if (
+        entry.isFile()
+        && (entry.name.endsWith(".map")
+          || entry.name.endsWith(".d.ts")
+          || entry.name.endsWith(".d.mts")
+          || entry.name.endsWith(".d.cts")
+          || entry.name.endsWith(".tsbuildinfo"))
+      ) {
+        removePath(full);
+      }
     }
   };
   removePath(path.join(stageDir, "server", "src"));
   removePath(path.join(stageDir, "server", "scripts"));
+  removePath(path.join(stageDir, "server", "provider-assets"));
+  removePath(path.join(stageDir, "node_modules", ".cache"));
   // Runtime boot never uses the tsx loader: bundle entry is plain ESM and the
   // dist fallback runs on plain Node. Drop tsx and its store entries entirely.
   removePath(path.join(stageDir, "server", "node_modules", "tsx"));
@@ -243,11 +271,14 @@ export function pruneBundleMirror(stageDir) {
   const pnpmDir = path.join(stageDir, "node_modules", ".pnpm");
   if (fs.existsSync(pnpmDir)) {
     for (const entry of fs.readdirSync(pnpmDir)) {
-      if (/^tsx@/.test(entry)) removePath(path.join(pnpmDir, entry));
+      if (/^tsx@/.test(entry) || shouldPruneDevPackageName(entry) || shouldPrunePackageName(entry, process.platform, process.arch)) {
+        removePath(path.join(pnpmDir, entry));
+      }
     }
   }
-  walkMaps(path.join(stageDir, "server", "dist-runtime"));
-  walkMaps(path.join(stageDir, "server", "dist"));
+  // Source maps and type declarations are never loaded at runtime and make
+  // the installer needlessly large (mermaid, googleapis, plugin UIs, etc.).
+  walkArtifacts(stageDir);
   const danglingLinks = removeDanglingSymlinks(stageDir);
   return { removed, bytesFreed, danglingLinks };
 }

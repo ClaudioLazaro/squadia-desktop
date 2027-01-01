@@ -53,3 +53,46 @@ Status: **Fase 8 iniciada** — contrato em `packages/contracts`, adaptador dur�
 - Testes de crash/suspensão reais em processo separado e benchmark PostgreSQL vs SQLite.
 
 - Backpressure de outbox coberto por teste em `queue.test.ts` (10º teste): limite 1 rejeita conclusão com `outbox_backpressure`, mantém job/lease e libera após `markOutboxPublished`.
+
+## Endurecimento P0 (2027-01-01 — missão de finalização)
+
+Correções aplicadas sobre a integração anterior (commits `dbe0e736` e seguintes):
+
+- **Sem falsa conclusão:** `CreativeWorkerQueue` deixou de engolir erros de
+  `updateJob`; `complete/fail/markCanceled/markUnknown` só retornam sucesso
+  após UPDATE condicional confirmado (owner + fencing). Eventos e métricas são
+  emitidos somente após a confirmação durável; falha de persistência retorna
+  `persistence_error` e libera recursos locais.
+- **Fencing/lease persistentes:** migração `006_creative_job_fencing.sql`
+  adiciona `lease_owner`, `lease_expires_at`, `fencing_token`, `priority` e
+  `run_after` em `creative_jobs`; claim atômico incrementa fencing; heartbeat
+  renova lease no banco; progresso e transições usam UPDATE fenced.
+- **Lease expirado não mata dono nem duplica efeito:** jobs `running` com lease
+  expirado vão para `unknown` (nunca retry automático); reconciliação explícita
+  (`resolveUnknown`) decide `succeeded`/`failed`/`retry`; token antigo é
+  rejeitado após novo claim.
+- **Timeout/cancelamento não eterno:** `JobWorker` corre o handler contra o
+  `AbortSignal`; executor que ignora o sinal não bloqueia o worker, não registra
+  sucesso tardio e tem recursos liberados em `finally`; timeout termina em
+  `timed_out`; cancelamento é respeitado e bloqueia conclusão concorrente.
+- **Classificação/retry:** erros permanentes falham imediatamente; transitórios
+  usam `run_after` com backoff e máximo de tentativas; `unknown` tem precedência
+  sobre retry (`retryable=true` + `UncertainJobOutcomeError` → `unknown`).
+- **Fairness/seleção no banco:** `listClaimableJobs` ordena no SQL por
+  `priority DESC, created_at ASC, id ASC` e filtra `run_after`/cancelamento;
+  removida a janela `ORDER BY created_at DESC LIMIT 25` + sort em memória.
+- **Artefatos:** antes de concluir, o `JobQueue` valida existência, tamanho e
+  SHA-256 dos artefatos registrados para o job; divergência falha com
+  `artifact_integrity_failed` sem retry.
+- **SQLite multi-handle:** `SqliteDatabaseProvider.transaction` confirma
+  transações síncronas no mesmo tick (evita bloqueio cruzado de `busy_timeout`
+  entre conexões do mesmo processo).
+- **Limites:** `SqliteJobQueue`/`PostgresJobQueue` `complete` também exige
+  `cancel_requested=0`; `recoverExpired` estaciona em `unknown`; `fail` aceita
+  `timedOut`/`errorCode`.
+
+Evidências: `packages/queue/test/integrity.test.ts` (10), `queue.test.ts`
+(11), `worker.test.ts` (5), `postgres-queue.test.ts` (4),
+`plugin/tests/queue-integrity.test.ts` (15), `queue.test.ts` (11),
+`queue-worker-migration.test.ts`, `sql.test.ts` (validadores incluem migração
+006 e novas queries).

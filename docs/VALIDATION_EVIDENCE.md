@@ -35,3 +35,39 @@ Builds: `pnpm --dir paperclip --filter @paperclipai/ui build` + `PAPERCLIP_RELEA
 ## Cobertura atual (resumo)
 - 22 testes root (`npm test`), 81 de arquitetura (`npm run test:architecture`), 34 Rust lib, 265 plugin (47 arquivos), testes de servidor executados nesta rodada (SquadIA/RBAC/bridge/reconciler/runtime/agente/outbox/multiempresa/28 passos); UI/servidor/plugin builds concluídos.
 - Fases 0, 1 (parcial), 2 (parcial), 3 (implementado no escopo UI/offline/lifecycle), 4–10 (parciais) conforme `docs/EXECUTION_BACKLOG.md`.
+
+## Atualização — missão de finalização (2027-01-01)
+
+- **Filas/fencing/lease (commit `dbe0e736`):** `packages/queue/test/integrity.test.ts`
+  (10 testes: timeout/cancelamento com handler que ignora AbortSignal, falhas
+  de persistência em complete/fail/cancel/timeout, `unknown` com precedência
+  sobre retry, recuperação de lease, dois handles SQLite processando 20 jobs
+  exatamente uma vez), `queue.test.ts`/`worker.test.ts`/`postgres-queue.test.ts`
+  atualizados; plugin `queue-integrity.test.ts` (15: persistência/DB falhando,
+  recursos liberados, evento pós-commit, fencing multi-worker, claim concorrente,
+  timeout/cancelamento não cooperativos, classificação, unknown/reconciliação,
+  prioridade/FIFO no banco, validação de artefato ausente/adulterado).
+  Suíte completa do plugin: **50 arquivos / 283 testes**; arquitetura: **92 testes**.
+- **Agência (commit `3ec1f97e`):** `agency-integrity.test.ts` (6: JSON corrompido
+  fail-closed e preservado, reparo com backup, tombstones sem ressurreição,
+  >1000 operações com replay antigo, falha de export diagnosticada/reparada,
+  schedules canônicos sem truncamento em 500); `agency-repository-bridge.test.ts`
+  (5) e jornada de 28 passos atualizados para a fonte canônica SQLite;
+  migração PG→SQLite com checksum antes do commit/rollback/ledger retomável.
+- **Execução de agentes (commit `f380feb`):**
+  `squadia-agent-execution-e2e.test.ts` (2 testes) com PostgreSQL real
+  isolado e adapters sintéticos determinísticos: planejamento/delegação
+  idempotente, 10 agentes executando simultaneamente (barreira de concorrência),
+  bloqueio explicável de dependências, artefatos persistidos, validação final,
+  aprovação, falha propagada e cancelamento com sinal abortado sem runs eternos.
+- **Empacotamento:** runtime 661,3 MB → **471,2 MB** compactado (−28,7%);
+  extraído 2,52 GB → **1,56 GB** (−37,9%); `sourceMapsBytes=0` e
+  `typeDeclarationsBytes=0` (`docs/evidence/runtime-inventory-{before,after}-2027-01-01.json`).
+- **Avaliação SQLite Desktop:** `docs/SQLITE_DESKTOP_ASSESSMENT.md` e
+  `docs/evidence/pg-feature-audit-2027-01-01.json` (4.092 arquivos de produção,
+  8.712 hits PG; 586 migrations; 383 tabelas) documentam a inviabilidade
+  comprovada da migração completa do núcleo Paperclip neste ciclo.
+- **Riscos/limitações remanescentes:** instalador >100 MB, RSS >300 MB,
+  decomposição completa do `engine.ts`, auditoria UX completa, SaaS real
+  externo e homologação nativa Windows/macOS/ARM64 não foram concluídos;
+  nenhuma afirmação de 100% é feita.

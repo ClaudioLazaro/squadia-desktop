@@ -32,7 +32,6 @@ export const REPORTS_FILE = "squadia-reports.json";
 const ENC_PREFIX = "enc:v1:";
 const MAX_AUDIT_BYTES = 1_000_000;
 
-const MAX_SCHEDULES = 500;
 const MAX_REPORTS = 50;
 const MAX_RECENT_ERRORS = 50;
 
@@ -973,12 +972,31 @@ export function updateLeadStatus(
 // ---------------------------------------------------------------------------
 
 export function loadSchedules(): ScheduledPost[] {
-  const list = readJsonFile<ScheduledPost[]>(dataFile(SCHEDULES_FILE), []);
-  return Array.isArray(list) ? list : [];
+  const file = dataFile(SCHEDULES_FILE);
+  const companyId = currentSquadiaCompanyId();
+  if (companyId && isMirroredAgencyFile(SCHEDULES_FILE) && resolveAgencyRepositoryMode() !== "off") {
+    assertLegacyAgencyJsonReadable(file, SCHEDULES_FILE);
+    return readCanonicalAgencyCollection<ScheduledPost>(SCHEDULES_FILE, companyId, resolveSquadiaDataDir());
+  }
+  return assertLegacyAgencyJsonReadable(file, SCHEDULES_FILE).rows as ScheduledPost[];
 }
 
 export function saveSchedules(list: ScheduledPost[]): void {
-  writeFileAtomic(dataFile(SCHEDULES_FILE), JSON.stringify(list.slice(-MAX_SCHEDULES), null, 2), 0o600);
+  const file = dataFile(SCHEDULES_FILE);
+  const companyId = currentSquadiaCompanyId();
+  if (companyId && isMirroredAgencyFile(SCHEDULES_FILE) && resolveAgencyRepositoryMode() !== "off") {
+    const dataDir = resolveSquadiaDataDir();
+    assertLegacyAgencyJsonReadable(file, SCHEDULES_FILE);
+    replaceCanonicalAgencyCollection(SCHEDULES_FILE, companyId, dataDir, list);
+    try {
+      writeAgencyJsonSnapshot(companyId, dataDir, SCHEDULES_FILE, list);
+    } catch (err) {
+      recordError("schedules-export", err);
+    }
+    return;
+  }
+  assertLegacyAgencyJsonReadable(file, SCHEDULES_FILE);
+  writeFileAtomic(file, JSON.stringify(list, null, 2), 0o600);
 }
 
 export function createSchedule(input: {

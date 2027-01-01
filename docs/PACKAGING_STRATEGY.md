@@ -40,3 +40,37 @@ Status: **Fase 2 quase concluída** — modo `bundle` é o padrão (boot sem `ts
 - ~~Flag `SQUADIA_RUNTIME_PACKAGING=mirror|bundle`~~ **implementada**: `bundle` executa `build:runtime` (esbuild/splitting) no `prepare-sidecar.mjs` e o shell Rust (`paperclip.rs`) prefere `server/dist-runtime/index.mjs` quando presente; validação de manifesto/extração aceita qualquer um dos dois entrypoints e mantém swap atômico/rollback. Testes de seleção de modo e preferência de entrypoint no Rust. `pruneBundleMirror` remove no modo bundle `server/src`, `server/scripts` e source maps de `server/dist`/`dist-runtime` (preservando entrypoints/assets/migrations; teste unitário). Ainda falta: remover `tsx` do boot normal/pacote, validar smoke Linux/macOS/Windows e tornar bundle o padrão após paridade.
 - ~~Verificar o manifesto no shell Rust e implementar extração atômica com staging + rename + rollback~~ **implementado nesta etapa**: `verify_runtime_manifest` valida schema `squadia.runtime-manifest.v1`, caminhos relativos sem `..`, tamanho, SHA-256 (`sha2` já presente no lockfile como dependência direta justificada) e symlinks quando `runtime-manifest.json` existe no arquivo (arquivos antigos sem manifesto continuam aceitos); `activate_runtime_directory` faz swap com backup `paperclip.previous-<pid>` e restaura o runtime anterior em falha; testes Rust `verifies_runtime_manifest_and_rejects_tampered_files` e `activate_runtime_directory_swaps_and_restores_previous_runtime`.
 - Medir tamanho compactado/descompactado, tempo de extração/primeira inicialização e perfis Rust `lto/strip/codegen-units` em ambiente de release (não medido neste host).
+
+## Otimização de bundle (2027-01-01 — missão de finalização)
+
+Inventário real antes/depois (`scripts/runtime-inventory.mjs`):
+`docs/evidence/runtime-inventory-before-2027-01-01.json` e
+`docs/evidence/runtime-inventory-after-2027-01-01.json`.
+
+- **Antes:** 693.422.663 bytes (~661,3 MB) compactado; 2.518.046.293 bytes
+  (~2,52 GB) extraídos; 131.702 arquivos. Incluía 309,6 MB de source maps,
+  395,4 MB de declarações `.d.ts`/`.tsbuildinfo`, 132,2 MB de binários musl e
+  ~216 MB de ferramentas de build (`typescript`, `esbuild`, `rolldown`,
+  `lightningcss`, hooks de teste etc.) dentro de `node_modules`/`packages`.
+- **Depois:** **494.126.619 bytes (~471,2 MB) compactado (−28,7% / −190 MB)**;
+  **1.563.695.813 bytes (~1,56 GB) extraído (−37,9%)**; 68.963 arquivos.
+  `sourceMapsBytes=0`, `typeDeclarationsBytes=0`.
+- `pruneMirror` agora remove binários nativos de outra plataforma/arquitetura
+  e builds musl em Linux glibc, além de pacotes dev/type-only do store pnpm.
+- `pruneBundleMirror` remove `.map`, `.d.ts`/`.d.mts`/`.d.cts`, `.tsbuildinfo`
+  de todo o espelho (inclusive `node_modules`/`packages`, não só `server/dist`),
+  `server/provider-assets`, `node_modules/.cache` e entradas dev do store.
+- Testes: `npm test` (23) inclui casos de prune de mapas/types em node_modules e
+  plugins, binários musl/outra arquitetura e pacotes dev.
+
+### Por que a meta <100 MB ainda não é atingida
+
+Itens funcionais que dominam o runtime restante (extraído): CLI Claude Agent SDK
+`claude` 326,4 MB (necessário para o adapter default `claude_local`),
+`ffmpeg`+`ffprobe` 147,1 MB (Creative Engine vídeo/áudio), `paperclip-runnerd`
+duplicado em `server/dist/vendor` e `packages/paperclip-runner` (2×40,8 MB),
+`canvas`/`sharp` nativos ~50 MB, `embedded-postgres` ~59 MB, `node` externo
+117,2 MB e `mermaid` runtime 13 MB. Atingir <100 MB exigiria transformar esses
+binários em componentes opcionais baixados sob demanda (o que conflita com
+“sem dependência manual/download oculto”) ou remover funcionalidades — não foi
+feito. A redução conquistada preserva todos os entrypoints e funcionalidades.

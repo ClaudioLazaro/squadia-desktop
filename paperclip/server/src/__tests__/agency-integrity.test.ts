@@ -19,7 +19,7 @@ import {
   listAgencyProjectsRaw,
 } from "../routes/squadia/projects.js";
 import { getAgencyOperation, listAgencyOperations, runIdempotentOperation } from "../routes/squadia/operations.js";
-import { companySquadiaDataDir, runWithSquadiaCompany } from "../routes/squadia/storage.js";
+import { companySquadiaDataDir, loadSchedules, runWithSquadiaCompany, saveSchedules } from "../routes/squadia/storage.js";
 
 const COMPANY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -196,6 +196,34 @@ describe("agency canonical storage integrity", () => {
     expect(all.length).toBe(1006);
     expect(runWithSquadiaCompany(COMPANY, () => getAgencyOperation("op_seed_0"))).not.toBeNull();
     expect(all.some((row) => row.idempotencyKey === "beyond-1000")).toBe(true);
+  });
+
+  it("stores publication schedules canonically in SQLite without truncating at 500 and fails closed on corruption", () => {
+    const now = new Date().toISOString();
+    const schedules = Array.from({ length: 505 }, (_, index) => ({
+      id: `sched_${index}`,
+      imageUrl: `https://example.invalid/${index}.png`,
+      caption: `Post ${index}`,
+      scheduledAt: new Date(Date.now() + index * 1000).toISOString(),
+      status: "pendente",
+      createdAt: now,
+      processedAt: null,
+      resultId: null,
+      error: null,
+      attempts: 0,
+      nextAttemptAt: null,
+      approvalId: null,
+      operationId: null,
+    }));
+    runWithSquadiaCompany(COMPANY, () => saveSchedules(schedules as never));
+    const loaded = runWithSquadiaCompany(COMPANY, () => loadSchedules());
+    expect(loaded).toHaveLength(505);
+    const companyDir = companySquadiaDataDir(COMPANY, tmpDir);
+    const file = path.join(companyDir, "squadia-instagram-schedules.json");
+    expect(fs.existsSync(file)).toBe(true);
+    fs.writeFileSync(file, "{ corrupted schedules");
+    expect(() => runWithSquadiaCompany(COMPANY, () => loadSchedules())).toThrow(AgencyStorageCorruptionError);
+    expect(fs.readFileSync(file, "utf8")).toBe("{ corrupted schedules");
   });
 
   it("reports export failures in diagnostics and repairs them from canonical SQLite", async () => {

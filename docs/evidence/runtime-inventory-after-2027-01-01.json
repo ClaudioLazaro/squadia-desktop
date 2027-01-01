@@ -1,0 +1,260 @@
+{
+  "schema": "squadia.runtime-inventory.v1",
+  "capturedAt": "2027-01-01T16:06:15.267Z",
+  "archive": "src-tauri/resources/paperclip-runtime.tar.gz",
+  "archiveBytes": 494126619,
+  "entries": 68963,
+  "extractedBytes": 1563695813,
+  "categories": {
+    "sourceMapsBytes": 0,
+    "typeDeclarationsBytes": 0,
+    "muslBytes": 18092269,
+    "devToolingBytes": 20664886,
+    "claudeAgentBinaryBytes": 326361776,
+    "embeddedPostgresBytes": 59055639
+  },
+  "topDirs": [
+    {
+      "dir": "node_modules",
+      "bytes": 1178520717
+    },
+    {
+      "dir": "node_modules/.pnpm",
+      "bytes": 1178386228
+    },
+    {
+      "dir": "server",
+      "bytes": 201509100
+    },
+    {
+      "dir": "packages",
+      "bytes": 182901197
+    },
+    {
+      "dir": "server/dist",
+      "bytes": 116509747
+    },
+    {
+      "dir": "packages/paperclip-runner",
+      "bytes": 89101186
+    },
+    {
+      "dir": "server/dist-runtime",
+      "bytes": 52797980
+    },
+    {
+      "dir": "packages/plugins",
+      "bytes": 46065663
+    },
+    {
+      "dir": "server/ui-dist",
+      "bytes": 31490711
+    },
+    {
+      "dir": "packages/db",
+      "bytes": 18175305
+    },
+    {
+      "dir": "packages/shared",
+      "bytes": 10609009
+    },
+    {
+      "dir": "packages/adapter-utils",
+      "bytes": 10116099
+    },
+    {
+      "dir": "packages/adapters",
+      "bytes": 6912343
+    },
+    {
+      "dir": "server/node_modules",
+      "bytes": 624178
+    },
+    {
+      "dir": "packages/squadia",
+      "bytes": 395981
+    },
+    {
+      "dir": "skills",
+      "bytes": 388159
+    },
+    {
+      "dir": "packages/tailscale-https-broker",
+      "bytes": 372266
+    },
+    {
+      "dir": "packages/skills-catalog",
+      "bytes": 369541
+    },
+    {
+      "dir": "skills-releases",
+      "bytes": 359198
+    },
+    {
+      "dir": "skills-releases/paperclip",
+      "bytes": 359198
+    }
+  ],
+  "topFiles": [
+    {
+      "path": "node_modules/.pnpm/@anthropic-ai+claude-agent-sdk-linux-x64@0.3.354/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/claude",
+      "bytes": 326361776
+    },
+    {
+      "path": "node_modules/.pnpm/@ffprobe-installer+linux-x64@5.2.0/node_modules/@ffprobe-installer/linux-x64/ffprobe",
+      "bytes": 78926144
+    },
+    {
+      "path": "node_modules/.pnpm/@ffmpeg-installer+linux-x64@4.1.0/node_modules/@ffmpeg-installer/linux-x64/ffmpeg",
+      "bytes": 68174760
+    },
+    {
+      "path": "server/dist/vendor/paperclip-runner/bin/paperclip-runnerd",
+      "bytes": 40807912
+    },
+    {
+      "path": "packages/paperclip-runner/dist/bin/paperclip-runnerd",
+      "bytes": 40807912
+    },
+    {
+      "path": "node_modules/.pnpm/@napi-rs+canvas-linux-x64-gnu@0.1.80/node_modules/@napi-rs/canvas-linux-x64-gnu/skia.linux-x64-gnu.node",
+      "bytes": 31201192
+    },
+    {
+      "path": "node_modules/.pnpm/@embedded-postgres+linux-x64@18.1.0-beta.16/node_modules/@embedded-postgres/linux-x64/native/lib/libicudata.so.60.2",
+      "bytes": 26907592
+    },
+    {
+      "path": "server/dist-runtime/chunk-YNCPFCRR.mjs",
+      "bytes": 19562830
+    },
+    {
+      "path": "node_modules/.pnpm/@img+sharp-libvips-linux-x64@1.3.5/node_modules/@img/sharp-libvips-linux-x64/lib/libvips-cpp.so.8.18.8",
+      "bytes": 18891264
+    },
+    {
+      "path": "node_modules/.pnpm/@1password+sdk-core@0.5.0/node_modules/@1password/sdk-core/nodejs/core_bg.wasm",
+      "bytes": 13954367
+    },
+    {
+      "path": "node_modules/.pnpm/mermaid@12.1.0/node_modules/mermaid/dist/mermaid.js",
+      "bytes": 13024274
+    },
+    {
+      "path": "packages/plugins/plugin-workspace-diff/dist/ui/index.js",
+      "bytes": 11427908
+    },
+    {
+      "path": "node_modules/.pnpm/lightningcss-linux-x64-gnu@1.32.0/node_modules/lightningcss-linux-x64-gnu/lightningcss.linux-x64-gnu.node",
+      "bytes": 10040456
+    },
+    {
+      "path": "node_modules/.pnpm/lightningcss-linux-x64-gnu@1.33.0/node_modules/lightningcss-linux-x64-gnu/lightningcss.linux-x64-gnu.node",
+      "bytes": 10032264
+    },
+    {
+      "path": "node_modules/.pnpm/@embedded-postgres+linux-x64@18.1.0-beta.16/node_modules/@embedded-postgres/linux-x64/native/bin/postgres",
+      "bytes": 9773064
+    },
+    {
+      "path": "server/dist-runtime/server.mjs",
+      "bytes": 8941835
+    },
+    {
+      "path": "packages/plugins/plugin-squadia-creative-engine/dist/worker.js",
+      "bytes": 6699604
+    },
+    {
+      "path": "node_modules/.pnpm/@cursor+sdk@1.5.5_zod@4.6.7/node_modules/@cursor/sdk/dist/bundled/index.js",
+      "bytes": 6607620
+    },
+    {
+      "path": "node_modules/.pnpm/@cursor+sdk-linux-x64@1.5.5/node_modules/@cursor/sdk-linux-x64/bin/rg",
+      "bytes": 6489984
+    },
+    {
+      "path": "server/dist/vendor/paperclip-runner/cli/acpx-runtime-sidecar.cjs",
+      "bytes": 5633923
+    },
+    {
+      "path": "packages/paperclip-runner/dist/cli/acpx-runtime-sidecar.cjs",
+      "bytes": 5633923
+    },
+    {
+      "path": "node_modules/.pnpm/@cursor+sdk-linux-x64@1.5.5/node_modules/@cursor/sdk-linux-x64/bin/cursorsandbox",
+      "bytes": 5633584
+    },
+    {
+      "path": "server/dist/vendor/paperclip-runner/cli/acpx-runtime-sidecar.js",
+      "bytes": 5591938
+    },
+    {
+      "path": "packages/paperclip-runner/dist/cli/acpx-runtime-sidecar.js",
+      "bytes": 5591938
+    },
+    {
+      "path": "server/ui-dist/assets/index-dQjOP6fI.js",
+      "bytes": 5545242
+    },
+    {
+      "path": "node_modules/.pnpm/mermaid@12.1.0/node_modules/mermaid/dist/mermaid.min.js",
+      "bytes": 5493176
+    },
+    {
+      "path": "node_modules/.pnpm/@openai+codex@0.177.4-linux-x64/node_modules/@openai/codex/vendor/x86_64-unknown-linux-musl/codex-path/rg",
+      "bytes": 5220648
+    },
+    {
+      "path": "node_modules/.pnpm/@openclaw+fs-safe-linux-x64-gnu@0.27.2/node_modules/@openclaw/fs-safe-linux-x64-gnu/fs-safe-native.node",
+      "bytes": 4796952
+    },
+    {
+      "path": "node_modules/.pnpm/elkjs@0.9.3/node_modules/elkjs/lib/elk-worker.js",
+      "bytes": 4773044
+    },
+    {
+      "path": "node_modules/.pnpm/cytoscape-fcose@2.2.0_cytoscape@3.34.3/node_modules/cytoscape-fcose/demo/demo.gif",
+      "bytes": 4631886
+    },
+    {
+      "path": "node_modules/.pnpm/@resvg+resvg-js-linux-x64-gnu@2.6.2/node_modules/@resvg/resvg-js-linux-x64-gnu/resvgjs.linux-x64-gnu.node",
+      "bytes": 4383216
+    },
+    {
+      "path": "server/dist-runtime/chunk-BI3FSYEU.mjs",
+      "bytes": 3908857
+    },
+    {
+      "path": "node_modules/.pnpm/mermaid@12.1.0/node_modules/mermaid/dist/chunks/mermaid.esm/elk-XGNYHJS2.mjs",
+      "bytes": 3762179
+    },
+    {
+      "path": "node_modules/.pnpm/drizzle-kit@0.31.11/node_modules/drizzle-kit/bin.cjs",
+      "bytes": 3693923
+    },
+    {
+      "path": "server/dist-runtime/chunk-Q42FQIDC.mjs",
+      "bytes": 3364940
+    },
+    {
+      "path": "packages/plugins/plugin-llm-wiki/dist/worker.js",
+      "bytes": 3330666
+    },
+    {
+      "path": "node_modules/.pnpm/@embedded-postgres+linux-x64@18.1.0-beta.16/node_modules/@embedded-postgres/linux-x64/native/lib/libicui18n.so.60.2",
+      "bytes": 3179056
+    },
+    {
+      "path": "node_modules/.pnpm/cytoscape-fcose@2.2.0_cytoscape@3.34.3/node_modules/cytoscape-fcose/demo/incrementalConstraints.gif",
+      "bytes": 3175063
+    },
+    {
+      "path": "packages/plugins/plugin-squadia-stack/dist/worker.js",
+      "bytes": 3123330
+    },
+    {
+      "path": "packages/plugins/examples/plugin-authoring-smoke-example/dist/worker.js",
+      "bytes": 3110580
+    }
+  ]
+}

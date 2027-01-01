@@ -29,6 +29,7 @@ export const AGENCY_REPOSITORY_FILES = [
   "agency-operations.json",
   "agency-deliverables.json",
   "agency-experiments.json",
+  "squadia-instagram-schedules.json",
 ] as const;
 
 export type AgencyRepositoryFile = (typeof AGENCY_REPOSITORY_FILES)[number];
@@ -45,6 +46,7 @@ interface RepositoryHandle {
 const RECORD_COLLECTIONS: Record<string, string> = {
   "agency-deliverables.json": "deliverables",
   "agency-experiments.json": "experiments",
+  "squadia-instagram-schedules.json": "schedules",
 };
 
 const handles = new Map<string, RepositoryHandle>();

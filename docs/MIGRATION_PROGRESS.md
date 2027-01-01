@@ -77,3 +77,24 @@ Atualizado em 2026-12-31. Fonte de continuidade entre sessões.
 
 - **Última entrega:** P1-03 — benchmark real com app fechado + startup frio/subsequente, RSS/CPU em repouso/carga e tamanhos do runtime empacotado em Linux x64/Node v24.15.0; metas avaliadas honestamente em `docs/PERFORMANCE_BASELINE.md`.
 - **Próxima ação:** aprovação de merge dos PRs #46–#59; após merge, sincronizar `main` e reexecutar validação completa. Bloqueios externos restantes: macOS/Windows (P1-02/P1-03) e GPU/suspensão.
+
+## Checkpoint 2027-01-01 (missão de finalização — branch `fix/queue-integrity-fencing-p0`)
+
+- **Commits:** `dbe0e736` (fila/fencing/lease/timeout), `3ec1f97e`
+  (agência: SQLite canônico, corrupção/tombstones/idempotência/migração),
+  `f380feb` (homologação sintética de 10 agentes) + otimização de empacotamento
+  e documentação de avaliação SQLite.
+- **Testes executados:** `npm test` 23; `npm run test:architecture` 92; plugin
+  50 arquivos/283 testes; servidor: agency-bridge/domain/routes/28 passos,
+  agency-integrity 6, agent-execution-e2e 2, SQL tests validam migração 006 e
+  novas queries; typecheck do plugin e do servidor OK.
+- **Decisões:** SQLite passa a ser fonte de verdade do domínio agência
+  (leads/projetos/aprovações/memória/operações/deliverables/experimentos/
+  schedules) com export JSON verificado; migração completa do núcleo Paperclip
+  para SQLite foi avaliada e documentada como inviável neste ciclo
+  (`docs/SQLITE_DESKTOP_ASSESSMENT.md`), mantendo PostgreSQL embutido estável.
+- **Limitações remanescentes:** P1-11 (filas em campanhas/mensagens/agentes
+  via contrato unificado) parcial; P1-12 instalador 471,2 MB (meta <100 MB não
+  atingida); P1-13 RSS ~1,9–2,1 GB (meta <300 MB não atingida); P1-14
+  decomposição completa do engine (Landing extraído); P1-15 auditoria UX
+  completa; P1-17 homologação nativa empacotada multiplataforma/GUI completa.

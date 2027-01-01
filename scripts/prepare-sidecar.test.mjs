@@ -3,7 +3,7 @@ import { test } from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { hardlinkOrCopyTree, packRuntimeInvocation, paperclipBuildSteps, pruneBundleMirror, removeDanglingSymlinks, shouldPruneLargeFile, shouldPrunePackageName, stageSharedSquadiaPackages } from "./prepare-sidecar.mjs";
+import { hardlinkOrCopyTree, packRuntimeInvocation, paperclipBuildSteps, pruneBundleMirror, removeDanglingSymlinks, shouldPruneDevPackageName, shouldPruneLargeFile, shouldPrunePackageName, stageSharedSquadiaPackages } from "./prepare-sidecar.mjs";
 
 test("mirrors trees with hardlinks, preserved symlinks, and filters", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "squadia-copy-tree-test-"));
@@ -77,6 +77,31 @@ test("keeps only the claude agent SDK binary matching build platform/arch", () =
   assert.equal(shouldPrunePackageName("@anthropic-ai+claude-agent-sdk-darwin-arm64@0.3.354", "darwin", "arm64"), false);
 });
 
+test("prunes native binaries for other platforms/musl and dev-only build packages", () => {
+  for (const name of [
+    "@napi-rs+canvas-linux-x64-musl@0.1.80",
+    "@img+sharp-libvips-linuxmusl-x64@1.3.5",
+    "lightningcss-linux-x64-musl@1.32.0",
+    "@rolldown+binding-linux-x64-musl@1.5.1",
+    "typescript@5.9.0",
+    "@typescript+typescript-linux-x64@7.0.2",
+    "@types+node@24.0.0",
+    "esbuild@0.28.2",
+    "@esbuild+linux-x64@0.28.2",
+    "vitest@3.0.0",
+    "vite@7.0.0",
+    "playwright-core@1.50.0",
+    "storybook@8.0.0",
+  ]) {
+    assert.equal(shouldPrunePackageName(name, "linux", "x64"), true, name);
+  }
+  assert.equal(shouldPruneDevPackageName("@typescript+typescript-linux-x64@7.0.2"), true);
+  // Runtime native packages for the matching platform stay available.
+  assert.equal(shouldPrunePackageName("@napi-rs+canvas-linux-x64-gnu@0.1.80", "linux", "x64"), false);
+  assert.equal(shouldPrunePackageName("@img+sharp-libvips-linux-x64@1.3.5", "linux", "x64"), false);
+  assert.equal(shouldPrunePackageName("@esbuild+linux-x64@0.28.2", "linux", "x64"), true);
+});
+
 test("prunes large bundled executables inside vendor/bin directories only", () => {
   assert.equal(shouldPruneLargeFile("node_modules/@openai/codex/vendor/x86_64-unknown-linux-musl/bin/codex"), true);
   assert.equal(shouldPruneLargeFile("node_modules/opencode-ai/bin/opencode.exe"), true);
@@ -118,6 +143,18 @@ test("pruneBundleMirror removes dev sources/maps but keeps runtime entrypoints",
     fs.writeFileSync(path.join(dir, "node_modules", ".pnpm", "tsx@4.23.15", "node_modules", "tsx", "package.json"), "{}");
     fs.mkdirSync(path.join(dir, "server", "node_modules"), { recursive: true });
     fs.symlinkSync("../../../node_modules/.pnpm/tsx@4.23.15/node_modules/tsx", path.join(dir, "server", "node_modules", "tsx"));
+    // Source maps + type declarations anywhere in the mirror and dev-only store entries.
+    fs.mkdirSync(path.join(dir, "node_modules", ".pnpm", "typescript@5.9.0", "node_modules", "typescript", "lib"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "node_modules", ".pnpm", "typescript@5.9.0", "node_modules", "typescript", "lib", "tsc.js"), "// tsc");
+    fs.mkdirSync(path.join(dir, "node_modules", ".pnpm", "mermaid@12.1.0", "node_modules", "mermaid", "dist"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "node_modules", ".pnpm", "mermaid@12.1.0", "node_modules", "mermaid", "dist", "mermaid.min.js"), "// runtime");
+    fs.writeFileSync(path.join(dir, "node_modules", ".pnpm", "mermaid@12.1.0", "node_modules", "mermaid", "dist", "mermaid.min.js.map"), "map");
+    fs.writeFileSync(path.join(dir, "node_modules", ".pnpm", "mermaid@12.1.0", "node_modules", "mermaid", "dist", "index.d.ts"), "types");
+    fs.mkdirSync(path.join(dir, "packages", "plugin", "dist"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "packages", "plugin", "dist", "worker.js"), "// worker");
+    fs.writeFileSync(path.join(dir, "packages", "plugin", "dist", "worker.js.map"), "map");
+    fs.mkdirSync(path.join(dir, "node_modules", ".pnpm", "tsx@4.23.15", "node_modules", "tsx"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "node_modules", ".pnpm", "mermaid@12.1.0", "node_modules", "mermaid", "package.json"), "{}");
     const result = pruneBundleMirror(dir);
     assert.equal(fs.readFileSync(path.join(dir, "server", "dist-runtime", "index.mjs"), "utf8"), "// entry");
     assert.equal(fs.readFileSync(path.join(dir, "server", "dist", "index.js"), "utf8"), "// dist");
@@ -127,6 +164,12 @@ test("pruneBundleMirror removes dev sources/maps but keeps runtime entrypoints",
     assert.equal(fs.existsSync(path.join(dir, "server", "scripts")), false);
     assert.equal(fs.existsSync(path.join(dir, "server", "node_modules", "tsx")), false);
     assert.equal(fs.existsSync(path.join(dir, "node_modules", ".pnpm", "tsx@4.23.15")), false);
+    assert.equal(fs.existsSync(path.join(dir, "node_modules", ".pnpm", "typescript@5.9.0")), false);
+    assert.equal(fs.readFileSync(path.join(dir, "node_modules", ".pnpm", "mermaid@12.1.0", "node_modules", "mermaid", "dist", "mermaid.min.js"), "utf8"), "// runtime");
+    assert.equal(fs.existsSync(path.join(dir, "node_modules", ".pnpm", "mermaid@12.1.0", "node_modules", "mermaid", "dist", "mermaid.min.js.map")), false);
+    assert.equal(fs.existsSync(path.join(dir, "node_modules", ".pnpm", "mermaid@12.1.0", "node_modules", "mermaid", "dist", "index.d.ts")), false);
+    assert.equal(fs.readFileSync(path.join(dir, "packages", "plugin", "dist", "worker.js"), "utf8"), "// worker");
+    assert.equal(fs.existsSync(path.join(dir, "packages", "plugin", "dist", "worker.js.map")), false);
     assert.ok(result.removed.length >= 5);
     assert.ok(result.bytesFreed > 0);
   } finally {
