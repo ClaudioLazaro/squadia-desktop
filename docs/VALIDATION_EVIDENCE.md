@@ -20,6 +20,7 @@ Builds: `pnpm --dir paperclip --filter @paperclipai/ui build` + `PAPERCLIP_RELEA
 - `docs/evidence/sqlite-node-benchmark-2026-12-31.json` — benchmark `node:sqlite` + fila (2.000 ops, Node v26.7).
 - `docs/evidence/sqlite-node-benchmark-node24-2027-01-01.json` — benchmark `node:sqlite` + fila no Node v24.15.0 (2.000 ops).
 - `docs/evidence/packaged-runtime-boot-node24-2027-01-01.json` — boot do runtime empacotado (modo bundle, Node v24.15.0, sem tsx, symlinks `@squadia/*` internos, healthcheck OK em 7,3 s).
+- `squadia-pizzaria-acceptance.test.ts` — jornada E2E de 28 passos com dados isolados (negócio com Meta/fetch **simulados**, espelho SQLite, crash/restart, multiempresa, export/restore e instalação limpa/upgrade legado); nenhuma chamada real/paga.
 - Testes PostgreSQL reais isolados via `embedded-postgres` em diretório/porta temporários: provider contract, `PostgresAgencyRepository`, `PostgresJobQueue`, `PostgresEventBus`, migração PG→SQLite. Testes PG pulam explicitamente em Windows/root/ausência do pacote (registrado).
 - Testes de integridade/manifesto/bundle Rust em `src-tauri/src/paperclip.rs`; testes de packaging em `scripts/*.test.mjs`.
 - Validação simulada (sintética) ≠ validação real: nenhuma chamada paga/campanha real foi executada; nenhuma plataforma Windows/macOS/ARM64/GPU dedicada foi homologada neste host.
@@ -30,5 +31,5 @@ Builds: `pnpm --dir paperclip --filter @paperclipai/ui build` + `PAPERCLIP_RELEA
 - Baseline com app fechado/em repouso não medida para não interromper instâncias do usuário fora de janela autorizada; dados atuais são com app aberto.
 
 ## Cobertura atual (resumo)
-- 22 testes root (`npm test`), 73 de arquitetura (`npm run test:architecture`), 34 Rust lib, 263 plugin (47 arquivos), 64 testes de servidor executados nesta rodada (SquadIA/RBAC/bridge/reconciler/runtime/agente); UI/servidor/plugin builds concluídos.
+- 22 testes root (`npm test`), 81 de arquitetura (`npm run test:architecture`), 34 Rust lib, 265 plugin (47 arquivos), testes de servidor executados nesta rodada (SquadIA/RBAC/bridge/reconciler/runtime/agente/outbox/multiempresa/28 passos); UI/servidor/plugin builds concluídos.
 - Fases 0, 1 (parcial), 2 (parcial), 3 (implementado no escopo UI/offline/lifecycle), 4–10 (parciais) conforme `docs/EXECUTION_BACKLOG.md`.

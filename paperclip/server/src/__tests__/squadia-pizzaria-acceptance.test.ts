@@ -5,6 +5,10 @@ import express from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { squadiaRoutes } from "../routes/squadia/index.js";
+import { AgencyRepository, SqliteDatabaseProvider, exportAgencyCompanyData, importAgencyCompanyExport } from "@squadia/db-sqlite";
+import { closeAgencyRepositoryHandles } from "../routes/squadia/agency-repository-bridge.js";
+import { closeLandingWebhookOutboxHandles } from "../routes/squadia/landing-webhook-outbox.js";
+import { companySquadiaDataDir, migrateLegacySquadiaData } from "../routes/squadia/storage.js";
 
 const COMPANY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -100,6 +104,8 @@ describe("SquadIA acceptance scenario: pizzeria owner with R$ 1.500 / 30 days", 
   });
 
   afterEach(() => {
+    closeAgencyRepositoryHandles();
+    closeLandingWebhookOutboxHandles();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
@@ -116,7 +122,7 @@ describe("SquadIA acceptance scenario: pizzeria owner with R$ 1.500 / 30 days", 
     return id;
   }
 
-  it("walks the complete 23-step journey using mocks and test data without real spend", async () => {
+  it("walks the complete 28-step journey using mocks and test data without real spend", async () => {
     // 1) Business setup: nontechnical pizzeria owner fills the wizard context.
     await request(app).post("/api/squadia/context").set(headers).send({
       businessName: "Pizzaria do Bairro",
@@ -398,5 +404,140 @@ describe("SquadIA acceptance scenario: pizzeria owner with R$ 1.500 / 30 days", 
     expect(diagnostics.body.resources.dataDirWritable).toBe(true);
     expect(diagnostics.body.counts).toMatchObject({ projects: 1, deliverables: 7, memoryEntries: 1 });
     expect(fs.existsSync(path.join(tmpDir, "squadia", "companies", COMPANY, "context", "memory.md"))).toBe(true);
+
+    // 24) Transactional SQLite repository mirrors every supported agency collection.
+    const companyDir = companySquadiaDataDir(COMPANY, tmpDir);
+    const repoFile = path.join(companyDir, "agency-repository.sqlite");
+    expect(fs.existsSync(repoFile)).toBe(true);
+    expect(diagnostics.body.agencyRepository.mode).toBe("dual");
+    expect(diagnostics.body.agencyRepository.counts).toMatchObject({
+      leads: 16, projects: 1, approvals: 3, memory: 1, operations: 2,
+    });
+    expect(diagnostics.body.telemetry.counters["squadia.repository.mirrored"] ?? 0).toBeGreaterThan(0);
+
+    // 25) Simulated crash/restart: close every handle, recreate the app on the same data dir and recover state from disk/SQLite.
+    closeAgencyRepositoryHandles();
+    closeLandingWebhookOutboxHandles();
+    const restarted = express();
+    restarted.use(express.json());
+    restarted.use("/api/squadia", squadiaRoutes(fakeDb([COMPANY])));
+    const afterRestartProjects = await request(restarted).get("/api/squadia/agency/projects").set(headers).expect(200);
+    expect(afterRestartProjects.body.projects).toHaveLength(1);
+    expect(afterRestartProjects.body.projects[0].id).toBe(projectId);
+    const afterRestartLeads = await request(restarted).get("/api/squadia/leads").set(headers).expect(200);
+    expect(afterRestartLeads.body.leads).toHaveLength(16);
+    const afterRestartMemory = await request(restarted).get("/api/squadia/agency/memory").set(headers).expect(200);
+    expect(afterRestartMemory.body.entries).toHaveLength(1);
+    const afterRestartApprovals = await request(restarted).get("/api/squadia/agency/approvals").set(headers).expect(200);
+    expect(afterRestartApprovals.body.approvals).toHaveLength(3);
+    const afterRestartDeliverables = await request(restarted).get("/api/squadia/agency/deliverables").set(headers).expect(200);
+    expect(afterRestartDeliverables.body.deliverables).toHaveLength(7);
+    const afterRestartDiagnostics = await request(restarted).get("/api/squadia/diagnostics").set(headers).expect(200);
+    expect(afterRestartDiagnostics.body.agencyRepository.counts.leads).toBe(16);
+    expect(afterRestartDiagnostics.body.counts.operations).toBe(2);
+
+    // 26) Multi-company isolation: a second company shares the instance but never sees company A data.
+    const COMPANY_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const multiTenant = express();
+    multiTenant.use(express.json());
+    multiTenant.use("/api/squadia", squadiaRoutes(fakeDb([COMPANY, COMPANY_B])));
+    const headersB = { "x-squadia-company-id": COMPANY_B };
+    expect((await request(multiTenant).get("/api/squadia/agency/projects").set(headersB).expect(200)).body.projects).toHaveLength(0);
+    expect((await request(multiTenant).get("/api/squadia/leads").set(headersB).expect(200)).body.leads).toHaveLength(0);
+    expect((await request(multiTenant).get("/api/squadia/agency/memory").set(headersB).expect(200)).body.entries).toHaveLength(0);
+    await request(multiTenant).post("/api/squadia/agency/projects").set(headersB).send({
+      name: "Projeto Empresa B", objective: "leads", offer: "Oferta B", audience: "Público B",
+      investmentCents: 50000, days: 10,
+    }).expect(201);
+    expect((await request(multiTenant).get("/api/squadia/agency/projects").set(headers).expect(200)).body.projects).toHaveLength(1);
+    expect((await request(multiTenant).get("/api/squadia/agency/projects").set(headersB).expect(200)).body.projects).toHaveLength(1);
+    expect(fs.existsSync(path.join(companySquadiaDataDir(COMPANY_B, tmpDir), "agency-repository.sqlite"))).toBe(true);
+
+    // 27) Logical export/restore of company agency data (backup/upgrade safety with checksums).
+    closeAgencyRepositoryHandles();
+    const sourceProvider = new SqliteDatabaseProvider(repoFile);
+    let exported: ReturnType<typeof exportAgencyCompanyData>;
+    try {
+      exported = exportAgencyCompanyData(sourceProvider, COMPANY);
+    } finally {
+      await sourceProvider.close();
+    }
+    expect(exported.schema).toBe("squadia.agency.company-export.v1");
+    expect(exported.counts).toEqual({ agency_leads: 16, agency_projects: 1, agency_approvals: 3, agency_operations: 2, agency_memory: 1 });
+    expect(exported.checksum).toMatch(/^[0-9a-f]{64}$/);
+    const targetPath = path.join(tmpDir, "restored-agency.sqlite");
+    const targetProvider = new SqliteDatabaseProvider(targetPath);
+    try {
+      const imported = await importAgencyCompanyExport(targetProvider, exported);
+      expect(imported.companyId).toBe(COMPANY);
+      expect(imported.checksum).toBe(exported.checksum);
+      const restoredRepo = new AgencyRepository(targetProvider);
+      expect(restoredRepo.getProject(COMPANY, projectId)?.name).toBe("Combo Família — 30 dias");
+      expect(restoredRepo.listLeads(COMPANY, 1000)).toHaveLength(16);
+      expect(restoredRepo.listApprovals(COMPANY)).toHaveLength(3);
+      expect(restoredRepo.listMemory(COMPANY)).toHaveLength(1);
+      expect(restoredRepo.listOperationRecords(COMPANY)).toHaveLength(2);
+    } finally {
+      await targetProvider.close();
+    }
+
+    // 28) Clean install then legacy JSON upgrade: originals stay untouched, migration is idempotent and repository imports it.
+    const cleanDir = fs.mkdtempSync(path.join(os.tmpdir(), "squadia-clean-install-"));
+    const upgradeDir = fs.mkdtempSync(path.join(os.tmpdir(), "squadia-legacy-upgrade-"));
+    try {
+      vi.stubEnv("SQUADIA_DATA_DIR", cleanDir);
+      vi.stubEnv("SQUADIA_CONTEXT_DIR", path.join(cleanDir, "legacy-context"));
+      const cleanApp = express();
+      cleanApp.use(express.json());
+      cleanApp.use("/api/squadia", squadiaRoutes(fakeDb([COMPANY])));
+      const cleanDiag = await request(cleanApp).get("/api/squadia/diagnostics").set(headers).expect(200);
+      expect(cleanDiag.body.counts).toMatchObject({ leads: 0, projects: 0, memoryEntries: 0 });
+      expect(cleanDiag.body.agencyRepository.databasePath).toBeTruthy();
+      const cleanState = await request(cleanApp).get("/api/squadia/state").set(headers).expect(200);
+      expect(JSON.stringify(cleanState.body.businessContext)).not.toContain("Pizzaria");
+      expect(fs.readdirSync(path.join(companySquadiaDataDir(COMPANY, cleanDir), "context")).length).toBeGreaterThanOrEqual(1);
+
+      const legacyLead = { id: "lead_upgrade", name: "Cliente Legado", phone: "", email: "legado@example.com", source: "manual", message: "", status: "novo", createdAt: "2027-01-01T09:00:00.000Z", updatedAt: "2027-01-01T09:00:00.000Z" };
+      const legacyProject = { id: "prj_upgrade", companyId: null, name: "Projeto Legado", objective: "sales", status: "active", context: { offer: "Oferta", audience: "Público", location: "Local" }, investmentCents: 50000, days: 10, startDate: "2027-01-01T09:00:00.000Z", deadline: "2027-01-11T09:00:00.000Z", ownerAgentKey: "ceo-estrategista", issueId: null, issueIdentifier: null, campaignName: null, campaignId: null, planSummary: "Plano", timeline: [], createdAt: "2027-01-01T09:00:00.000Z", updatedAt: "2027-01-01T09:00:00.000Z", version: 1 };
+      const legacyApproval = { id: "apr_upgrade", companyId: null, type: "strategy", title: "Aprovação Legada", objective: "", ownerAgentId: null, ownerAgentKey: null, resourceType: "project", resourceId: "prj_upgrade", version: 1, status: "pending", impact: "", costCents: null, currency: "BRL", deadline: null, preview: {}, conditions: {}, fingerprint: "fp", comments: [], decisions: [], consumedAt: null, consumedBy: null, invalidatedAt: null, invalidationReason: null, expiresAt: null, createdAt: "2027-01-01T09:00:00.000Z", updatedAt: "2027-01-01T09:00:00.000Z" };
+      const legacyMemory = { id: "mem_upgrade", companyId: null, kind: "note", title: "Memória Legada", content: "Conteúdo legado", source: "agência", tags: [], artifactRefs: [], status: "active", version: 1, history: [], createdAt: "2027-01-01T09:00:00.000Z", updatedAt: "2027-01-01T09:00:00.000Z" };
+      const legacyOperation = { id: "op_upgrade", companyId: null, idempotencyKey: "legacy-op", action: "meta.campaign.pause", provider: "meta", resourceType: "meta_campaign", resourceId: "4401", state: "unknown", requestHash: "hash", requestSummary: { expectedStatus: "PAUSED" }, response: null, error: "timeout", attempts: 1, createdAt: "2027-01-01T09:00:00.000Z", updatedAt: "2027-01-01T09:00:00.000Z", confirmedAt: null, reconciledAt: null };
+      fs.writeFileSync(path.join(upgradeDir, "squadia-leads.json"), JSON.stringify([legacyLead], null, 2));
+      fs.writeFileSync(path.join(upgradeDir, "agency-projects.json"), JSON.stringify([legacyProject], null, 2));
+      fs.writeFileSync(path.join(upgradeDir, "agency-approvals.json"), JSON.stringify([legacyApproval], null, 2));
+      fs.writeFileSync(path.join(upgradeDir, "agency-memory.json"), JSON.stringify([legacyMemory], null, 2));
+      fs.writeFileSync(path.join(upgradeDir, "agency-operations.json"), JSON.stringify([legacyOperation], null, 2));
+      const legacyProjectRaw = fs.readFileSync(path.join(upgradeDir, "agency-projects.json"), "utf8");
+      const legacyContext = path.join(upgradeDir, "legacy-context");
+      fs.mkdirSync(legacyContext, { recursive: true });
+      fs.writeFileSync(path.join(legacyContext, "business.md"), "# Pizzaria Legada\n");
+
+      const migration = migrateLegacySquadiaData({ baseDataDir: upgradeDir, companyId: COMPANY, legacyContextDir: legacyContext });
+      expect(migration.migrated).toEqual(expect.arrayContaining(["squadia-leads.json", "agency-projects.json", "agency-approvals.json", "agency-memory.json", "agency-operations.json"]));
+      expect(migrateLegacySquadiaData({ baseDataDir: upgradeDir, companyId: COMPANY, legacyContextDir: legacyContext }).alreadyMigrated).toBe(true);
+      expect(fs.readFileSync(path.join(upgradeDir, "agency-projects.json"), "utf8")).toBe(legacyProjectRaw);
+
+      vi.stubEnv("SQUADIA_DATA_DIR", upgradeDir);
+      vi.stubEnv("SQUADIA_CONTEXT_DIR", legacyContext);
+      closeAgencyRepositoryHandles();
+      const upgradedApp = express();
+      upgradedApp.use(express.json());
+      upgradedApp.use("/api/squadia", squadiaRoutes(fakeDb([COMPANY])));
+      const upgradedProjects = await request(upgradedApp).get("/api/squadia/agency/projects").set(headers).expect(200);
+      expect(upgradedProjects.body.projects.map((project: { id: string }) => project.id)).toContain("prj_upgrade");
+      const upgradedLeads = await request(upgradedApp).get("/api/squadia/leads").set(headers).expect(200);
+      expect(upgradedLeads.body.leads.map((lead: { id: string }) => lead.id)).toContain("lead_upgrade");
+      const upgradedDiagnostics = await request(upgradedApp).get("/api/squadia/diagnostics").set(headers).expect(200);
+      expect(upgradedDiagnostics.body.agencyRepository.counts).toMatchObject({
+        leads: 1, projects: 1, approvals: 1, memory: 1, operations: 1,
+      });
+      expect(upgradedDiagnostics.body.approvalsPending).toBeUndefined();
+      expect(upgradedDiagnostics.body.counts.approvalsPending).toBe(1);
+    } finally {
+      vi.stubEnv("SQUADIA_DATA_DIR", tmpDir);
+      closeAgencyRepositoryHandles();
+      fs.rmSync(cleanDir, { recursive: true, force: true });
+      fs.rmSync(upgradeDir, { recursive: true, force: true });
+    }
   });
 });
