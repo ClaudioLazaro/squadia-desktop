@@ -357,6 +357,68 @@ export class SqliteJobQueue implements JobQueue {
     });
   }
 
+  /**
+   * Parks a running job whose external side effect has an uncertain outcome.
+   * It is never retried automatically; an operator/conciler must call
+   * `resolveUnknown` after checking the provider.
+   */
+  async markUnknown(lease: JobLease, reason?: string, options: { now?: number } = {}): Promise<boolean> {
+    return this.#provider.transaction((uow) => {
+      const row = this.#assertLease(uow, lease);
+      if (!row) return false;
+      const now = options.now ?? this.#now();
+      const updated = uow.run(
+        "UPDATE squadia_jobs SET state = 'unknown', last_error = ?, lease_owner = NULL, lease_expires_at = NULL, updated_at = ?, finished_at = NULL WHERE id = ? AND state = 'running' AND lease_owner = ? AND fencing_token = ?",
+        [String(reason ?? "outcome_unknown").slice(0, 4000), now, lease.jobId, lease.workerId, lease.fencingToken],
+      );
+      if (updated.changes !== 1) return false;
+      this.#eventWithUow(uow, lease.jobId, "unknown", { reason: String(reason ?? "outcome_unknown").slice(0, 500), workerId: lease.workerId }, now);
+      return true;
+    });
+  }
+
+  /** Resolves a parked `unknown` job after reconciliation with the provider. */
+  async resolveUnknown(
+    jobId: string,
+    resolution: "succeeded" | "failed" | "retry",
+    options: { now?: number; result?: unknown } = {},
+  ): Promise<JobRecord | null> {
+    return this.#provider.transaction((uow) => {
+      const row = uow.query<Record<string, any>>("SELECT * FROM squadia_jobs WHERE id = ?", [jobId]).rows[0];
+      if (!row || String(row.state) !== "unknown") return null;
+      const now = options.now ?? this.#now();
+      if (resolution === "succeeded") {
+        uow.run(
+          "UPDATE squadia_jobs SET state = 'succeeded', finished_at = ?, updated_at = ?, result = ?, last_error = NULL WHERE id = ? AND state = 'unknown'",
+          [now, now, options.result === undefined ? null : JSON.stringify(options.result), jobId],
+        );
+        this.#eventWithUow(uow, jobId, "reconciled_succeeded", {}, now);
+        this.#promoteReadyDependents(now);
+      } else if (resolution === "failed") {
+        uow.run(
+          "UPDATE squadia_jobs SET state = 'failed', finished_at = ?, updated_at = ? WHERE id = ? AND state = 'unknown'",
+          [now, now, jobId],
+        );
+        this.#eventWithUow(uow, jobId, "reconciled_failed", {}, now);
+      } else {
+        const runAfter = now + computeBackoffMs(Math.max(1, Number(row.attempts)), String(row.id), this.#baseBackoffMs, this.#maxBackoffMs);
+        uow.run(
+          "UPDATE squadia_jobs SET state = 'retrying', run_after = ?, updated_at = ?, finished_at = NULL WHERE id = ? AND state = 'unknown'",
+          [runAfter, now, jobId],
+        );
+        this.#eventWithUow(uow, jobId, "reconciled_retry", { runAfter }, now);
+      }
+      return parseRow(uow.query<Record<string, any>>("SELECT * FROM squadia_jobs WHERE id = ?", [jobId]).rows[0]);
+    });
+  }
+
+  async listUnknown(limit = 100): Promise<JobRecord[]> {
+    const safeLimit = Math.max(1, Math.min(1000, Math.trunc(limit)));
+    return this.#provider
+      .querySync<Record<string, any>>("SELECT * FROM squadia_jobs WHERE state = 'unknown' ORDER BY updated_at ASC, id ASC LIMIT ?", [safeLimit])
+      .rows.map((row) => parseRow(row)!);
+  }
+
   /** Transitions a running job to canceled after cooperative cancellation. */
   async markCanceled(lease: JobLease, reason?: string, options: { now?: number; force?: boolean } = {}): Promise<boolean> {
     return this.#provider.transaction((uow) => {
@@ -415,7 +477,7 @@ export class SqliteJobQueue implements JobQueue {
 
   async listOutbox(limit = 100): Promise<OutboxRecord[]> {
     const safeLimit = Math.max(1, Math.min(1000, Math.trunc(limit)));
-    return this.#provider.querySync<Record<string, any>>("SELECT * FROM squadia_outbox WHERE published_at IS NULL ORDER BY created_at ASC, id ASC LIMIT ?", [safeLimit]).rows.map((row) => ({
+    return this.#provider.querySync<Record<string, any>>("SELECT * FROM squadia_outbox WHERE published_at IS NULL ORDER BY created_at ASC, rowid ASC LIMIT ?", [safeLimit]).rows.map((row) => ({
       id: String(row.id),
       topic: String(row.topic),
       payload: JSON.parse(String(row.payload)),

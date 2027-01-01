@@ -5,6 +5,7 @@
  * a worker that lost its lease cannot commit results or outbox entries.
  */
 import { ResourceManager, type ResourceKind } from "../../resource-manager/src/index.ts";
+import type { LocalTelemetry } from "../../observability/src/index.ts";
 import type { JobLease, JobRecord, UnifiedJobState } from "../../contracts/src/index.ts";
 import type { SqliteJobQueue } from "./index.ts";
 
@@ -34,9 +35,19 @@ export interface JobWorkerOptions {
   maxConcurrent?: number;
   resourceKindForJob?: (job: JobRecord) => ResourceKind;
   now?: () => number;
+  telemetry?: LocalTelemetry;
 }
 
-export type JobProcessOutcome = "processed" | "idle" | "retrying" | "dead_letter" | "failed" | "canceled" | "lease_lost" | "no_resource";
+export type JobProcessOutcome = "processed" | "idle" | "retrying" | "dead_letter" | "failed" | "canceled" | "lease_lost" | "no_resource" | "unknown";
+
+/** Thrown by handlers when an external side effect may have happened but its outcome is unknown. */
+export class UncertainJobOutcomeError extends Error {
+  readonly outcomeUnknown = true;
+  constructor(message = "outcome_unknown") {
+    super(message);
+    this.name = "UncertainJobOutcomeError";
+  }
+}
 
 function defaultResourceKind(job: JobRecord): ResourceKind {
   const kind = `${job.queue} ${job.kind}`.toLowerCase();
@@ -76,6 +87,7 @@ export class JobWorker {
   #maxConcurrent?: number;
   #resourceKindForJob: (job: JobRecord) => ResourceKind;
   #now?: () => number;
+  #telemetry?: LocalTelemetry;
 
   constructor(options: JobWorkerOptions) {
     if (!options.workerId) throw new Error("worker_id_required");
@@ -92,9 +104,19 @@ export class JobWorker {
     this.#maxConcurrent = options.maxConcurrent;
     this.#resourceKindForJob = options.resourceKindForJob ?? defaultResourceKind;
     this.#now = options.now;
+    this.#telemetry = options.telemetry;
   }
 
   async processOne(): Promise<JobProcessOutcome> {
+    const started = performance.now();
+    const outcome = await this.#processOne();
+    this.#telemetry?.increment("worker.jobs.total", 1);
+    this.#telemetry?.increment(`worker.jobs.${outcome}`, 1);
+    if (outcome !== "idle") this.#telemetry?.observe("worker.job.duration_ms", performance.now() - started);
+    return outcome;
+  }
+
+  async #processOne(): Promise<JobProcessOutcome> {
     const now = this.#now?.();
     const job = await this.#queue.claim(this.#workerId, {
       ...(this.#queues ? { queues: this.#queues } : {}),
@@ -173,8 +195,12 @@ export class JobWorker {
         const failed = await this.#queue.fail(lease, "job_timeout", { retryable: true, ...(this.#now ? { now: this.#now() } : {}) });
         return failed.state === "dead_letter" ? "dead_letter" : failed.state === "failed" ? "failed" : "retrying";
       }
-      const retryable = typeof (error as { retryable?: unknown })?.retryable === "boolean" ? Boolean((error as { retryable?: boolean }).retryable) : true;
       const message = error instanceof Error ? error.message : String(error);
+      if ((error as { outcomeUnknown?: unknown })?.outcomeUnknown === true) {
+        const parked = await this.#queue.markUnknown(lease, message, this.#now ? { now: this.#now() } : {});
+        return parked ? "unknown" : "lease_lost";
+      }
+      const retryable = typeof (error as { retryable?: unknown })?.retryable === "boolean" ? Boolean((error as { retryable?: boolean }).retryable) : true;
       const failed = await this.#queue.fail(lease, message, { retryable, ...(this.#now ? { now: this.#now() } : {}) }).catch(() => null);
       if (!failed) return "lease_lost";
       return failed.state === "dead_letter" ? "dead_letter" : failed.state === "failed" ? "failed" : "retrying";
