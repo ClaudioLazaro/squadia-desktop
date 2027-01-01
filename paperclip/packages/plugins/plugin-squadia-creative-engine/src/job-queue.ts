@@ -40,6 +40,8 @@ export interface JobQueueOptions {
   concurrency?: number;
   logger?: HostLogger;
   pollIntervalMs?: number;
+  /** Fallback polling interval when waiting for a job if no completion notification arrives. */
+  waitFallbackMs?: number;
   /** Optional shared resource lease; null means "no capacity now, retry later". */
   tryAcquireResource?: (job: JobRow) => { release(): void } | null;
 }
@@ -61,6 +63,8 @@ export class JobQueue {
   private readonly concurrency: number;
   private readonly logger?: HostLogger;
   private readonly pollIntervalMs: number;
+  private readonly waitFallbackMs: number;
+  private readonly waiters = new Map<string, Set<() => void>>();
   private readonly tryAcquireResource?: (job: JobRow) => { release(): void } | null;
   private readonly active = new Map<string, ActiveJob>();
   private disposed = false;
@@ -76,6 +80,7 @@ export class JobQueue {
       : 2;
     this.logger = options.logger;
     this.pollIntervalMs = options.pollIntervalMs ?? 150;
+    this.waitFallbackMs = Math.max(this.pollIntervalMs, options.waitFallbackMs ?? 1000);
     this.tryAcquireResource = options.tryAcquireResource;
   }
 
@@ -89,6 +94,20 @@ export class JobQueue {
       clearTimeout(active.timer);
       active.controller.abort();
     }
+    for (const jobId of [...this.waiters.keys()]) this.notifyWaiters(jobId);
+  }
+
+  private async updateJob(jobId: string, patch: JobPatch, notify = true): Promise<boolean> {
+    const updated = await this.db.updateJob(jobId, patch).catch(() => false);
+    if (notify) this.notifyWaiters(jobId);
+    return updated;
+  }
+
+  private notifyWaiters(jobId: string): void {
+    const set = this.waiters.get(jobId);
+    if (!set) return;
+    this.waiters.delete(jobId);
+    for (const notify of [...set]) notify();
   }
 
   private async addEvent(
@@ -120,7 +139,7 @@ export class JobQueue {
       if (this.active.has(job.id)) continue;
       const now = nowIso();
       if (job.cancelRequested) {
-        await this.db.updateJob(job.id, {
+        await this.updateJob(job.id, {
           status: "canceled",
           finishedAt: now,
           updatedAt: now,
@@ -132,7 +151,7 @@ export class JobQueue {
         continue;
       }
       if (job.attempts < job.maxAttempts) {
-        await this.db.updateJob(job.id, {
+        await this.updateJob(job.id, {
           status: "queued",
           progress: 0,
           progressLabel: "Reenfileirado após reinício",
@@ -148,7 +167,7 @@ export class JobQueue {
         });
         requeued += 1;
       } else {
-        await this.db.updateJob(job.id, {
+        await this.updateJob(job.id, {
           status: "failed",
           finishedAt: now,
           updatedAt: now,
@@ -164,7 +183,7 @@ export class JobQueue {
     for (const job of queued) {
       if (!job.cancelRequested) continue;
       const now = nowIso();
-      await this.db.updateJob(job.id, {
+      await this.updateJob(job.id, {
         status: "canceled",
         finishedAt: now,
         updatedAt: now,
@@ -224,7 +243,7 @@ export class JobQueue {
     let job = await this.db.getJob(jobId);
     if (!job) throw new CreativeError("job_not_found", `Job não encontrado: ${jobId}`);
     while (!TERMINAL_JOB_STATUSES.has(job.status) && Date.now() < deadline) {
-      await sleep(Math.min(this.pollIntervalMs, Math.max(20, deadline - Date.now())));
+      await this.waitForJobUpdate(jobId, Math.min(this.waitFallbackMs, Math.max(20, deadline - Date.now())));
       const next = await this.db.getJob(jobId);
       if (!next) break;
       job = next;
@@ -233,13 +252,40 @@ export class JobQueue {
     return job;
   }
 
+  /**
+   * Resolves on the next update notification for this job (progress/terminal)
+   * or on a bounded fallback timer, reducing status polling while waiting.
+   */
+  private waitForJobUpdate(jobId: string, timeoutMs: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        const set = this.waiters.get(jobId);
+        set?.delete(finish);
+        if (set && set.size === 0) this.waiters.delete(jobId);
+        resolve();
+      };
+      const timer = setTimeout(finish, Math.max(1, timeoutMs));
+      timer.unref?.();
+      let set = this.waiters.get(jobId);
+      if (!set) {
+        set = new Set();
+        this.waiters.set(jobId, set);
+      }
+      set.add(finish);
+    });
+  }
+
   async cancel(jobId: string): Promise<JobRow | null> {
     const job = await this.db.getJob(jobId);
     if (!job) return null;
     if (TERMINAL_JOB_STATUSES.has(job.status)) return job;
     const now = nowIso();
     if (job.status === "queued" && !this.active.has(jobId)) {
-      await this.db.updateJob(jobId, {
+      await this.updateJob(jobId, {
         cancelRequested: true,
         status: "canceled",
         finishedAt: now,
@@ -254,11 +300,11 @@ export class JobQueue {
     if (active) {
       active.canceledByUser = true;
       active.controller.abort();
-      await this.db.updateJob(jobId, { cancelRequested: true, updatedAt: now });
+      await this.updateJob(jobId, { cancelRequested: true, updatedAt: now });
       await this.addEvent(jobId, "info", "Cancelamento solicitado");
       return this.db.getJob(jobId);
     }
-    await this.db.updateJob(jobId, {
+    await this.updateJob(jobId, {
       cancelRequested: true,
       status: "canceled",
       finishedAt: now,
@@ -293,7 +339,7 @@ export class JobQueue {
       for (const next of candidates) {
         if (!this.executors.has(next.kind)) {
           const now = nowIso();
-          await this.db.updateJob(next.id, {
+          await this.updateJob(next.id, {
             status: "failed",
             finishedAt: now,
             updatedAt: now,
@@ -342,6 +388,7 @@ export class JobQueue {
       active.releaseResource?.();
       active.releaseResource = undefined;
       this.active.delete(job.id);
+      this.notifyWaiters(job.id);
       this.kick();
     });
   }
@@ -353,7 +400,7 @@ export class JobQueue {
         const clamped = Math.max(0, Math.min(100, Math.round(progress * 10) / 10));
         const patch: JobPatch = { progress: clamped, updatedAt: nowIso() };
         if (label !== undefined) patch.progressLabel = label.slice(0, 200);
-        await this.db.updateJob(job.id, patch).catch(() => undefined);
+        await this.updateJob(job.id, patch);
       };
       await report(1, "Iniciando");
       const result = await executor(job, {
@@ -377,7 +424,7 @@ export class JobQueue {
         });
         return;
       }
-      await this.db.updateJob(job.id, { progress: 100, updatedAt: nowIso() });
+      await this.updateJob(job.id, { progress: 100, updatedAt: nowIso() });
       await this.finish(job.id, "succeeded", { result });
       await this.addEvent(job.id, "info", "Job concluído");
     } catch (err) {
@@ -426,7 +473,7 @@ export class JobQueue {
     }
     if (fields.error !== undefined) patch.error = fields.error;
     if (fields.errorCode !== undefined) patch.errorCode = fields.errorCode;
-    await this.db.updateJob(jobId, patch);
+    await this.updateJob(jobId, patch, false);
   }
 
   /** Wait until no local job is active and no queued job remains (tests/tools). */

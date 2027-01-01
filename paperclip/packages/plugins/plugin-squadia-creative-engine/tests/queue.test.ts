@@ -288,3 +288,32 @@ describe("persistent job queue", () => {
     }
   });
 });
+
+describe("job queue waiter notifications", () => {
+  it("wakes waiters on job updates instead of polling at the fallback interval", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "creative-queue-wait-"));
+    const db = new MemoryCreativeDb();
+    const queue = new JobQueue({
+      db,
+      layout: layoutFor(dir),
+      executors: new Map<string, JobExecutor>([["slow", async (_job, ctx) => {
+        await ctx.report(50, "metade");
+        await sleep(25);
+        return { done: true };
+      }]]),
+      pollIntervalMs: 25,
+      waitFallbackMs: 5000,
+    });
+    try {
+      const job = await queue.enqueue({ companyId: COMPANY_ID, toolName: "slow", kind: "slow", params: {} });
+      const started = Date.now();
+      const finished = await queue.wait(job.id, 5000);
+      const elapsed = Date.now() - started;
+      expect(finished.status).toBe("succeeded");
+      expect(elapsed).toBeLessThan(1000);
+    } finally {
+      queue.dispose();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
